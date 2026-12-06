@@ -127,6 +127,13 @@ namespace RDR2Coop.Mod
         readonly MissionCompanion _companions = new MissionCompanion();   // guests play the mission's companions on the host's screen
         readonly PosseCombat _posse = new PosseCombat();   // enemies share their fire between the players; posse difficulty (beta.20)
         bool _chatNoticeLogged;   // an older build's chat notice: said once in the log, dropped after
+
+        // The keys held down now (the menu's 1 s hold and its own faster scrolling read this, since the game's key
+        // repeat repeats the OS's way, not ours).
+        static readonly HashSet<Keys> _heldKeys = new HashSet<Keys>();
+        internal static bool Held(Keys key) { lock (_heldKeys) return _heldKeys.Contains(key); }
+
+        void OnKeyUp(object sender, KeyEventArgs e) { lock (_heldKeys) _heldKeys.Remove(e.KeyCode); }
         readonly EnrageLink _enrage = new EnrageLink();   // run from the tick: waiting inside a key handler isn't safe
         readonly EnvSync _env = new EnvSync();
         readonly PartyList _partyList = new PartyList();
@@ -177,6 +184,7 @@ namespace RDR2Coop.Mod
             Interval = 0;
             Tick += OnTick;
             KeyDown += OnKeyDown;
+            KeyUp += OnKeyUp;
             Aborted += OnAborted;
             AppDomain.CurrentDomain.FirstChanceException += OnFirstChance;
             _party.Paid += _cards.Paid;   // a guest's share of the mission money is the card's money, per guest
@@ -558,6 +566,7 @@ namespace RDR2Coop.Mod
             _link.NoAnswer += why => { Say(ConnectHelp.NoAnswer(why, !string.IsNullOrEmpty(password), hosting, menuKey, addressNote)); Log(why); };
             _link.Disconnected += reason =>
             {
+                _browser.ForgetPosition();
                 ClearSession();
                 Say(ConnectHelp.Explain(reason, !string.IsNullOrEmpty(password), menuKey));   // what to do about it, not just the reason
                 Log("disconnected: " + reason + (_link.DropDetail is string detail && reason == ConnectHelp.NotAnswering ? " (" + detail + ")" : ""));
@@ -803,6 +812,7 @@ namespace RDR2Coop.Mod
 
         void SwitchTo(Room room, string password)
         {
+            _browser.ForgetPosition();   // a new session starts the menu on Session
             if (room.HostHere) { HostOwn(password); return; }
             Log($"browser: joining '{room.Name}' at {room.Address}:{room.Port}");
             // A name that doesn't resolve (a mistyped or expired Playit address) used to throw here, after we had
@@ -2004,6 +2014,7 @@ namespace RDR2Coop.Mod
 
         void OnKeyDown(object sender, KeyEventArgs e)
         {
+            lock (_heldKeys) _heldKeys.Add(e.KeyCode);
             TableGames.Answering = true;   // what our keys answer shows even at a card table
             if (_link == null)
             {

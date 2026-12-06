@@ -11,6 +11,7 @@ using System.Drawing;
 using System.Linq;
 using System.Threading;
 using System.Windows.Forms;
+using RDR2;
 using RDR2.Native;
 using RDR2.UI;
 using RDR2Coop.Net;
@@ -88,6 +89,11 @@ namespace RDR2Coop.Mod
         int _tab;   // index into Tabs
         string _filter = "";
         string _category;   // which Settings page is open (null: the list of pages)
+        readonly HoldState _hold = new HoldState();   // a risky row's key, held down
+        int _holdExtra = -1;
+        Keys _scrollKey = Keys.None;                  // an Up/Down held on the keyboard: repeats here, not on the OS repeat
+        long _scrollFrom, _scrollAt;
+        string _rememberTab, _rememberCategory, _rememberId;   // where the menu was when it last closed
         Room _picked;
         string _passwordNote;   // why the password box opened again, shown on it
         long _keyboardSince;
@@ -136,11 +142,47 @@ namespace RDR2Coop.Mod
             _tab = 0;
             SidePanel.Play(SidePanel.Sound.Open);
             Refresh();
+            OpenWhereItWas();
+        }
+
+        /// <summary>Puts the cursor back where the menu last closed, while that tab, page and row are still there.</summary>
+        void OpenWhereItWas()
+        {
+            if (_rememberTab != null)
+            {
+                int at = Array.IndexOf(TabsNow(), _rememberTab);
+                if (at >= 0) _tab = at;
+            }
+            _category = _rememberCategory;
+            var rooms = _rooms;
+            if (rooms == null) return;
+            var rows = RowsIn(TabNow);
+            var ids = rows.Select(i => RoomId(Extras, rooms[i])).ToList();
+            int k = MenuModel.Reselect(ids, _rememberId);
+            _selected = k >= 0 && k < rows.Count ? rows[k] : FirstIn(TabNow);
+        }
+
+        /// <summary>Forgets where the menu was: a new session starts on Session.</summary>
+        public void ForgetPosition()
+        {
+            _rememberTab = _rememberCategory = _rememberId = null;
+        }
+
+        /// <summary>Where the menu was when it closed, kept for the next open in this session.</summary>
+        void RememberPosition()
+        {
+            var rooms = _rooms;
+            _rememberTab = _tab >= 0 && _tab < TabsNow().Length ? TabNow : null;
+            _rememberCategory = _category;
+            _rememberId = rooms != null && _selected >= 0 && _selected < rooms.Count ? RoomId(Extras, rooms[_selected]) : null;
         }
 
         void Close()
         {
             if (_mode == Mode.Password || _mode == Mode.Search) MISC.CANCEL_ONSCREEN_KEYBOARD();
+            if (_mode == Mode.List) RememberPosition();
+            _hold.Cancel();
+            _scrollKey = Keys.None;
             _mode = Mode.Closed;
             _category = null;
         }
@@ -253,8 +295,8 @@ namespace RDR2Coop.Mod
             var rooms = Shown();
             switch (key)
             {
-                case Keys.Up: Step(-1); SidePanel.Play(SidePanel.Sound.Up); return true;
-                case Keys.Down: Step(1); SidePanel.Play(SidePanel.Sound.Down); return true;
+                case Keys.Up: if (!ScrollKeyHeld(Keys.Up)) Step(-1); SidePanel.Play(SidePanel.Sound.Up); return true;
+                case Keys.Down: if (!ScrollKeyHeld(Keys.Down)) Step(1); SidePanel.Play(SidePanel.Sound.Down); return true;
                 case Keys.Left: case Keys.Q: SwitchTab(-1); SidePanel.Play(SidePanel.Sound.TabLeft); return true;
                 case Keys.Right: case Keys.E: case Keys.Tab: SwitchTab(1); SidePanel.Play(SidePanel.Sound.TabRight); return true;
                 case Keys.R: Refresh(); return true;
@@ -279,8 +321,14 @@ namespace RDR2Coop.Mod
                         var extra = Extras[room.Extra];
                         string why = null;
                         try { why = extra.Blocked?.Invoke(); } catch (Exception e) { CoopScript.Log("menu blocked: " + e.Message); }
-                        var what = MenuModel.Activate(extra.Kind, why != null, false);
+                        var what = MenuModel.Activate(extra.Kind, why != null, extra.Hold);
                         if (what == Activation.Blocked) { SidePanel.Play(SidePanel.Sound.Back); Note(why); return true; }
+                        if (what == Activation.HoldStart)
+                        {
+                            _holdExtra = room.Extra;
+                            _hold.Begin(extra.Id(room.Extra), Environment.TickCount);
+                            return true;
+                        }
                         if (!MenuModel.KeepsOpen(what, false)) Close();
                         RunAction(extra.Act, $"extra {room.Extra}");
                         if (what == Activation.Flip) RefreshLabels();
@@ -307,6 +355,8 @@ namespace RDR2Coop.Mod
             if (_mode == Mode.List)
             {
                 PAD.DISABLE_ALL_CONTROL_ACTIONS(0);
+                TickHold();
+                TickScroll();
                 Draw();
                 return null;
             }
@@ -448,6 +498,57 @@ namespace RDR2Coop.Mod
             if (rows.Count == 0) { _selected = -1; return; }
             int at = rows.IndexOf(_selected);
             _selected = rows[at < 0 ? 0 : (at + by + rows.Count) % rows.Count];
+        }
+
+        /// <summary>A keyboard Up/Down press: the first one steps, the rest are the OS repeating and are ignored, so
+        /// the menu's own faster repeat takes over from TickScroll.</summary>
+        bool ScrollKeyHeld(Keys key)
+        {
+            if (_scrollKey == key) return true;
+            _scrollKey = key;
+            _scrollFrom = Environment.TickCount;
+            _scrollAt = _scrollFrom + PadMap.RepeatDelayMs;
+            return false;
+        }
+
+        /// <summary>A held keyboard Up/Down scrolling by itself, faster after 1.5 s. Called every tick while open.</summary>
+        void TickScroll()
+        {
+            if (_scrollKey == Keys.None) return;
+            bool down = keyDown(Keys.Down), up = keyDown(Keys.Up);
+            if (!down && !up) { _scrollKey = Keys.None; return; }
+            long now = Environment.TickCount;
+            if (now < _scrollAt) return;
+            var rows = RowsIn(TabNow);
+            if (rows.Count == 0) return;
+            int at = rows.IndexOf(_selected);
+            int next = at < 0 ? 0 : (at + (down ? 1 : -1) + rows.Count) % rows.Count;
+            _selected = rows[next];
+            int step = MenuModel.RepeatEveryMs(now - _scrollFrom);
+            _scrollAt += step;
+            if (at >= 0 && (at == 0 && !down || at == rows.Count - 1 && down) && rows.Count > 1) _scrollAt += step;   // wrapping waits a beat
+        }
+
+        /// <summary>Whether the hold row's Enter (or the pad's A) is down now.</summary>
+        bool HoldKeyDown() => keyDown(Keys.Enter) || PadInput.Down(eInputType.FrontendAccept);
+
+        bool keyDown(Keys key)
+        {
+            try { return CoopScript.Held(key); }
+            catch (Exception) { return false; }
+        }
+
+        /// <summary>The hold filling while its key stays down; runs the row once it is full.</summary>
+        void TickHold()
+        {
+            if (_hold.RowId == null) return;
+            if (_hold.Done(_hold.RowId, HoldKeyDown(), Environment.TickCount))
+            {
+                int i = _holdExtra;
+                _hold.Cancel();
+                Close();
+                if (i >= 0 && i < Extras.Count) RunAction(Extras[i].Act, $"extra {i}");
+            }
         }
 
         void SwitchTab(int by)
@@ -608,6 +709,7 @@ namespace RDR2Coop.Mod
                 string why = null;
                 Blocked(r, out why);
                 string body = why != null ? why + "\n" + (help ?? "") : (help ?? r.Name);
+                if (Extras[r.Extra].Hold) body += " Hold " + PadInput.Label("Enter", "A") + " for a second.";
                 return (Short(r.Name), body);
             }
             string where = r.Lan ? "on your home network" : "online";
