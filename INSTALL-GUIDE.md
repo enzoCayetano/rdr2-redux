@@ -95,6 +95,8 @@ The tuned law system needs two other mods, installed before you run `RDR2ReduxSe
 
 `RDR2ReduxSetup.exe` checks for both, adds the tuned values as `lml\rdr2coop_law` right after `crime_law`, and enables it. Co-op still works without them; the game shows a one-time note that the law overhaul is off. Everyone in the group needs both so crimes play out the same way.
 
+The same step switches off the base game's own bounty hunters (`bountyhunters.meta`), because the co-op hunts answer a bounty instead and two sets of hunters at once is a war. If you installed the law overhaul before bounty hunts existed, run `RDR2ReduxSetup.exe` again: until you do, hunts stay off and the game says so once.
+
 ---
 
 ## Part 1B: Manual Install (Windows) & Linux (Steam + Proton)
