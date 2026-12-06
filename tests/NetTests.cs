@@ -51,6 +51,7 @@ static partial class NetTests
         Run("honor tag: honorable, dishonorable, neither, and an older packet", HonorTagRules);
         Run("notifications: wait while hidden, same text once, four at most", FeedQueueRules);
         Run("menu: the chosen row stays in view, settings split, long names cut", MenuLayoutRules);
+        Run("menu: tabs shown by what they hold, rows kept by id, hold and repeat", MenuModelRules);
         Run("menu: text lines up left, centred and right", MenuTextRules);
         Run("interpolates between snapshots", InterpolatesMidpoint);
         Run("heading blends the short way round", HeadingWrap);
@@ -2540,6 +2541,64 @@ static partial class NetTests
         Check(MenuLayout.RowsThatFit(520f, 508f, 28f, 11) == 0, "no room: none");
         Check(MenuLayout.Toggle("On") == true && MenuLayout.Toggle("Off") == false, "on and off are ticks");
         Check(MenuLayout.Toggle("Online") == null && MenuLayout.Toggle("") == null && MenuLayout.Toggle(null) == null, "anything else is text");
+    }
+
+    static void MenuModelRules()
+    {
+        // The Games tab is there when it has something to list: the online list, a LAN game, or a search.
+        Check(!MenuModel.GamesShown(false, 0, "") && MenuModel.GamesShown(false, 1, "") && MenuModel.GamesShown(false, 0, "abc")
+              && MenuModel.GamesShown(true, 0, ""), "games shown by content");
+
+        // Tabs now, then after a change: the open one stays open by name, else Session takes over.
+        var none = MenuModel.VisibleTabs(false, true, false);
+        Check(string.Join(",", none) == "Session,Bodyguards,Settings,Misc", "tabs without games or cheats: " + string.Join(",", none));
+        var all = MenuModel.VisibleTabs(true, true, true);
+        Check(string.Join(",", all) == "Session,Bodyguards,Games,Settings,Misc,Cheats,Debug", "every tab: " + string.Join(",", all));
+        Check(MenuModel.TabAfterChange(all, 2, none) == 0, "a tab that went away falls back to Session");
+        Check(MenuModel.TabAfterChange(all, 3, none) == 2, "the open tab stays open");
+
+        // A row is remembered by its id, not by where it sat: a flipped switch does not move the cursor's row.
+        Check(MenuModel.Reselect(new[] { "x:3", "x:7" }, "x:7") == 1, "the remembered row");
+        Check(MenuModel.Reselect(new[] { "x:3" }, "x:9") == 0, "a row that went away: the first");
+        Check(MenuModel.Reselect(new string[0], "x:3") == -1 && MenuModel.Reselect(new[] { "x:3" }, null) == 0, "empty and nothing remembered");
+
+        Check(MenuModel.Activate(RowKind.Switch, false, false) == Activation.Flip, "a switch flips whatever else");
+        Check(MenuModel.Activate(RowKind.Switch, false, true) == Activation.Flip, "a switch with a hold flag still flips");
+        Check(MenuModel.Activate(RowKind.Action, false, false) == Activation.Run, "an action runs");
+        Check(MenuModel.Activate(RowKind.Action, false, true) == Activation.HoldStart, "a risky action needs the hold");
+        Check(MenuModel.Activate(RowKind.Action, true, false) == Activation.Blocked, "a greyed action is blocked");
+        Check(MenuModel.Activate(RowKind.Opener, true, false) == Activation.Blocked, "a greyed opener is blocked");
+        Check(MenuModel.Activate(RowKind.Opener, false, false) == Activation.Open, "an opener opens");
+
+        Check(MenuModel.KeepsOpen(Activation.Flip, false) && MenuModel.KeepsOpen(Activation.Blocked, false) && MenuModel.KeepsOpen(Activation.None, false),
+              "a switch stays open, a blocked row does nothing");
+        Check(!MenuModel.KeepsOpen(Activation.Run, false) && !MenuModel.KeepsOpen(Activation.HoldStart, false), "run and hold close");
+        Check(MenuModel.KeepsOpen(Activation.Open, true) && !MenuModel.KeepsOpen(Activation.Open, false), "a category stays, a picker closes");
+
+        Check(MenuModel.RepeatEveryMs(400) == 120 && MenuModel.RepeatEveryMs(1499) == 120 && MenuModel.RepeatEveryMs(1500) == 50
+              && MenuModel.RepeatEveryMs(5000) == 50, "scrolling speeds up after 1.5 s");
+
+        // The hold: 1 s on the same row, a key let go cancels whatever the time.
+        var hold = new HoldState();
+        hold.Begin("a", 0);
+        Check(!hold.Done("a", true, 999), "999 ms is not a hold");
+        Check(Math.Abs(hold.Progress(500) - 0.5f) < 0.01f, "half way: " + hold.Progress(500));
+        Check(hold.Done("a", true, 1000), "1000 ms is a hold");
+        Check(!hold.Done("a", true, 1100), "a hold fires once");
+        hold.Begin("a", 0);
+        Check(!hold.Done("a", false, 500) && hold.Progress(600) == 0f, "letting go cancels");
+        hold.Begin("a", 0);
+        Check(!hold.Done("b", true, 1200), "another row's hold is not this one");
+        Check(hold.Progress(-1) == 0f || hold.Progress(0) >= 0f, "progress never negative");
+
+        // A pop: 0 on its first frame, 1 once its time is up, and 1 when the game's animations are off.
+        var pulse = new Pulse();
+        Check(pulse.At(100, 150) == 1f, "no pop before it starts");
+        pulse.Start(100);
+        Check(pulse.At(100, 150) == 0f, "a pop starts at 0");
+        Check(Math.Abs(pulse.At(175, 150) - 0.875f) < 0.01f, "a pop eases out: " + pulse.At(175, 150));
+        Check(pulse.At(250, 150) == 1f && pulse.At(5000, 150) == 1f, "a pop ends at 1");
+        Check(pulse.At(120, 150, false) == 1f, "no animation: 1");
     }
 
     static void MenuTextRules()

@@ -74,7 +74,7 @@ namespace RDR2Coop.Net
         readonly bool[] _heldLong = new bool[Buttons.Length];
         readonly bool[] _answered = new bool[Buttons.Length];
         PadButton _repeat;
-        long _repeatAt;
+        long _repeatAt, _repeatFrom;
 
         /// <summary>The commands this frame's buttons mean. Empty when nothing was pressed.</summary>
         public List<PadCommand> Step(PadButton held, PadContext context, long nowMs)
@@ -117,12 +117,13 @@ namespace RDR2Coop.Net
                 output.Add(dir == PadButton.Up ? PadCommand.Up : PadCommand.Down);
                 _repeat = dir;
                 _repeatAt = nowMs + RepeatDelayMs;
+                _repeatFrom = nowMs;
             }
             else if (_repeat == PadButton.None || (held & _repeat) == 0) _repeat = PadButton.None;
             else if (nowMs >= _repeatAt)
             {
                 output.Add(_repeat == PadButton.Up ? PadCommand.Up : PadCommand.Down);
-                _repeatAt += RepeatEveryMs;
+                _repeatAt += MenuModel.RepeatEveryMs(nowMs - _repeatFrom);
             }
 
             if ((fresh & PadButton.Left) != 0) output.Add(PadCommand.Left);
