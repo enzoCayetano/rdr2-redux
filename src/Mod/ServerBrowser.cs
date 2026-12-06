@@ -94,6 +94,7 @@ namespace RDR2Coop.Mod
         Keys _scrollKey = Keys.None;                  // an Up/Down held on the keyboard: repeats here, not on the OS repeat
         long _scrollFrom, _scrollAt;
         string _rememberTab, _rememberCategory, _rememberId;   // where the menu was when it last closed
+        string[] _lastTabs;                                   // the tab strip as drawn last, to keep the open tab by name
         Room _picked;
         string _passwordNote;   // why the password box opened again, shown on it
         long _keyboardSince;
@@ -257,7 +258,8 @@ namespace RDR2Coop.Mod
         /// <summary>A row's id while the menu is open: its extra's, or a room's address. What remembering the cursor
         /// compares.</summary>
         internal static string RoomId(List<MenuExtra> extras, Room r) =>
-            r.Extra >= 0 && r.Extra < extras.Count ? extras[r.Extra].Id(r.Extra)
+            r.Category != null ? "page:" + r.Category
+            : r.Extra >= 0 && r.Extra < extras.Count ? extras[r.Extra].Id(r.Extra)
             : r.Update ? "update" : r.HostHere ? "host" : "room:" + r.Address + ":" + r.Port;
 
         // Every feature row's label now, once after a setting changes: the same setting can sit on another tab
@@ -275,10 +277,17 @@ namespace RDR2Coop.Mod
             var rebuilt = SessionRows();
             rebuilt.AddRange(ExtraRows(ref errors));
             rebuilt.AddRange(CategoryRows());
-            rebuilt.AddRange(rooms.Where(r => r.Extra < 0 && !r.Update && !r.HostHere));   // servers found, still listed
+            rebuilt.AddRange(rooms.Where(r => r.Extra < 0 && !r.Update && !r.HostHere && r.Category == null));   // servers found, still listed
             _rooms = rebuilt;
             int at = keepId == null ? -1 : rebuilt.FindIndex(r => RoomId(Extras, r) == keepId);
             _selected = at >= 0 && SectionOf(rebuilt[at]) == TabNow ? at : FirstIn(TabNow);
+        }
+
+        /// <summary>A row's feature came or went (a partner left, we disconnected): the open list is rebuilt now, not
+        /// on the next open, so a row that no longer applies can't be run.</summary>
+        public void RefreshOpen()
+        {
+            if (IsOpen && _mode == Mode.List) RefreshLabels();
         }
 
         /// <summary>One line above the list for a few seconds: why a greyed row did nothing.</summary>
@@ -461,7 +470,7 @@ namespace RDR2Coop.Mod
         {
             int found = 0;
             var rooms = _rooms;
-            if (rooms != null) foreach (var r in rooms) if (r.Extra < 0 && !r.Update && !r.HostHere) found++;
+            if (rooms != null) foreach (var r in rooms) if (MenuModel.ServerRoom(r)) found++;
             bool games = MenuModel.GamesShown(_listServer.Length > 0, found, _filter);
             bool bodyguards = BodyguardTabShown != null && BodyguardTabShown();
             bool cheats = CheatTabShown?.Invoke() != false;
@@ -608,6 +617,8 @@ namespace RDR2Coop.Mod
                 try { line = Status?.Invoke(); } catch (Exception e) { CoopScript.Log("menu status: " + e.Message); }
                 SidePanel.Status(line);
                 var tabs = TabsNow();
+                if (_lastTabs != null && _lastTabs.Length != tabs.Length) _tab = MenuModel.TabAfterChange(_lastTabs, _tab, tabs);
+                _lastTabs = tabs;
                 if (_tab >= tabs.Length) _tab = 0;
                 SidePanel.Tabs(tabs, _tab, tabs[_tab] == MenuModel.Settings && _category != null ? "Settings · " + _category : null);
 

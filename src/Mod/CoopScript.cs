@@ -332,7 +332,7 @@ namespace RDR2Coop.Mod
             ServerBrowser.Extras.Add(MenuExtra.Do(() => _hostWorld?.InHostStory == true ? null : _updater?.SwitchLabel, () => { if (_hostWorld?.InHostStory != true) _updater?.Switch(); }, MenuModel.Misc, () => _updater?.SwitchHelp));
             ServerBrowser.Extras.Add(MenuExtra.Do(() => _hostWorld?.InHostStory == true ? null : _updater?.RcLabel, () => { if (_hostWorld?.InHostStory != true) _updater?.SwitchRc(); }, MenuModel.Misc, () => _updater?.RcHelp));
 #if !NET48
-            ServerBrowser.Extras.Add(MenuExtra.Do(() => _hostWorld?.InHostStory == true ? null : _updater?.RollbackLabel, () => { if (_hostWorld?.InHostStory != true) { if (_browser.IsOpen) _browser.Toggle(); _updater?.Rollback(); } }, MenuModel.Misc, () => _updater?.RollbackHelp));
+            ServerBrowser.Extras.Add(MenuExtra.Do(() => _hostWorld?.InHostStory == true ? null : _updater?.RollbackLabel, () => { if (_hostWorld?.InHostStory != true) { if (_browser.IsOpen) _browser.Toggle(); _updater?.Rollback(); } }, MenuModel.Misc, () => _updater?.RollbackHelp, hold: true));
 #endif
             ServerBrowser.Extras.Add(MenuExtra.Switch(() => _logs?.MenuLabel, () => _logs?.On == true, () => _logs?.Toggle(), MenuModel.Misc,
                 () => "Sends your co-op logs to the developer so bugs get found and fixed sooner. Addresses and folders are removed first."));
@@ -345,7 +345,11 @@ namespace RDR2Coop.Mod
             ServerBrowser.Extras.Add(MenuExtra.Open(() => "Keys...", () =>
             {
                 var keyRows = new List<(string, Action)>();
-                foreach (var kv in SettingsTab.KeysIni()) keyRows.Add(($"{kv.Key}: {(kv.Value.Length == 0 ? "(none)" : kv.Value)}", () => { }));
+                foreach (var kv in SettingsTab.KeysIni())
+                {
+                    if (kv.Key.Equals("Chat", StringComparison.OrdinalIgnoreCase)) continue;   // text chat is gone: an old line is not a key the mod listens for
+                    keyRows.Add(($"{kv.Key}: {(kv.Value.Length == 0 ? "(none)" : kv.Value)}", () => { }));
+                }
                 PickList.Open("KEYS", keyRows, null, "The [Keys] lines in RDR2Coop.ini. A changed key takes effect after restarting the game.");
             }, MenuModel.Misc, () => "The keys the mod listens for, as RDR2Coop.ini sets them."));
             Contests.Register("race", () => new Race(), Races.Setup, Races.View);
@@ -567,6 +571,7 @@ namespace RDR2Coop.Mod
             _link.Disconnected += reason =>
             {
                 _browser.ForgetPosition();
+                _browser.RefreshOpen();
                 ClearSession();
                 Say(ConnectHelp.Explain(reason, !string.IsNullOrEmpty(password), menuKey));   // what to do about it, not just the reason
                 Log("disconnected: " + reason + (_link.DropDetail is string detail && reason == ConnectHelp.NotAnswering ? " (" + detail + ")" : ""));
@@ -890,6 +895,7 @@ namespace RDR2Coop.Mod
         {
             StartTrace();
             Trace("roster");
+            _browser.RefreshOpen();   // a partner came or went: the rows that need one change with them
             var ids = new HashSet<byte>(_link.Roster.Select(e => e.Id));
             WarnOtherVersions();
             foreach (var id in _remotes.Keys.Where(id => !ids.Contains(id)).ToList())

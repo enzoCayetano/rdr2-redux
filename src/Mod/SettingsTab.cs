@@ -59,8 +59,12 @@ namespace RDR2Coop.Mod
 
         static bool On(SettingDef t) => IsOn(_ini.Get(t.Section, t.Key, ""), t.Default);
 
-        /// <summary>Re-read the file: another row (the Session tab's friendly fire) may have just changed it.</summary>
-        public static void Reload() => _ini = Ini.Load(_path);
+        /// <summary>Re-read the file and apply it (a switch flipped here, or the file edited by hand and reloaded).</summary>
+        public static void Reload()
+        {
+            _ini = Ini.Load(_path);
+            _apply?.Invoke(_ini);
+        }
 
         /// <summary>The [Keys] section as the file lists it, for the Misc tab's Keys... list.</summary>
         public static IList<KeyValuePair<string, string>> KeysIni() => Ini.Load(_path).Section("Keys");

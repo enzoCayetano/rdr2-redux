@@ -2603,7 +2603,17 @@ static partial class NetTests
         hold.Begin("a", 0);
         Check(!hold.Done("a", false, 500) && hold.Progress(600) == 0f, "letting go cancels");
         hold.Begin("a", 0);
-        Check(!hold.Done("b", true, 1200), "another row's hold is not this one");
+        hold.Begin("a", 500);   // the keyboard repeating Enter must not restart the second
+        Check(hold.Done("a", true, 1000), "a repeated start does not reset the hold");
+        hold.Begin("b", 0);
+        Check(hold.Done("a", true, 1200) == false && hold.Done("b", true, 1200), "a different row is its own hold");
+
+        // Only real games count for the Games tab: the menu's own rows must not keep it alive.
+        Check(MenuModel.ServerRoom(new Room { Name = "Anu", Address = "1.2.3.4", Port = 27460 })
+              && !MenuModel.ServerRoom(new Room { Update = true }) && !MenuModel.ServerRoom(new Room { HostHere = true })
+              && !MenuModel.ServerRoom(new Room { Category = "Hosting" }) && !MenuModel.ServerRoom(new Room { Extra = 3 })
+              && !MenuModel.ServerRoom(null), "only a game room counts");
+
         Check(hold.Progress(-1) == 0f || hold.Progress(0) >= 0f, "progress never negative");
 
         // A pop: 0 on its first frame, 1 once its time is up, and 1 when the game's animations are off.

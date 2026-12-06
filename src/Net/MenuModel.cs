@@ -75,6 +75,9 @@ namespace RDR2Coop.Net
         public static bool KeepsOpen(Activation a, bool opensCategory) =>
             a == Activation.Flip || a == Activation.None || a == Activation.Blocked || (a == Activation.Open && opensCategory);
 
+        /// <summary>A row that is a real game to join, not one of the menu's own rows: what the Games tab counts.</summary>
+        public static bool ServerRoom(Room r) => r != null && !r.Update && !r.HostHere && r.Category == null && r.Extra < 0;
+
         /// <summary>Whether a Settings row shows in the tab now: a page's own row only in the list of pages, a setting
         /// only on its page.</summary>
         public static bool RowOnPage(string category, bool isPageRow, string openPage) =>
@@ -94,7 +97,13 @@ namespace RDR2Coop.Net
 
         public string RowId => _rowId;
 
-        public void Begin(string rowId, long now) { _rowId = rowId; _since = now; _fired = false; }
+        /// <summary>Starts the hold. Starting it again on the same row (the keyboard repeating Enter) changes nothing,
+        /// so the 1 s counts from the first press.</summary>
+        public void Begin(string rowId, long now)
+        {
+            if (_rowId == rowId && !_fired) return;
+            _rowId = rowId; _since = now; _fired = false;
+        }
 
         public void Cancel() { _rowId = null; _fired = false; }
 
