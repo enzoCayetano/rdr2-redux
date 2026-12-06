@@ -292,49 +292,55 @@ namespace RDR2Coop.Mod
             _emotes.Key = ParseKey(ini.Get("Keys", "EmoteMenu", ""), Keys.None);
             _crew.Key = ParseKey(ini.Get("Keys", "Bodyguard", ""), Keys.None);
             _browser = new ServerBrowser(listServer, IsOwnServer, () => _builtIn == null, () => _hostPassword,
-                                         () => _link != null && _link.IAmHost ? (_party.IsHosting ? "Mission party: on (switch off)" : "Mission party: off (switch on)") : null,
-                                         () => _party.Toggle(_link), _browserKey != Keys.None ? _browserKey : _statusKey,
+                                         _browserKey != Keys.None ? _browserKey : _statusKey,
                                          () => _updater?.MenuLabel, () => { if (_updater?.IsInstalled == true && _browser.IsOpen) _browser.Toggle(); _updater?.Begin(); });
-            _spectate.Key = _teleportKey; ServerBrowser.Extras.Add(new MenuExtra(() => _spectate.MenuLabel, () => _spectate.MenuAct(), help: () => "Watch a partner through their camera while you're down or dead."));
-            ServerBrowser.Extras.Add(new MenuExtra(() => _link != null && _link.State == LinkState.Connected ? "Revive / give supplies" : null,
+            // Mission party: only the host's to switch; the row is hidden until there is a session, greyed as a guest.
+            ServerBrowser.Extras.Add(MenuExtra.Switch(() => _link != null ? "Mission party" : null, () => _party.IsHosting, () => _party.Toggle(_link),
+                help: () => "When you start a story mission, your partners are asked to join it and come along.",
+                blocked: () => _link?.IAmHost == true ? null : "Only the host can switch this."));
+            ServerBrowser.BodyguardTabShown = () => !GuestHere;   // the Bodyguards tab: your own game only (its rows come with the bodyguard crew)
+            _spectate.Key = _teleportKey; ServerBrowser.Extras.Add(MenuExtra.Do(() => _spectate.MenuLabel, () => _spectate.MenuAct(), help: () => "Watch a partner through their camera while you're down or dead."));
+            ServerBrowser.Extras.Add(MenuExtra.Do(() => _link != null && _link.State == LinkState.Connected ? "Revive / give supplies" : null,
                 () => HandleSupportInteraction(), help: () => "Help a downed partner next to you; next to a healthy one, give a tonic or six rounds."));
-            ServerBrowser.Extras.Add(new MenuExtra(() => _link != null && _link.State == LinkState.Connected ? "Teleport to partner" : null,
+            ServerBrowser.Extras.Add(MenuExtra.Do(() => _link != null && _link.State == LinkState.Connected ? "Teleport to partner" : null,
                 () => TeleportToPartner(), help: () => "Move to the nearest partner you can see."));
-            ServerBrowser.Extras.Add(new MenuExtra(() => _link?.IAmHost == true && _link.Roster.Count > 1 ? "Rest with the posse" : null,
+            ServerBrowser.Extras.Add(MenuExtra.Do(() => _link?.IAmHost == true && _link.Roster.Count > 1 ? "Rest with the posse" : null,
                 () => _posseTravel.Begin(_link, true, TravelBlocked, _clock.ElapsedMilliseconds), help: () => "Ask everyone to rest until morning."));
-            ServerBrowser.Extras.Add(new MenuExtra(() => _link?.IAmHost == true && _link.Roster.Count > 1 ? "Fast travel with the posse" : null,
+            ServerBrowser.Extras.Add(MenuExtra.Do(() => _link?.IAmHost == true && _link.Roster.Count > 1 ? "Fast travel with the posse" : null,
                 () => _posseTravel.Begin(_link, false, TravelBlocked, _clock.ElapsedMilliseconds), help: () => "Ask everyone to travel to your map waypoint."));
-            ServerBrowser.Extras.Add(new MenuExtra(() => _link != null && !_link.IAmHost && _link.State == LinkState.Connected ? "Follow host waypoint: " + (_waypoints.FollowHost ? "On" : "Off") : null,
-                () => _waypoints.ToggleFollow(_link), MenuExtra.More));
-            ServerBrowser.Extras.Add(new MenuExtra(() => JobsAvailable ? "Gang hideout clear" : null,
+            ServerBrowser.Extras.Add(MenuExtra.Switch(() => _link != null && !_link.IAmHost && _link.State == LinkState.Connected ? "Follow host waypoint" : null,
+                () => _waypoints.FollowHost, () => _waypoints.ToggleFollow(_link), MenuExtra.Settings,
+                () => "Your map follows the host's waypoint as they set new ones."));
+            ServerBrowser.Extras.Add(MenuExtra.Do(() => JobsAvailable ? "Gang hideout clear" : null,
                 () => StartPosseJob(PosseJobKind.Hideout), help: () => "Ride to a gang camp, clear the outlaws and collect a posse payout."));
-            ServerBrowser.Extras.Add(new MenuExtra(() => JobsAvailable ? "Posse bounty hunt" : null,
+            ServerBrowser.Extras.Add(MenuExtra.Do(() => JobsAvailable ? "Posse bounty hunt" : null,
                 () => StartPosseJob(PosseJobKind.Bounty), help: () => "Bring in a wanted outlaw with your partners. A live bounty pays more."));
-            ServerBrowser.Extras.Add(new MenuExtra(() => _emotes.MenuLabel(_link), () => _emotes.Open(), help: () => "Wave, tip your hat, point, clap and more. Your partners see it."));
-            ServerBrowser.Extras.Add(new MenuExtra(() => _crew.MenuLabel(Bodyguard.AloneNow(_link), _down.IsDown, GuestHere),
+            ServerBrowser.Extras.Add(MenuExtra.Do(() => _emotes.MenuLabel(_link), () => _emotes.Open(), help: () => "Wave, tip your hat, point, clap and more. Your partners see it."));
+            ServerBrowser.Extras.Add(MenuExtra.Do(() => _crew.MenuLabel(Bodyguard.AloneNow(_link), _down.IsDown, GuestHere),
                 () => _crew.MenuAct(Bodyguard.AloneNow(_link), _down.IsDown, GuestHere, _clock.ElapsedMilliseconds),
                 help: () => "Saved men who follow and fight for you while nobody else is in your game. They wait while a partner is here."));
-            ServerBrowser.Extras.Add(new MenuExtra(() => _link == null || !_link.IAmHost || !_party.IsHosting || MissionProbe.StoryMission || _posseTravel.Voting ? null : "Ask who's ready",
+            ServerBrowser.Extras.Add(MenuExtra.Do(() => _link == null || !_link.IAmHost || !_party.IsHosting || MissionProbe.StoryMission || _posseTravel.Voting ? null : "Ask who's ready",
                 () => { _ready.Ask(_clock.ElapsedMilliseconds); Say("Co-op: asking who's ready"); },
                 help: () => "Asks everyone in the mission party if they're coming to your next mission (Y ready, N sit it out). It also asks by itself when you come near one of your mission markers; you can start any time."));
             // Not while we're in the host's story as a guest: our own story comes back through this version's leave.
-            ServerBrowser.Extras.Add(new MenuExtra(() => _hostWorld?.InHostStory == true ? null : _updater?.SwitchLabel, () => { if (_hostWorld?.InHostStory != true) _updater?.Switch(); }, MenuExtra.More, () => _updater?.SwitchHelp));
-            ServerBrowser.Extras.Add(new MenuExtra(() => _hostWorld?.InHostStory == true ? null : _updater?.RcLabel, () => { if (_hostWorld?.InHostStory != true) _updater?.SwitchRc(); }, MenuExtra.More, () => _updater?.RcHelp));
+            ServerBrowser.Extras.Add(MenuExtra.Do(() => _hostWorld?.InHostStory == true ? null : _updater?.SwitchLabel, () => { if (_hostWorld?.InHostStory != true) _updater?.Switch(); }, MenuExtra.Settings, () => _updater?.SwitchHelp));
+            ServerBrowser.Extras.Add(MenuExtra.Do(() => _hostWorld?.InHostStory == true ? null : _updater?.RcLabel, () => { if (_hostWorld?.InHostStory != true) _updater?.SwitchRc(); }, MenuExtra.Settings, () => _updater?.RcHelp));
 #if !NET48
-            ServerBrowser.Extras.Add(new MenuExtra(() => _hostWorld?.InHostStory == true ? null : _updater?.RollbackLabel, () => { if (_hostWorld?.InHostStory != true) { if (_browser.IsOpen) _browser.Toggle(); _updater?.Rollback(); } }, MenuExtra.More, () => _updater?.RollbackHelp));
+            ServerBrowser.Extras.Add(MenuExtra.Do(() => _hostWorld?.InHostStory == true ? null : _updater?.RollbackLabel, () => { if (_hostWorld?.InHostStory != true) { if (_browser.IsOpen) _browser.Toggle(); _updater?.Rollback(); } }, MenuExtra.Settings, () => _updater?.RollbackHelp));
 #endif
-            ServerBrowser.Extras.Add(new MenuExtra(() => _logs?.MenuLabel, () => _logs?.Toggle(), MenuExtra.More, () => "Sends your co-op logs to the developer so bugs get found and fixed sooner. Addresses and folders are removed first. " + PadInput.Label("Enter", "A") + " switches it on or off."));
-            ServerBrowser.Extras.Add(new MenuExtra(() => "Save logs to the Desktop", SaveLogs, MenuExtra.More, () => "Puts the co-op logs in a zip on your Desktop, to attach when you report a problem (github.com/enzoCayetano/rdr2-coop/issues). Addresses and folders are removed first; your settings and password aren't included."));
+            ServerBrowser.Extras.Add(MenuExtra.Switch(() => _logs?.MenuLabel, () => _logs?.On == true, () => _logs?.Toggle(), MenuExtra.Settings,
+                () => "Sends your co-op logs to the developer so bugs get found and fixed sooner. Addresses and folders are removed first."));
+            ServerBrowser.Extras.Add(MenuExtra.Do(() => "Save logs to the Desktop", SaveLogs, MenuExtra.Settings, () => "Puts the co-op logs in a zip on your Desktop, to attach when you report a problem (github.com/enzoCayetano/rdr2-coop/issues). Addresses and folders are removed first; your settings and password aren't included."));
             Contests.Register("race", () => new Race(), Races.Setup, Races.View);
             Contests.Register("hunting", () => new Hunting(), Hunts.Setup, Hunts.View);
             Contests.Register("shooting", () => new Shooting(), Shootings.Setup, Shootings.View);
             Func<byte, int> standIn = id => _remotes.TryGetValue(id, out var sr) && sr.Puppet != null && sr.Puppet.Exists ? sr.Puppet.Handle : 0;   // a partner's stand-in here (0: none), for the duel to aim at
             Contests.Register("duel", () => new Duel(), done => Duels.Setup(done, _link, standIn), (c, now) => Duels.View(c, now, standIn));
-            ServerBrowser.Extras.Add(new MenuExtra(() => _pings.MenuLabel(_link), () => _pings.Request(), help: () => "Marks the spot you're looking at, so your partners can see where you mean."));
-            ServerBrowser.Extras.Add(new MenuExtra(() => _gifts.MenuLabel(_link), () => _gifts.MenuAct(_link), help: () => "Give some of your money to a partner, up to $10,000 at a time."));
-            ServerBrowser.Extras.Add(new MenuExtra(() => _gamePoker.MenuLabel(_link), () => _gamePoker.MenuAct(_link), help: () => "Take a card player's seat at the host's poker table: the game deals you in and you play their chips."));
-            ServerBrowser.Extras.Add(new MenuExtra(
-                () => Sync.FriendlyFire ? "Friendly fire: on" : "Friendly fire: off",
+            ServerBrowser.Extras.Add(MenuExtra.Do(() => _pings.MenuLabel(_link), () => _pings.Request(), help: () => "Marks the spot you're looking at, so your partners can see where you mean."));
+            ServerBrowser.Extras.Add(MenuExtra.Do(() => _gifts.MenuLabel(_link), () => _gifts.MenuAct(_link), help: () => "Give some of your money to a partner, up to $10,000 at a time."));
+            ServerBrowser.Extras.Add(MenuExtra.Do(() => _gamePoker.MenuLabel(_link), () => _gamePoker.MenuAct(_link), help: () => "Take a card player's seat at the host's poker table: the game deals you in and you play their chips."));
+            ServerBrowser.Extras.Add(MenuExtra.Switch(
+                () => Sync.FriendlyFire ? "Friendly fire" : "Friendly fire", () => Sync.FriendlyFire,
                 () =>
                 {
                     bool ff = !Sync.FriendlyFire;
@@ -347,7 +353,7 @@ namespace RDR2Coop.Mod
             Tables.Register("dominoes", () => new Dominoes());
             Tables.Register("blackjack", () => new Blackjack());
             Tables.Register("poker", () => new Poker());
-            ServerBrowser.Extras.Add(new MenuExtra(
+            ServerBrowser.Extras.Add(MenuExtra.Do(
                 () => "Partners see me as: " + CharacterList.LabelOf(_appearAsName),
                 () =>
                 {

@@ -18,50 +18,51 @@ namespace RDR2Coop.Mod
             _script = script;
             ServerBrowser.CheatTabShown = allowed;
             Cheats.Allowed = allowed;
-            ServerBrowser.Extras.Add(new MenuExtra(() => allowed() ? "God mode: " + (Cheats.God ? "On" : "Off") : null,
-                () => SetGod(!Cheats.God), CheatRules.Tab, () => "You take no damage. Party moves, missions and going down can't switch it off.", keepOpen: true));
+            ServerBrowser.Extras.Add(MenuExtra.Switch(() => allowed() ? "God mode" : null, () => Cheats.God, () => SetGod(!Cheats.God), CheatRules.Tab,
+                () => "You take no damage. Party moves, missions and going down can't switch it off."));
             foreach (var toggle in CheatRules.Toggles)
             {
                 var t = toggle;
-                ServerBrowser.Extras.Add(new MenuExtra(
-                    () => allowed() ? t.Label + ": " + (Cheats.IsOn(t.Key) ? "On" : "Off") : null,
+                ServerBrowser.Extras.Add(MenuExtra.Switch(
+                    () => allowed() ? t.Label : null,
+                    () => Cheats.IsOn(t.Key),
                     () =>
                     {
                         bool on = !Cheats.IsOn(t.Key);
                         Cheats.Switch(t.Key, on);
                         Say("Cheats: " + t.Label.ToLowerInvariant() + (on ? " on" : " off"));
-                    }, CheatRules.Tab, () => t.Hint, keepOpen: true));
+                    }, CheatRules.Tab, () => t.Hint));
             }
-            ServerBrowser.Extras.Add(new MenuExtra(() => allowed() ? "Heal to full" : null,
+            ServerBrowser.Extras.Add(MenuExtra.Do(() => allowed() ? "Heal to full" : null,
                 () => { Cheats.Heal(); Say("Cheats: health, stamina and Dead Eye"); }, CheatRules.Tab));
-            ServerBrowser.Extras.Add(new MenuExtra(() => allowed() ? "Clear wanted level and bounty" : null,
+            ServerBrowser.Extras.Add(MenuExtra.Do(() => allowed() ? "Clear wanted level and bounty" : null,
                 () => { Cheats.ClearWanted(); Say("Cheats: wanted level and bounty cleared"); }, CheatRules.Tab));
-            ServerBrowser.Extras.Add(new MenuExtra(() => allowed() ? "Set the hour..." : null,
+            ServerBrowser.Extras.Add(MenuExtra.Do(() => allowed() ? "Set the hour..." : null,
                 () => Pick("Set the hour", CheatRules.Hours.Select(h => (h, (Action)(() => { Cheats.SetHour(Array.IndexOf(CheatRules.Hours, h)); Say("Cheats: the hour is " + h); }))).ToList()), CheatRules.Tab));
-            ServerBrowser.Extras.Add(new MenuExtra(() => allowed() ? "Set the weather..." : null,
+            ServerBrowser.Extras.Add(MenuExtra.Do(() => allowed() ? "Set the weather..." : null,
                 () => Pick("Set the weather", CheatRules.Weathers.Select(w => (w, (Action)(() => { Cheats.SetWeather(w); Say("Cheats: the weather is " + w); }))).ToList()), CheatRules.Tab));
-            ServerBrowser.Extras.Add(new MenuExtra(() => allowed() ? "Spawn..." : null,
+            ServerBrowser.Extras.Add(MenuExtra.Do(() => allowed() ? "Spawn..." : null,
                 () => Pick("Spawn", CheatRules.Spawns.Select(p => (p.Label, (Action)(() => Spawn(p)))).ToList()), CheatRules.Tab));
-            ServerBrowser.Extras.Add(new MenuExtra(() => allowed() ? "Remove spawned: " + Cheats.Spawned : null,
+            ServerBrowser.Extras.Add(MenuExtra.Do(() => allowed() ? "Remove spawned: " + Cheats.Spawned : null,
                 () => { int n = Cheats.RemoveSpawned(); Say($"Cheats: removed {n} spawned"); }, CheatRules.Tab));
-            ServerBrowser.Extras.Add(new MenuExtra(() => allowed() ? "Clear the area around you" : null,
+            ServerBrowser.Extras.Add(MenuExtra.Do(() => allowed() ? "Clear the area around you" : null,
                 () => { Cheats.ClearArea(50f); Say("Cheats: cleared the area around you"); }, CheatRules.Tab));
-            ServerBrowser.Extras.Add(new MenuExtra(() => allowed() ? "Give items..." : null,
+            ServerBrowser.Extras.Add(MenuExtra.Do(() => allowed() ? "Give items..." : null,
                 () => Pick("Give items", CheatRules.Items.Select(i => (i.Label, (Action)(() => { Cheats.GiveItem(i.Key); Say("Cheats: gave " + i.Label); }))).ToList()), CheatRules.Tab));
             foreach (int cents in CheatRules.CashSteps)
             {
                 int step = cents;
-                ServerBrowser.Extras.Add(new MenuExtra(() => allowed() ? "Add " + Money.Dollars(step) : null,
+                ServerBrowser.Extras.Add(MenuExtra.Do(() => allowed() ? "Add " + Money.Dollars(step) : null,
                     () => { if (Money.Give(step)) Say($"Cheats: {Money.Dollars(step)} more, {Money.Dollars(Money.Cents)} in all"); else Say("Cheats: the game refused the money"); }, CheatRules.Tab));
             }
 
-            ServerBrowser.Extras.Add(new MenuExtra(() => allowed() ? "Teleport to waypoint" : null,
+            ServerBrowser.Extras.Add(MenuExtra.Do(() => allowed() ? "Teleport to waypoint" : null,
                 () => { string why = Cheats.TeleportToWaypoint(); Say(why == null ? "Testing: travelling to the waypoint" : "Testing: " + why); }, CheatRules.TestingTab));
-            ServerBrowser.Extras.Add(new MenuExtra(() => allowed() ? "Travel to a story mission..." : null,
+            ServerBrowser.Extras.Add(MenuExtra.Do(() => allowed() ? "Travel to a story mission..." : null,
                 PickMission, CheatRules.TestingTab));
-            ServerBrowser.Extras.Add(new MenuExtra(() => allowed() ? "Fail the current mission" : null,
+            ServerBrowser.Extras.Add(MenuExtra.Do(() => allowed() ? "Fail the current mission" : null,
                 () => { string why = _script.FailMission(); Say(why == null ? "Testing: the mission is failing" : "Testing: " + why); }, CheatRules.TestingTab));
-            ServerBrowser.Extras.Add(new MenuExtra(() => allowed() ? "Cancel mission (fail screen)" : null,
+            ServerBrowser.Extras.Add(MenuExtra.Do(() => allowed() ? "Cancel mission (fail screen)" : null,
                 () => { string why = _script.CancelFailScreen(); Say(why == null ? "Testing: mission cancelled" : "Testing: " + why); }, CheatRules.TestingTab));
         }
 

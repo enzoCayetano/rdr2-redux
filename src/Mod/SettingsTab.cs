@@ -28,14 +28,14 @@ namespace RDR2Coop.Mod
             {
                 var row = t;
                 if (row.Category == SettingsCatalog.BodyguardTab) continue;   // the Bodyguards tab's own switch
-                ServerBrowser.Extras.Add(new MenuExtra(() => row.Label + ": " + (On(row) ? "On" : "Off"), () => Flip(row), MenuExtra.Settings,
-                    () => row.Help + (row.NextGame ? " Takes effect when you next host or join." : ""), keepOpen: true));
+                ServerBrowser.Extras.Add(MenuExtra.Switch(() => row.Label, () => On(row), () => Flip(row), MenuExtra.Settings,
+                    () => row.Help + (row.NextGame ? " Takes effect when you next host or join." : ""), category: row.Category));
             }
         }
 
         static void Text(string section, string key, string label, int max, Func<string> help)
         {
-            ServerBrowser.Extras.Add(new MenuExtra(() =>
+            ServerBrowser.Extras.Add(MenuExtra.Do(() =>
             {
                 string v = _ini.Get(section, key, "");
                 return label + ": " + (v.Length == 0 ? "(none)" : v);
@@ -45,7 +45,7 @@ namespace RDR2Coop.Mod
                 v = Clean(v, max);
                 if (key == "Name" && v.Length == 0) { CoopScript.Say("Co-op: a name can't be empty"); return; }
                 if (Save(section, key, v)) CoopScript.Say("Co-op: " + label + ": " + (v.Length == 0 ? "(none)" : v));
-            }), MenuExtra.Settings, help));
+            }), MenuExtra.Settings, help, category: SettingsCatalog.Profile));
         }
 
         /// <summary>One line, trimmed, no ini-breaking characters, at most max characters.</summary>
