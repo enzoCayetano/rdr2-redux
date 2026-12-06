@@ -20,6 +20,9 @@ static class HuntBoardTests
         var rows = HuntBoardRules.Lines(new List<BoardEntry> { named, masked });
         check(rows.Count > 2 && rows[0].StartsWith("Wanted:", StringComparison.Ordinal), "each entry starts with its headline");
 
+        // A board line is live, not permanent: a partner who turns hunts off mid-session goes stale.
+        check(HuntBoardRules.Fresh(100000, 20000) && !HuntBoardRules.Fresh(100000, 5000), "a board line is good for 90 s");
+
         // Who is in the hunt (spec Part 2). me = player 9.
         byte me = 9;
         var here = new Vec3(0, 0, 0);

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using RDR2Coop.Net;
 
 static class HuntRulesTests
@@ -12,5 +13,10 @@ static class HuntRulesTests
         check(HuntRules.QuietMs(100, false, false) == HuntRules.MinQuietMs, "quiet at full pressure is the floor");
         check(HuntRules.QuietMs(50, true, false) == HuntRules.QuietBaseMs / 2 + HuntRules.KillHalfBonusMs, "killing half adds ten minutes");
         check(HuntRules.QuietMs(100, false, true) == HuntRules.FirstQuietMs, "the first hunt waits five minutes");
+
+        // A partner leaving mid-hunt must never empty the target list (review: DivideByZeroException).
+        var targets = new List<byte> { 9, 3 };
+        check(HuntRules.DropTarget(targets, 3) && string.Join(",", targets) == "9", "a partner who leaves is dropped");
+        check(!HuntRules.DropTarget(targets, 9) && targets.Count == 1, "the last target stays: the hunt still has someone to go for");
     }
 }

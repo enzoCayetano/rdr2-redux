@@ -55,7 +55,7 @@ namespace RDR2Coop.Mod
             }
             foreach (var (id, name, bounty) in hunts.Sellable(link, myId, now))
             {
-                var b = hunts.Board(id);
+                var b = hunts.Board(id, now);
                 list.Add(new BoardEntry
                 {
                     Id = id, Name = name, BountyCents = bounty,

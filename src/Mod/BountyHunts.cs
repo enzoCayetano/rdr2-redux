@@ -59,7 +59,9 @@ namespace RDR2Coop.Mod
 
         readonly HuntPressure _pressure = new HuntPressure();
         readonly Dictionary<byte, long> _lastNearMs = new Dictionary<byte, long>();
-        readonly Dictionary<byte, BoardMsg> _board = new Dictionary<byte, BoardMsg>();
+        // Board lines are live for 90 s: a partner who turns hunts off stops sending and drops out.
+        Dictionary<byte, BoardMsg> _boards = new Dictionary<byte, BoardMsg>();
+        Dictionary<byte, long> _boardAt = new Dictionary<byte, long>();
         readonly List<Man> _men = new List<Man>();
         Hunt _hunt;
         HuntRequestMsg? _pending;                 // the owner took a partner's request, spawns on its tick
@@ -81,14 +83,15 @@ namespace RDR2Coop.Mod
         {
             Despawn();
             _lastNearMs.Clear();
-            _board.Clear();
+            _boards.Clear();
         }
 
         public void Drop(byte peer)
         {
             _lastNearMs.Remove(peer);
-            _board.Remove(peer);
-            if (_hunt != null) _hunt.Targets.Remove(peer);
+            _boards.Remove(peer);
+            _boardAt.Remove(peer);
+            if (_hunt != null) HuntRules.DropTarget(_hunt.Targets, peer);
         }
 
         // Every tick, in every game.
@@ -116,7 +119,12 @@ namespace RDR2Coop.Mod
             {
                 _loaded = true;
                 var saved = HuntsSave.Load();
-                if (saved != null) _pressure.Restore(saved.Pressure, saved.BountyCents, now + saved.QuietRemainingMs, saved.FirstHuntDone, now);
+                if (saved != null)
+                {
+                    _pressure.Restore(saved.Pressure, saved.BountyCents, now + saved.QuietRemainingMs, saved.FirstHuntDone, now);
+                    // The torn-poster day is saved as what is left of it, so a relaunch cannot tear twice.
+                    _tornAtMs = saved.TornRemainingMs > 0 ? now - (DayMs - saved.TornRemainingMs) : long.MinValue;
+                }
             }
             if (now - _lastSaveMs >= 30000)
             {
@@ -124,7 +132,7 @@ namespace RDR2Coop.Mod
                 HuntsSave.Save(new HuntSave
                 {
                     Version = HuntFile.CurrentVersion, Pressure = _pressure.Value, BountyCents = _pressure.BountyCents,
-                    QuietRemainingMs = Math.Max(0, _pressure.QuietUntilMs - now), TornAtMs = _tornAtMs,
+                    QuietRemainingMs = Math.Max(0, _pressure.QuietUntilMs - now), TornRemainingMs = Math.Max(0, DayMs - (now - _tornAtMs)),
                     FirstHuntDone = _pressure.FirstHuntDone,
                 });
             }
@@ -140,7 +148,7 @@ namespace RDR2Coop.Mod
             TickQueuedTip(link, myId, blocked, now);
 
             // Seen together: remember when a partner was close enough to be in on it.
-            var peers = Peers(link, myId, peer);
+            var peers = Peers(link, myId, peer, now);
             var mine = CoopScript.ToNet(Peds.Position(me));
             foreach (var p in peers)
                 if (p.HasBoard && Vec3.Distance(p.Pos, mine) <= HuntRules.SeenTogetherMetres) _lastNearMs[p.Id] = now;
@@ -162,7 +170,7 @@ namespace RDR2Coop.Mod
             {
                 if (FightGoingOn(me)) { _retryMs = now + 120000; return; }
                 int riders = HuntRules.Riders(_pressure.BountyCents);
-                int id = _nextId++;
+                int id = (_nextId++ << 8) | myId;   // unique per game, so another game's ids never collide
                 var targets = HuntRules.Targets(myId, mine, peers, now);
                 _pressure.BeginHunt(now);
                 _hunt = new Hunt { Id = id, Wanted = myId, Owner = owner, Riders = riders, SinceMs = now };
@@ -172,7 +180,7 @@ namespace RDR2Coop.Mod
             }
         }
 
-        List<HuntPeer> Peers(ServerLink link, byte myId, Func<byte, PlayerState?> peer)
+        List<HuntPeer> Peers(ServerLink link, byte myId, Func<byte, PlayerState?> peer, long now)
         {
             var list = new List<HuntPeer>();
             foreach (var p in link.Roster)
@@ -186,7 +194,7 @@ namespace RDR2Coop.Mod
                     // must never read as standing next to us: the origin is a real place.
                     Pos = st.HasValue ? st.Value.Position : new Vec3(999999f, 0, 0),
                     LastNearMs = _lastNearMs.TryGetValue(p.Id, out long near) ? near : -1,
-                    HasBoard = _board.ContainsKey(p.Id),
+                    HasBoard = Board(p.Id, now).HasValue,
                 });
             }
             return list;
@@ -196,7 +204,7 @@ namespace RDR2Coop.Mod
         void BeginHere(ServerLink link, byte myId, List<HuntPeer> peers, long now)
         {
             int riders = HuntRules.Riders(_pressure.BountyCents);
-            int id = _nextId++;
+            int id = (_nextId++ << 8) | myId;
             var targets = HuntRules.Targets(myId, CoopScript.ToNet(Peds.Position(PLAYER.PLAYER_PED_ID())), peers, now);
             _pressure.BeginHunt(now);
             _hunt = new Hunt { Id = id, Wanted = myId, Owner = myId, Riders = riders, SinceMs = now };
@@ -215,7 +223,7 @@ namespace RDR2Coop.Mod
             _hunt.Targets.AddRange(req.Targets);
             _lastSpawnMs = 0;
             CoopScript.Log($"hunt {req.HuntId}: {req.Riders} riders for {from}'s targets {string.Join(",", req.Targets)}"
-                           + (req.Tip.HasValue ? $", sold out by {req.Tip.Value}" : ""));
+                           + (req.Tip.HasValue ? ", sold out by a partner" : ""));
         }
 
         // One rider per tick while the model streams, as posse jobs spawn theirs.
@@ -223,6 +231,7 @@ namespace RDR2Coop.Mod
         {
             if (_hunt.Men.Count >= _hunt.Riders || now - _lastSpawnMs < 30) return;
             _lastSpawnMs = now;
+            if (_hunt.Targets.Count == 0) { End("everyone it was sent for is gone", now, myId, _link); return; }
             int target = TargetHandle(_hunt.Targets[_hunt.Men.Count % _hunt.Targets.Count], myId, followers);
             if (target == 0) { End("everyone it was sent for is gone", now, myId, _link); return; }
             if (!Spot(Peds.Position(target), out var at)) return;
@@ -283,13 +292,24 @@ namespace RDR2Coop.Mod
             foreach (var man in _hunt.Men)
             {
                 if (man.Dead) { killed++; continue; }
-                if (!Peds.Exists(man.Ped) || ENTITY.GET_ENTITY_MODEL(man.Ped) != man.Model) { man.Dead = true; killed++; continue; }
-                if (!ENTITY.IS_ENTITY_DEAD(man.Ped)) continue;
-                man.Dead = true;
+                if (Peds.Exists(man.Ped) && ENTITY.IS_ENTITY_DEAD(man.Ped))
+                {
+                    // Checked before the model: a rider despawned in the same tick it died is still
+                    // a kill, and its killer still deserves the credit (review).
+                    man.Dead = true;
+                }
+                else if (!Peds.Exists(man.Ped) || ENTITY.GET_ENTITY_MODEL(man.Ped) != man.Model) { man.Dead = true; killed++; continue; }
+                if (!man.Dead) continue;
                 killed++;
                 if (man.Blip != 0) Blips.Remove(ref man.Blip);
                 byte by = Killer(man.Ped, myId, followers);
-                if (by == myId) _pressure.OnKill(now);
+                if (by == myId)
+                {
+                    // The owner may be fighting for a partner's bounty: that kill cools the wanted
+                    // player's pressure, not ours (review).
+                    if (_hunt.Wanted == myId) _pressure.OnKill(now);
+                    else if (_hunt.Wanted != 0) link.SendNotice(_hunt.Wanted, NoticeKind.Hunt, HuntMessage.Kill(_hunt.Id, by));
+                }
                 else if (by != 0) link.SendNotice(by, NoticeKind.Hunt, HuntMessage.Kill(_hunt.Id, by));
                 CoopScript.Log($"hunt {_hunt.Id}: rider down by {(by == 0 ? "someone" : link.NameOf(by))}");
             }
@@ -413,16 +433,18 @@ namespace RDR2Coop.Mod
                     return;
                 }
                 if (state == HuntState.Arrived && !string.IsNullOrEmpty(with)) CoopScript.Say("Co-op: " + with + " sold you out.");
-                if (_hunt != null && id == _hunt.Id && state == HuntState.Ended) _pressure.EndHunt(0, _hunt.Riders, now);
+                if (_hunt != null && id == _hunt.Id && state == HuntState.Ended && _hunt.Wanted == myId)
+                    _pressure.EndHunt(0, _hunt.Riders, now);   // only our own hunt moves our own timer
                 return;
             }
             if (HuntMessage.TryBoard(text, out var board)) OnBoard(from, board, now);
         }
 
-        public void OnBoard(byte from, BoardMsg m, long now) => _board[from] = m;
+        public void OnBoard(byte from, BoardMsg m, long now) { _boards[from] = m; _boardAt[from] = now; }
 
-        // A partner's last board line: their bounty and what witnesses saw.
-        public BoardMsg? Board(byte id) => _board.TryGetValue(id, out var b) ? b : (BoardMsg?)null;
+        // A partner's board line, if it is still live (review: a stale line kept a player in hunts).
+        public BoardMsg? Board(byte id, long now) =>
+            _boards.TryGetValue(id, out var b) && _boardAt.TryGetValue(id, out long at) && HuntBoardRules.Fresh(now, at) ? b : (BoardMsg?)null;
 
         // Tearing your own poster: once per town per in-game day. A day in this game runs 48 real
         // minutes, which is close enough for a poster to be worth tearing.
@@ -443,10 +465,10 @@ namespace RDR2Coop.Mod
         public List<(byte id, string name, long bounty)> Sellable(ServerLink link, byte myId, long now)
         {
             var list = new List<(byte, string, long)>();
-            if (link == null || link.State != LinkState.Connected || _board.Count == 0) return list;
+            if (link == null || link.State != LinkState.Connected || _boards.Count == 0) return list;
             foreach (var p in link.Roster)
-                if (p.Id != myId && _board.TryGetValue(p.Id, out var b) && b.BountyCents > 0)
-                    list.Add((p.Id, link.NameOf(p.Id), b.BountyCents));
+                if (p.Id != myId && Board(p.Id, now).HasValue && Board(p.Id, now).Value.BountyCents > 0)
+                    list.Add((p.Id, link.NameOf(p.Id), Board(p.Id, now).Value.BountyCents));
             return list;
         }
 
@@ -454,8 +476,9 @@ namespace RDR2Coop.Mod
         // that must not be interrupted; only then does the area owner hear about it.
         public void Sell(ServerLink link, byte myId, byte target, long now)
         {
-            if (!Sync.Hunts || link == null || !_board.TryGetValue(target, out var board) || board.BountyCents <= 0) return;
-            int id = _nextId++;
+            if (!Sync.Hunts || link == null || !Board(target, now).HasValue || Board(target, now).Value.BountyCents <= 0) return;
+            var board = Board(target, now).Value;
+            int id = (_nextId++ << 8) | myId;
             long pay = TipOffRules.PayCents(board.BountyCents);
             _myTips[id] = new Tip { Target = target, PayCents = pay };
             link.SendNotice(target, NoticeKind.Hunt, HuntMessage.Tip(id, target, pay));

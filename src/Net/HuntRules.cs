@@ -34,6 +34,14 @@ namespace RDR2Coop.Net
         public static bool ShareOneHunt(float distanceMetres, bool otherHuntIncludesMe) =>
             otherHuntIncludesMe && distanceMetres <= TargetLeashMetres;
 
+        // A partner who left mid-hunt is dropped, but never the last target: the riders still owe
+        // someone a visit, and an empty list would divide by zero on the next spawn (review).
+        public static bool DropTarget(List<byte> targets, byte id)
+        {
+            if (targets == null || targets.Count <= 1) return false;
+            return targets.Remove(id);
+        }
+
         // Who this hunt goes after: me, and every partner near me now or seen beside me when my bounty
         // went up. A partner whose game never announced their board (older build, hunts off) is out.
         public static List<byte> Targets(byte me, Vec3 myPos, IEnumerable<HuntPeer> others, long now)

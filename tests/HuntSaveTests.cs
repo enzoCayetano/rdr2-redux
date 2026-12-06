@@ -5,13 +5,13 @@ static class HuntSaveTests
 {
     public static void Run(Action<bool, string> check)
     {
-        var save = new HuntSave { Pressure = 42.5, BountyCents = 150000, QuietRemainingMs = 60000, TornAtMs = 123456, FirstHuntDone = true };
+        var save = new HuntSave { Pressure = 42.5, BountyCents = 150000, QuietRemainingMs = 60000, TornRemainingMs = 120000, FirstHuntDone = true };
         check(HuntFile.TryRead(HuntFile.Write(save), out var back)
               && back.Pressure == 42.5 && back.BountyCents == 150000 && back.QuietRemainingMs == 60000
-              && back.TornAtMs == 123456 && back.FirstHuntDone, "a saved hunt state reads back the same");
+              && back.TornRemainingMs == 120000 && back.FirstHuntDone, "a saved hunt state reads back the same");
 
-        var fresh = new HuntSave { Pressure = 0, BountyCents = 0, QuietRemainingMs = 0, TornAtMs = long.MinValue };
-        check(HuntFile.TryRead(HuntFile.Write(fresh), out var none) && none.TornAtMs == long.MinValue, "a fresh state keeps its sentinel");
+        var fresh = new HuntSave { Pressure = 0, BountyCents = 0, QuietRemainingMs = 0, TornRemainingMs = 0 };
+        check(HuntFile.TryRead(HuntFile.Write(fresh), out var none) && none.TornRemainingMs == 0, "a fresh state keeps its zeroes");
 
         string good = HuntFile.Write(save);
         check(!HuntFile.TryRead(good.Substring(0, good.Length / 2), out _), "a half-written file is refused");

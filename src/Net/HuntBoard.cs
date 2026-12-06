@@ -48,5 +48,11 @@ namespace RDR2Coop.Net
 
         static string Dollars(long cents) =>
             "$" + (cents / 100).ToString(CultureInfo.InvariantCulture) + "." + (cents % 100).ToString("00", CultureInfo.InvariantCulture);
+
+        // A board line is live state: a partner who turns hunts off stops sending, and a stale line
+        // would keep them in every hunt from then on (review).
+        public const long LiveMs = 90000;
+
+        public static bool Fresh(long now, long receivedMs) => now - receivedMs <= LiveMs;
     }
 }

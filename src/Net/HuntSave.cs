@@ -12,7 +12,7 @@ namespace RDR2Coop.Net
         public double Pressure;
         public long BountyCents;
         public long QuietRemainingMs;
-        public long TornAtMs;          // long.MinValue: never torn
+        public long TornRemainingMs;   // how much of the torn-poster day is left
         public bool FirstHuntDone;
     }
 
@@ -27,7 +27,7 @@ namespace RDR2Coop.Net
             b.Append("pressure=").Append(s.Pressure.ToString("0.###", CultureInfo.InvariantCulture)).Append('\n');
             b.Append("bounty=").Append(s.BountyCents.ToString(CultureInfo.InvariantCulture)).Append('\n');
             b.Append("quiet=").Append(s.QuietRemainingMs.ToString(CultureInfo.InvariantCulture)).Append('\n');
-            b.Append("torn=").Append(s.TornAtMs.ToString(CultureInfo.InvariantCulture)).Append('\n');
+            b.Append("torn=").Append(s.TornRemainingMs.ToString(CultureInfo.InvariantCulture)).Append('\n');
             b.Append("first=").Append(s.FirstHuntDone ? '1' : '0').Append('\n');
             return b.ToString();
         }
@@ -36,7 +36,7 @@ namespace RDR2Coop.Net
         // zero would quietly hand a wanted player a fresh start.
         public static bool TryRead(string text, out HuntSave s)
         {
-            s = new HuntSave { Version = CurrentVersion, TornAtMs = long.MinValue };
+            s = new HuntSave { Version = CurrentVersion };
             if (string.IsNullOrEmpty(text)) return false;
             string[] lines = text.Replace("\r", "").Split('\n');
             if (lines.Length < 6 || lines[0] != "hunts v" + CurrentVersion.ToString(CultureInfo.InvariantCulture)) return false;
@@ -61,7 +61,7 @@ namespace RDR2Coop.Net
                         sawQuiet = true;
                         break;
                     case "torn":
-                        if (!long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out s.TornAtMs)) return false;
+                        if (!long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out s.TornRemainingMs)) return false;
                         break;
                     case "first":
                         s.FirstHuntDone = value == "1";
