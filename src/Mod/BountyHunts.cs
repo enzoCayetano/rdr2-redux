@@ -71,6 +71,8 @@ namespace RDR2Coop.Mod
         uint _face, _group;
         int _faceTry;
         long _lastPollMs, _lastSpawnMs, _retryMs;
+        long _lastSaveMs;
+        bool _loaded;
 
         public bool ActiveFor(byte id) => _hunt != null && (id == _hunt.Wanted || _hunt.Targets.Contains(id));
         public HuntPressure Pressure => _pressure;
@@ -108,6 +110,24 @@ namespace RDR2Coop.Mod
             if (me == 0 || !Peds.Exists(me)) return;
             _areaOwner = owner;
             _link = link;
+
+            // Pressure survives a reload: the same player is still the same wanted man.
+            if (!_loaded)
+            {
+                _loaded = true;
+                var saved = HuntsSave.Load();
+                if (saved != null) _pressure.Restore(saved.Pressure, saved.BountyCents, now + saved.QuietRemainingMs, saved.FirstHuntDone, now);
+            }
+            if (now - _lastSaveMs >= 30000)
+            {
+                _lastSaveMs = now;
+                HuntsSave.Save(new HuntSave
+                {
+                    Version = HuntFile.CurrentVersion, Pressure = _pressure.Value, BountyCents = _pressure.BountyCents,
+                    QuietRemainingMs = Math.Max(0, _pressure.QuietUntilMs - now), TornAtMs = _tornAtMs,
+                    FirstHuntDone = _pressure.FirstHuntDone,
+                });
+            }
 
             // The bounty, once a second: a rise is what builds pressure.
             if (now - _lastPollMs >= 1000)
