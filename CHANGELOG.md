@@ -11,6 +11,7 @@ the server's relay.py together with the mod.
 - Settings opens by category (Profile, Hosting, Gameplay, Law, Story & missions, HUD & menu, Partner tools, and two Advanced pages), so no page is longer than the panel; Back returns to the list.
 - The menu moves like the game's own: rows slide in on a tab or page change, the tab dot glides, a tick grows into place with the menu's click, and risky actions need Enter or A held for a second. Holding up or down scrolls faster.
 - The menu reopens on the tab and row you left it on, until you join, host or disconnect.
+- Fixed: the co-op menu's list could keep scrolling after Up or Down was let go, and then speed up; it now reads the real key state.
 - Text chat is gone from the co-op menu and the T key: play with your friends in voice chat.
 - Insert and save loads leak less: the mod's JSON cache and its hole-punching listener no longer keep the old copy of the mod and enRage alive, and the loader waits up to 3 s for it to go. enRage still warns "1 other copy" for a few seconds after each reload; the last holder isn't found yet.
 - With enRage patch 0.7.8, enRage's name cards put a man's name on the game's prompt straight away, keep a skull on a fallen man's card instead of a "is dead." line, and show a health bar while he's hurt (enRage's HealthBars setting: off, bodyguards, or everyone).

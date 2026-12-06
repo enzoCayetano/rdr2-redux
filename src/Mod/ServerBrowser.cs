@@ -548,9 +548,14 @@ namespace RDR2Coop.Mod
         /// <summary>Whether the hold row's Enter (or the pad's A) is down now.</summary>
         bool HoldKeyDown() => keyDown(Keys.Enter) || PadInput.Down(eInputType.FrontendAccept);
 
+        // The physical key state (Windows), not our event stream: a key-up can be missed while the game owns input,
+        // and a missed one left the list scrolling by itself.
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        static extern short GetAsyncKeyState(int vk);
+
         bool keyDown(Keys key)
         {
-            try { return CoopScript.Held(key); }
+            try { return (GetAsyncKeyState((int)key) & 0x8000) != 0; }
             catch (Exception) { return false; }
         }
 
