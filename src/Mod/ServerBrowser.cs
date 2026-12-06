@@ -295,8 +295,8 @@ namespace RDR2Coop.Mod
             var rooms = Shown();
             switch (key)
             {
-                case Keys.Up: if (!ScrollKeyHeld(Keys.Up)) Step(-1); SidePanel.Play(SidePanel.Sound.Up); return true;
-                case Keys.Down: if (!ScrollKeyHeld(Keys.Down)) Step(1); SidePanel.Play(SidePanel.Sound.Down); return true;
+                case Keys.Up: if (!ScrollKeyHeld(Keys.Up)) Step(-1); SidePanel.Play(SidePanel.Sound.Up); SidePanel.RowMoved(); return true;
+                case Keys.Down: if (!ScrollKeyHeld(Keys.Down)) Step(1); SidePanel.Play(SidePanel.Sound.Down); SidePanel.RowMoved(); return true;
                 case Keys.Left: case Keys.Q: SwitchTab(-1); SidePanel.Play(SidePanel.Sound.TabLeft); return true;
                 case Keys.Right: case Keys.E: case Keys.Tab: SwitchTab(1); SidePanel.Play(SidePanel.Sound.TabRight); return true;
                 case Keys.R: Refresh(); return true;
@@ -315,7 +315,7 @@ namespace RDR2Coop.Mod
                     SidePanel.Play(SidePanel.Sound.Select);
                     if (rooms == null || _selected < 0 || _selected >= rooms.Count || SectionOf(rooms[_selected]) != TabNow) return true;
                     var room = rooms[_selected];
-                    if (room.Category != null) { _category = room.Category; _selected = FirstIn(TabNow); return true; }   // a Settings page opens in place
+                    if (room.Category != null) { _category = room.Category; SidePanel.PageChanged(1); _selected = FirstIn(TabNow); return true; }   // a Settings page opens in place
                     if (room.Extra >= 0 && room.Extra < Extras.Count)
                     {
                         var extra = Extras[room.Extra];
@@ -331,7 +331,14 @@ namespace RDR2Coop.Mod
                         }
                         if (!MenuModel.KeepsOpen(what, false)) Close();
                         RunAction(extra.Act, $"extra {room.Extra}");
-                        if (what == Activation.Flip) RefreshLabels();
+                        if (what == Activation.Flip)
+                        {
+                            bool on = false;
+                            try { on = extra.IsOn != null && extra.IsOn(); } catch (Exception) { }
+                            SidePanel.Flipped();
+                            SidePanel.Play(on ? SidePanel.Sound.Select : SidePanel.Sound.Back);   // the game's own menu sounds, one per direction
+                            RefreshLabels();
+                        }
                         return true;
                     }
                     if (room.Update) { RunAction(_update, "update"); return true; }
@@ -556,6 +563,7 @@ namespace RDR2Coop.Mod
             var tabs = TabsNow();
             _tab = (_tab + by + tabs.Length) % tabs.Length;
             _category = null;
+            SidePanel.PageChanged(by);
             _selected = FirstIn(tabs[_tab]);
         }
 
@@ -564,6 +572,7 @@ namespace RDR2Coop.Mod
         {
             string was = _category;
             _category = null;
+            SidePanel.PageChanged(-1);
             var rooms = _rooms;
             _selected = -1;
             if (rooms != null)
