@@ -70,7 +70,7 @@ namespace RDR2Coop.Mod
         byte _areaOwner;
         ServerLink _link;
         int _nextId = 1;
-        uint _face, _group;
+        uint _group;
         int _faceTry;
         long _lastPollMs, _lastSpawnMs, _retryMs;
         long _lastSaveMs;
@@ -234,12 +234,15 @@ namespace RDR2Coop.Mod
             if (_hunt.Targets.Count == 0) { End("everyone it was sent for is gone", now, myId, _link); return; }
             int target = TargetHandle(_hunt.Targets[_hunt.Men.Count % _hunt.Targets.Count], myId, followers);
             if (target == 0) { End("everyone it was sent for is gone", now, myId, _link); return; }
-            if (!Spot(Peds.Position(target), out var at)) return;
-            if (_face == 0 && _faceTry < FaceModels.Length) _face = MISC.GET_HASH_KEY(FaceModels[_faceTry]);
-            uint model = _face != 0 ? _face : GuardModels[_faceTry % GuardModels.Length];
+            if (!Spot(Peds.Position(target), out var at)) { LogSpawn("no ground for the riders"); return; }
+            uint model = _faceTry < FaceModels.Length ? MISC.GET_HASH_KEY(FaceModels[_faceTry]) : GuardModels[(_faceTry - FaceModels.Length) % GuardModels.Length];
             int ped = Peds.TrySpawn(model, at, 0f);
             if (ped == 0)
             {
+                // The game streams a model a tick or two after the request, so the first tries are
+                // normal; a model that never arrives moves on to the next one (the posse job guards
+                // are known to load), instead of the hunt dying with no riders at all.
+                LogSpawn($"model 0x{model:X8} not ready");
                 if (_hunt.Men.Count == 0 && _faceTry < FaceModels.Length + GuardModels.Length) _faceTry++;
                 return;
             }
@@ -254,8 +257,17 @@ namespace RDR2Coop.Mod
             Blips.Sync(ref man.Blip, ped, true, "BLIP_STYLE_ENEMY");
         }
 
-        static void Give(int ped)
+        // Why no rider yet, once per hunt rather than every 30 ms.
+        int _spawnLoggedHunt;
+
+        void LogSpawn(string why)
         {
+            if (_hunt == null || _spawnLoggedHunt == _hunt.Id) return;
+            _spawnLoggedHunt = _hunt.Id;
+            CoopScript.Log($"hunt {_hunt.Id}: {why}");
+        }
+
+        static void Give(int ped)        {
             uint gun = MISC.GET_HASH_KEY(Weapons[0]);
             WEAPON.GIVE_WEAPON_TO_PED(ped, gun, 60, true, false, 0, false, 0.5f, 1f, 0, true, 0f, false);
             WEAPON.SET_PED_INFINITE_AMMO(ped, true, gun);
@@ -336,9 +348,11 @@ namespace RDR2Coop.Mod
         }
 
         // Every rider further than a hunt's leash for a minute: they lost the trail, and so did the
-        // pressure that sent them (spec: escaping buys nothing).
+        // pressure that sent them (spec: escaping buys nothing). A hunt that never got a rider out
+        // of the streamer is not an escape: keep trying until its ten minutes are up.
         bool AllAway(long now)
         {
+            if (_hunt.Men.Count == 0) return false;
             var me = CoopScript.ToNet(Peds.Position(PLAYER.PLAYER_PED_ID()));
             foreach (var man in _hunt.Men)
                 if (!man.Dead && Peds.Exists(man.Ped) && Vec3.Distance(CoopScript.ToNet(Peds.Position(man.Ped)), me) < 400f) return false;
@@ -369,7 +383,6 @@ namespace RDR2Coop.Mod
             }
             _men.Clear();
             _hunt = null;
-            _face = 0;
             _faceTry = 0;
         }
 
