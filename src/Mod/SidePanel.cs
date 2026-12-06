@@ -212,17 +212,15 @@ namespace RDR2Coop.Mod
             if (tick == null)
             {
                 if (v == null) return;
-                // A "more" arrow sits centred on the tick box beside it, not on the line of text.
-                float vy = v == ">" ? y + 8f : y + 4f;
-                Ui.TextAt(v, X0 + W - Pad - 8f, vy, 0.30f, state == RowState.Chosen ? Cream : Dim, Ui.BodyFont, TextSide.Right);
+                Ui.TextAt(v, X0 + W - Pad - 8f, y + 4f, 0.30f, state == RowState.Chosen ? Cream : Dim, Ui.BodyFont, TextSide.Right);
                 return;
             }
             // The tick box; until its dictionary loads, the value's word says the same thing. A flip grows the tick
             // from 1.3x into its place.
             var tc = state == RowState.Chosen ? Cream : Text;
             float size = 18f * (1.3f - 0.3f * TickPop.At(Environment.TickCount, 120, Visuals.Animations));
-            float tx = X0 + W - Pad - 8f - 18f, ty = y + 4f - (size - 18f) / 2f;
-            bool box = Ui.Sprite("generic_textures", "tick_box", tx, y + 4f, 18f, 18f, tc);
+            float tx = X0 + W - Pad - 8f - 18f, ty = y + 2f - (size - 18f) / 2f;
+            bool box = Ui.Sprite("generic_textures", "tick_box", tx, y + 2f, 18f, 18f, tc);
             if (box && tick.Value) Ui.Sprite("generic_textures", "tick", tx - (size - 18f) / 2f, ty, size, size, tc);
             if (!box) Ui.TextAt(v ?? (tick.Value ? "On" : "Off"), X0 + W - Pad - 8f, y + 4f, 0.30f, state == RowState.Chosen ? Cream : Dim, Ui.BodyFont, TextSide.Right);
         }
