@@ -87,6 +87,7 @@ namespace RDR2Coop.Mod
         int _selected;
         int _tab;   // index into Tabs
         string _filter = "";
+        string _category;   // which Settings page is open (null: the list of pages)
         Room _picked;
         string _passwordNote;   // why the password box opened again, shown on it
         long _keyboardSince;
@@ -141,6 +142,7 @@ namespace RDR2Coop.Mod
         {
             if (_mode == Mode.Password || _mode == Mode.Search) MISC.CANCEL_ONSCREEN_KEYBOARD();
             _mode = Mode.Closed;
+            _category = null;
         }
 
         static string SafeLabel(Func<string> get, string what, ref int errors)
@@ -155,6 +157,7 @@ namespace RDR2Coop.Mod
             var actions = SessionRows();
             int errors = 0;
             actions.AddRange(ExtraRows(ref errors));
+            actions.AddRange(CategoryRows());
             _rooms = actions;
             _message = "Searching for games...";
             _selected = FirstIn(TabNow);
@@ -201,6 +204,14 @@ namespace RDR2Coop.Mod
             return rows;
         }
 
+        /// <summary>The Settings tab's pages, as rows: Enter opens one, Back comes out.</summary>
+        static List<Room> CategoryRows()
+        {
+            var rows = new List<Room>();
+            foreach (var c in SettingsCatalog.Categories) rows.Add(new Room { Name = c, Category = c, Version = Protocol.Version, Max = 4 });
+            return rows;
+        }
+
         /// <summary>A row's id while the menu is open: its extra's, or a room's address. What remembering the cursor
         /// compares.</summary>
         internal static string RoomId(List<MenuExtra> extras, Room r) =>
@@ -221,6 +232,7 @@ namespace RDR2Coop.Mod
             int errors = 0;
             var rebuilt = SessionRows();
             rebuilt.AddRange(ExtraRows(ref errors));
+            rebuilt.AddRange(CategoryRows());
             rebuilt.AddRange(rooms.Where(r => r.Extra < 0 && !r.Update && !r.HostHere));   // servers found, still listed
             _rooms = rebuilt;
             int at = keepId == null ? -1 : rebuilt.FindIndex(r => RoomId(Extras, r) == keepId);
@@ -251,11 +263,17 @@ namespace RDR2Coop.Mod
                     _keyboardSince = Environment.TickCount;
                     MISC.DISPLAY_ONSCREEN_KEYBOARD(KeyboardText, "", "", "", "", "", "", SearchChars + 1);   // + 1 like ScriptHookRDR2DotNet's GetUserInput
                     return true;
-                case Keys.Escape: SidePanel.Play(SidePanel.Sound.Back); Close(); return true;
+                case Keys.Escape:
+                    if (TabNow == MenuModel.Settings && _category != null) { BackToPages(); SidePanel.Play(SidePanel.Sound.Back); return true; }
+                    SidePanel.Play(SidePanel.Sound.Back); Close(); return true;
+                case Keys.Back:
+                    if (TabNow == MenuModel.Settings && _category != null) { BackToPages(); SidePanel.Play(SidePanel.Sound.Back); return true; }
+                    return true;
                 case Keys.Enter:
                     SidePanel.Play(SidePanel.Sound.Select);
                     if (rooms == null || _selected < 0 || _selected >= rooms.Count || SectionOf(rooms[_selected]) != TabNow) return true;
                     var room = rooms[_selected];
+                    if (room.Category != null) { _category = room.Category; _selected = FirstIn(TabNow); return true; }   // a Settings page opens in place
                     if (room.Extra >= 0 && room.Extra < Extras.Count)
                     {
                         var extra = Extras[room.Extra];
@@ -399,7 +417,11 @@ namespace RDR2Coop.Mod
         static string SectionOf(string section) => section == null || section == MenuExtra.PlayTogether ? Session : section;
 
         static string SectionOf(Room r) => r.Update || r.HostHere ? Session
+            : r.Category != null ? MenuModel.Settings
             : r.Extra >= 0 && r.Extra < Extras.Count ? SectionOf(Extras[r.Extra].Section) : Games;
+
+        /// <summary>The Settings page a row belongs on: a page row is its own, an extra's is what it registered with.</summary>
+        string CategoryOf(Room r) => r.Category ?? (r.Extra >= 0 && r.Extra < Extras.Count ? Extras[r.Extra].Category : null);
 
         // rooms: the list the caller draws from (the server search swaps _rooms from its own thread: a list read again
         // here could be shorter, and drawing it threw "index out of range", a tester's game 30 Oct).
@@ -407,7 +429,14 @@ namespace RDR2Coop.Mod
         {
             rooms = rooms ?? Shown();
             var rows = new List<int>();
-            for (int i = 0; i < rooms.Count; i++) if (SectionOf(rooms[i]) == tab) rows.Add(i);
+            for (int i = 0; i < rooms.Count; i++)
+            {
+                var r = rooms[i];
+                if (SectionOf(r) != tab) continue;
+                // The Settings tab is a list of pages until you open one; then it is that page's rows.
+                if (tab == MenuModel.Settings && !MenuModel.RowOnPage(CategoryOf(r), r.Category != null, _category)) continue;
+                rows.Add(i);
+            }
             return rows;
         }
 
@@ -425,7 +454,21 @@ namespace RDR2Coop.Mod
         {
             var tabs = TabsNow();
             _tab = (_tab + by + tabs.Length) % tabs.Length;
+            _category = null;
             _selected = FirstIn(tabs[_tab]);
+        }
+
+        /// <summary>Out of a Settings page, with the cursor on the page you came from.</summary>
+        void BackToPages()
+        {
+            string was = _category;
+            _category = null;
+            var rooms = _rooms;
+            _selected = -1;
+            if (rooms != null)
+                for (int i = 0; i < rooms.Count; i++)
+                    if (rooms[i].Category == was) { _selected = i; break; }
+            if (_selected < 0) _selected = FirstIn(MenuModel.Settings);
         }
 
         // The list is drawn by src/Mod/SidePanel.cs: a 400 px panel against the left edge, in the game's own
@@ -456,7 +499,7 @@ namespace RDR2Coop.Mod
                 SidePanel.Status(line);
                 var tabs = TabsNow();
                 if (_tab >= tabs.Length) _tab = 0;
-                SidePanel.Tabs(tabs, _tab);
+                SidePanel.Tabs(tabs, _tab, tabs[_tab] == MenuModel.Settings && _category != null ? "Settings · " + _category : null);
 
                 var rows = RowsIn(tabs[_tab], rooms);
                 if (_note != null && Environment.TickCount > _noteUntil) _note = null;
@@ -501,6 +544,7 @@ namespace RDR2Coop.Mod
         {
             if (r.Update) return ("Update", null);
             if (r.HostHere) return ("Host your own game here", null);
+            if (r.Category != null) return (r.Category, "›");
             string name = r.Name ?? "";
             if (r.Extra >= 0 && r.Extra < Extras.Count)
             {
@@ -556,6 +600,7 @@ namespace RDR2Coop.Mod
         {
             if (r.Update) return ("Update", "Downloads the new version (only ones signed by the mod), keeps your settings, and loads it for you.");
             if (r.HostHere) return ("Host here", "Start your own co-op game on this PC: your story, your world. Friends join you from their co-op menu (give them the password).");
+            if (r.Category != null) return (r.Category, SettingsCatalog.Summary(r.Category));
             if (r.Extra >= 0 && r.Extra < Extras.Count)
             {
                 string help = null;

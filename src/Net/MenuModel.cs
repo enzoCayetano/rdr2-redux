@@ -75,6 +75,11 @@ namespace RDR2Coop.Net
         public static bool KeepsOpen(Activation a, bool opensCategory) =>
             a == Activation.Flip || a == Activation.None || a == Activation.Blocked || (a == Activation.Open && opensCategory);
 
+        /// <summary>Whether a Settings row shows in the tab now: a page's own row only in the list of pages, a setting
+        /// only on its page.</summary>
+        public static bool RowOnPage(string category, bool isPageRow, string openPage) =>
+            isPageRow ? openPage == null : category != null && category == openPage;
+
         /// <summary>How often a held Up/Down scrolls, in ms, after being held heldMs.</summary>
         public static int RepeatEveryMs(long heldMs) => heldMs >= RepeatFastAfterMs ? RepeatFastEveryMs : PadMap.RepeatEveryMs;
     }

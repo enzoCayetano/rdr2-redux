@@ -100,14 +100,15 @@ namespace RDR2Coop.Mod
             _y = Math.Max(_y + 36f, y + 4f);
         }
 
-        /// <summary>The tabs: the open one's name between the Q and E caps, a dot for each tab under it.</summary>
-        public static void Tabs(string[] names, int current)
+        /// <summary>The tabs: the open one's name between the Q and E caps, a dot for each tab under it. title: what to
+        /// show instead of the tab's name (a Settings page).</summary>
+        public static void Tabs(string[] names, int current, string title = null)
         {
             if (current != _lastTab) { _lastTab = current; FrameY.Snap(); }   // a new tab's rows are a new page, not a move
             float y = _y;
             Cap(PadInput.Label("Q", "LB"), X0 + Pad, y - 2f);
             Cap(PadInput.Label("E", "RB"), X0 + W - Pad - 24f, y - 2f);
-            string open = names[Math.Max(0, Math.Min(current, names.Length - 1))];
+            string open = title ?? names[Math.Max(0, Math.Min(current, names.Length - 1))];
             Ui.TextAt(open, X0 + W / 2f, y, 0.40f, Cream, Ui.TitleFont, TextSide.Centre);
             float total = names.Length * 13f, dx = X0 + (W - total) / 2f + 3f;
             for (int i = 0; i < names.Length; i++) Ui.Box(dx + i * 13f, y + 26f, 7f, 7f, i == current ? Cream : Faint);

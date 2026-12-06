@@ -309,8 +309,8 @@ namespace RDR2Coop.Mod
             ServerBrowser.Extras.Add(MenuExtra.Do(() => _link?.IAmHost == true && _link.Roster.Count > 1 ? "Fast travel with the posse" : null,
                 () => _posseTravel.Begin(_link, false, TravelBlocked, _clock.ElapsedMilliseconds), help: () => "Ask everyone to travel to your map waypoint."));
             ServerBrowser.Extras.Add(MenuExtra.Switch(() => _link != null && !_link.IAmHost && _link.State == LinkState.Connected ? "Follow host waypoint" : null,
-                () => _waypoints.FollowHost, () => _waypoints.ToggleFollow(_link), MenuExtra.Settings,
-                () => "Your map follows the host's waypoint as they set new ones."));
+                () => _waypoints.FollowHost, () => _waypoints.ToggleFollow(_link),
+                help: () => "Your map follows the host's waypoint as they set new ones."));
             ServerBrowser.Extras.Add(MenuExtra.Do(() => JobsAvailable ? "Gang hideout clear" : null,
                 () => StartPosseJob(PosseJobKind.Hideout), help: () => "Ride to a gang camp, clear the outlaws and collect a posse payout."));
             ServerBrowser.Extras.Add(MenuExtra.Do(() => JobsAvailable ? "Posse bounty hunt" : null,
@@ -374,7 +374,8 @@ namespace RDR2Coop.Mod
                     }
                     PickList.Open("Partners see me as", rows);
                 }, MenuExtra.Settings,
-                () => "The character your partners see. You still see yourself as usual. Outfits are only copied for your own character."));
+                () => "The character your partners see. You still see yourself as usual. Outfits are only copied for your own character.",
+                category: SettingsCatalog.Profile));
             CheatsTab.DebugTools = ini.Get("Testing", "DebugTools", "No").StartsWith("y", StringComparison.OrdinalIgnoreCase);
             CheatsTab.Register(this, () => CheatRules.Allowed(Connected, _link != null && _link.IAmHost));
             SettingsTab.Register(_iniPath, fresh =>

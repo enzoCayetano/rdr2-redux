@@ -2587,6 +2587,12 @@ static partial class NetTests
         Check(MenuModel.RepeatEveryMs(400) == 120 && MenuModel.RepeatEveryMs(1499) == 120 && MenuModel.RepeatEveryMs(1500) == 50
               && MenuModel.RepeatEveryMs(5000) == 50, "scrolling speeds up after 1.5 s");
 
+        // The Settings tab is a list of pages; a page row shows only there, a setting only on its own page.
+        Check(MenuModel.RowOnPage(null, true, null) && !MenuModel.RowOnPage(null, true, "Hosting"), "a page row shows in the list only");
+        Check(MenuModel.RowOnPage("Hosting", false, "Hosting") && !MenuModel.RowOnPage("Hosting", false, null)
+              && !MenuModel.RowOnPage("Hosting", false, "Law"), "a setting shows on its page only");
+        Check(!MenuModel.RowOnPage(null, false, null), "a setting with no page shows nowhere");
+
         // The hold: 1 s on the same row, a key let go cancels whatever the time.
         var hold = new HoldState();
         hold.Begin("a", 0);
@@ -5632,7 +5638,7 @@ static partial class NetTests
         var json = System.Text.Encoding.UTF8.GetBytes("{\"rooms\":[{\"name\":\"Anu\",\"ip\":\"10.0.0.9\",\"port\":27460,\"players\":1,\"max\":4,\"version\":13}]}");
         var rooms = RoomList.ReadRooms(new System.IO.MemoryStream(json));
         Check(rooms.Count == 1 && rooms[0].Name == "Anu", "parsed");
-        Check(rooms[0].Extra == -1 && !rooms[0].HostHere && !rooms[0].Party && !rooms[0].Update, "a plain room: Enter asks for its password");
+        Check(rooms[0].Extra == -1 && !rooms[0].HostHere && !rooms[0].Update && rooms[0].Category == null, "a plain room: Enter asks for its password");
     }
 
     static void PartyRoundTrip()
