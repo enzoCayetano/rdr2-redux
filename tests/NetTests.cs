@@ -24,6 +24,7 @@ static partial class NetTests
         Run("witnessed crimes and opt-in posse law", () => PosseLawTests.Run(Check));
         Run("bounty hunts: rider count and quiet time", () => HuntRulesTests.Run(Check));
         Run("bounty hunts: pressure rises, falls and clears", () => HuntPressureTests.Run(Check));
+        Run("bounty hunts: every notice line round-trips and garbage is refused", () => HuntMessageTests.Run(Check));
         Run("timed revive, interruption and supplies", () => TeamSupportTests.Run(Check));
         Run("local companion appearance, handoff and restoration", () => CompanionAppearanceTests.Run(Check));
         Run("posse travel quorum, consent and the host route", () => PosseTravelTests.Run(Check));

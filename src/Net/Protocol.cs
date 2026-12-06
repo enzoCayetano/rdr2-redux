@@ -168,7 +168,10 @@ namespace RDR2Coop.Net
         // The mission completed card: time, money, kills and headshots for the party (src/Net/MissionCard.cs).
         MissionCard = 203,
         // A player is drunk, 0 .. 255 (src/Net/DrunkShare.cs, src/Mod/Drunk.cs).
-        Drunk = 204 }
+        Drunk = 204,
+        // A bounty hunt between games: request, state, kills, board entries and tip-offs
+        // (src/Net/HuntMessage.cs, src/Mod/BountyHunts.cs). Additive: older versions ignore it.
+        Hunt = 205 }
 
     public struct NoticeMsg
     {
