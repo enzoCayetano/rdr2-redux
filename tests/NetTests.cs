@@ -52,6 +52,7 @@ static partial class NetTests
         Run("notifications: wait while hidden, same text once, four at most", FeedQueueRules);
         Run("menu: the chosen row stays in view, settings split, long names cut", MenuLayoutRules);
         Run("menu: tabs shown by what they hold, rows kept by id, hold and repeat", MenuModelRules);
+        Run("settings: every switch in one category, no page over the panel", SettingsCatalogRules);
         Run("menu: text lines up left, centred and right", MenuTextRules);
         Run("interpolates between snapshots", InterpolatesMidpoint);
         Run("heading blends the short way round", HeadingWrap);
@@ -2599,6 +2600,32 @@ static partial class NetTests
         Check(Math.Abs(pulse.At(175, 150) - 0.875f) < 0.01f, "a pop eases out: " + pulse.At(175, 150));
         Check(pulse.At(250, 150) == 1f && pulse.At(5000, 150) == 1f, "a pop ends at 1");
         Check(pulse.At(120, 150, false) == 1f, "no animation: 1");
+    }
+
+    static void SettingsCatalogRules()
+    {
+        var seen = new System.Collections.Generic.HashSet<string>();
+        var perCategory = new System.Collections.Generic.Dictionary<string, int>();
+        foreach (var t in SettingsCatalog.Toggles)
+        {
+            Check(seen.Add(t.Key), "a key twice: " + t.Key);
+            Check(t.Category == SettingsCatalog.BodyguardTab || Array.IndexOf(SettingsCatalog.Categories, t.Category) >= 0,
+                  "no category: " + t.Key);
+            perCategory.TryGetValue(t.Category, out int n);
+            perCategory[t.Category] = n + 1;
+        }
+        Check(SettingsCatalog.Toggles.Length == 57, "57 switches: " + SettingsCatalog.Toggles.Length);
+        Check(Array.Find(SettingsCatalog.Toggles, t => t.Key == "Chat") == null, "text chat stays out");
+        Check(SettingsCatalog.Find("Masks").Category == SettingsCatalog.Law, "Masks sits under Law");
+        Check(SettingsCatalog.Find("Bodyguard").Category == SettingsCatalog.BodyguardTab, "the bodyguard switch is the Bodyguards tab's");
+        Check(SettingsCatalog.Find("Nosuchkey") == null, "an unknown key finds nothing");
+        foreach (var pair in perCategory)
+        {
+            int rows = pair.Value + (pair.Key == SettingsCatalog.Profile ? SettingsCatalog.ProfileRows : 0);
+            Check(rows <= SettingsCatalog.MaxPerCategory, $"{pair.Key} has {rows} rows");
+        }
+        Check(SettingsCatalog.Summary(SettingsCatalog.Hosting).StartsWith("3 settings: "), "a summary counts: " + SettingsCatalog.Summary(SettingsCatalog.Hosting));
+        Check(SettingsCatalog.Categories.Length == 9, "9 categories: " + SettingsCatalog.Categories.Length);
     }
 
     static void MenuTextRules()

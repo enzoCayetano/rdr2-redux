@@ -12,74 +12,6 @@ namespace RDR2Coop.Mod
 {
     static class SettingsTab
     {
-        sealed class Toggle
-        {
-            public string Section, Key, Label, Help; public bool Default, NextGame;
-        }
-
-        static readonly Toggle[] Toggles =
-        {
-            T("Coop", "UPnP", "Ask my router to open the port", "When you host: asks your router to open UDP 27460 so friends can join.", true, true),
-            T("Coop", "HolePunch", "Hole punching", "When you host behind CGNAT or two routers: opens the way to friends directly (public STUN).", true, true),
-            T("Coop", "PreferHost", "Prefer to host the story", "Your story, missions and enRage world are the shared ones whenever you're in the game.", false, true),
-            T("Gameplay", "Markers", "Host's mission markers on my map", "Where the host's story missions start.", true, false),
-            T("Gameplay", "MissionSteps", "Call the host to a mission marker", "In a mission party, a guest at a marker can call the host over.", true, false),
-            T("Gameplay", "MissionLeash", "Keep guests near in missions", "In the host's story missions, guests can't go more than about 200 m from the host. Set it on the host.", true, false),
-            T("Gameplay", "ReadyCheck", "Ready check before missions", "When you host and get near one of your mission markers, guests are asked if they're coming. You can start anyway.", true, false),
-            T("Gameplay", "Cutscenes", "See the host's cutscenes", "In a mission party, guests see the host's story cutscenes (Off: a black screen while the host watches).", true, false),
-            T("Gameplay", "SharedSlowMotion", "Shared slow motion", "When one player's game slows (Dead Eye and the like), everyone's slows with it. The weapon wheel and satchel stay at normal speed. Everyone needs it on; NoSlowMotion is ignored while this is on.", false, false),
-            T("Gameplay", "HostPauseForAll", "A pause pauses everyone", "When any player opens the pause menu, every player's game pauses too (\"<name> paused the game\").", true, false),
-            T("Gameplay", "CompanionAppearance", "Look like my mission companion", "As a guest, wear the mission companion's face and outfit; your own look returns at the cutscene handoff, mission end or disconnect. Off until it has had a two-PC check.", false, false),
-            T("Gameplay", "FriendlyFire", "Friendly fire", "Partners can shoot and hurt each other; both players need it on.", false, false),
-            T("Gameplay", "Bodyguard", "Bodyguard when alone", "Hire gunslingers from the co-op menu while nobody else is in your game. They are saved, can be revived and ride again; they wait while a partner is here.", true, false),
-            T("Gameplay", "NamesAlways", "Name tags always on", "Show partners' and bodyguards' names all the time instead of on the HUD reveal (Alt / D-pad down).", false, false),
-            T("Gameplay", "SplitAggro", "Enemies go for guests too", "In a fight, the area's enemies go for the guests too, not only the host. Mission enemies only once the fight is on; the law and personal quarrels stay with that player.", true, false),
-            T("Gameplay", "PosseDifficulty", "Harder fights with more partners", "Enemies hit harder and shoot straighter for each partner in the area (up to three). Set it on the host.", false, false),
-            T("Gameplay", "SharedLoot", "Share loot with nearby partners", "A nearby partner gets a matching share of cash you loot in free roam; the person who found it keeps it.", true, false),
-            T("Gameplay", "SharedLaw", "Shared law", "Answer as an accomplice when someone witnesses a nearby partner's crime.", false, false),
-            T("Gameplay", "MissionDialogue", "Partners hear mission dialogue", "In a mission party, guests hear the host's mission dialogue in their own game.", true, false),
-            T("Gameplay", "Campfires", "Shared campfires", "Wilderness campfires set up by a player show for partners.", true, false),
-            T("Gameplay", "Explosions", "Shared explosions and fire", "Dynamite and fire reach everyone's game.", true, false),
-            T("Gameplay", "Brawling", "Shared fist fights", "An NPC fighting a player fights them in every game.", true, false),
-            T("Gameplay", "Lasso", "Shared lasso", "A lassoed NPC shows on the rope in every game.", true, false),
-            T("Gameplay", "Talk", "Shared NPC talk", "Greeting, antagonizing or defusing an NPC reaches the real one.", true, false),
-            T("Gameplay", "Law", "Crimes count for who did them", "The law goes after the player who did it.", true, false),
-            T("Gameplay", "LawFilesCheck", "Warn when law mods differ", "Say so when a partner's law files (Crime and Law Rebalance, our tuning) don't match yours.", true, false),
-            T("Gameplay", "Masks", "Masks hide who you are", "A masked crime is booked as an unknown suspect: no bounty on your name, unless someone sees you take the mask off.", true, false),
-            T("Gameplay", "LawRidesIn", "Lawmen ride in", "Outside story missions, lawmen answering a crime appear further away and ride in, instead of spawning right behind you.", true, false),
-            T("Gameplay", "Doors", "Shared doors", "Doors and broken things match.", true, false),
-            T("Gameplay", "Trains", "Shared trains", "Trains players drive, and ones the mod didn't know.", true, false),
-            T("Gameplay", "MiniGames", "Step back for mini-games", "Co-op stands back while you play poker, fish, bathe and the like.", true, false),
-            T("Visuals", "Names", "Names over players", "Your partners' names over their heads.", true, false),
-            T("Visuals", "PartnerArrows", "Arrows to partners", "An arrow with their name and distance when a partner is out of view.", true, false),
-            T("Visuals", "Animations", "Menu animations", "Menus and panels slide and fade in and out.", true, false),
-            T("Visuals", "NativeUi", "Game-style co-op notes", "Joins, gifts and downs use the game's own right-side notification. Off: the mod's notes box. Only matters while co-op notes are kept off the subtitles.", true, false),
-            T("Visuals", "Aiming", "Partners' aiming and shots", "They raise their gun, and you see and hear their shots.", true, false),
-            T("Visuals", "Horses", "Partners' horses stay put", "Their horse stays where they leave it.", true, false),
-            T("Visuals", "Stance", "Partners' stance", "Crouching, jumping, climbing, swimming, falling, and being drunk.", true, false),
-            T("Visuals", "MissionCard", "Mission complete card", "When the host's story mission is completed, everyone in the mission party sees the time, the money and the kills.", true, false),
-            T("Visuals", "DownedEffect", "Fading picture when down", "The picture loses colour and darkens as you bleed out.", true, false),
-            T("Visuals", "Carrying", "What partners carry", "Bodies, hogtied people, pelts and carcasses.", true, false),
-            T("Visuals", "Wear", "Partners' wet or dirty clothes", "Wet, dirty or bloody clothes.", true, false),
-            T("Visuals", "HitFeedback", "Hit markers", "A small marker shows each hit (white) and kill (red, with a sound) in an area another player's game runs.", true, false),
-            T("Visuals", "Feed", "Keep co-op notes off the subtitles", "Notes show on the right, so the subtitle line stays free for the story. Off: every note uses the subtitle line.", true, false),
-            T("Visuals", "Emotes", "Partners sitting and leaning", "Benches, chairs, rails, campfires and bedrolls.", true, false),
-            T("Visuals", "Actions", "Partners' eating and drinking", "Eating, drinking, smoking and the journal show on their stand-in.", true, false),
-            T("Convenience", "Controller", "Controller buttons", "Use the co-op menu, its lists and the Y/N questions with a controller: hold RB+Y (half a second, or [Convenience] ControllerMenu) to open the menu; the game's own prompts answer questions and revive partners.", true, false),
-            T("Convenience", "Waypoint", "Partners' waypoints", "Your partners' map waypoints show on your map.", true, false),
-            T("Convenience", "MissionObjectives", "Host's mission objectives on my map", "In a mission party, where the host's story mission sends you shows on your map too, with a GPS route (needs Waypoint on).", true, false),
-            T("Convenience", "PartyList", "Party list", "Who's in the session, their health, who's down, how far away.", true, false),
-            T("HUD", "PosseHud", "Posse HUD", "Partner health, distance, downed alerts, companion roles and the host's objective, in one panel.", true, false),
-            T("Convenience", "RideDouble", "Ride double", "Sit behind a partner on their horse.", true, false),
-            T("Convenience", "Ping", "Pings", "A 'look here' marker your partners see for 12 s.", true, false),
-            T("Convenience", "GiveMoney", "Give money", "Hand a partner some of your cash.", true, false),
-            T("Convenience", "Scoreboard", "Scoreboard", "The session's kills, downs, wins and winnings.", true, false),
-            T("Convenience", "Spectate", "Watch a partner when down", "Watch a partner while you're down or dead.", true, false),
-            T("Convenience", "EmoteMenu", "Emotes (wave, tip hat...)", "The mod's emotes. Off: you don't see your partners' either.", true, false),
-        };
-
-        static Toggle T(string s, string k, string l, string h, bool d, bool next) => new Toggle { Section = s, Key = k, Label = l, Help = h, Default = d, NextGame = next };
-
         static string _path;
         static Ini _ini;
         static Action<Ini> _apply;
@@ -92,9 +24,10 @@ namespace RDR2Coop.Mod
             _path = iniPath; _apply = apply; _ini = Ini.Load(iniPath);
             Text("Coop", "Name", "Your name", NameChars, () => "Shown to the other players. Takes effect when you next join or host.");
             Text("Coop", "RoomName", "Your game's name", RoomChars, () => "When you host: its name in the Games tab (empty = \"<your name>'s game\"). Takes effect when you next host.");
-            foreach (var t in Toggles)
+            foreach (var t in SettingsCatalog.Toggles)
             {
                 var row = t;
+                if (row.Category == SettingsCatalog.BodyguardTab) continue;   // the Bodyguards tab's own switch
                 ServerBrowser.Extras.Add(new MenuExtra(() => row.Label + ": " + (On(row) ? "On" : "Off"), () => Flip(row), MenuExtra.Settings,
                     () => row.Help + (row.NextGame ? " Takes effect when you next host or join." : ""), keepOpen: true));
             }
@@ -124,7 +57,7 @@ namespace RDR2Coop.Mod
             return r.Length > max ? r.Substring(0, max).Trim() : r;
         }
 
-        static bool On(Toggle t) => IsOn(_ini.Get(t.Section, t.Key, ""), t.Default);
+        static bool On(SettingDef t) => IsOn(_ini.Get(t.Section, t.Key, ""), t.Default);
 
         /// <summary>Re-read the file: another row (the Session tab's friendly fire) may have just changed it.</summary>
         public static void Reload() => _ini = Ini.Load(_path);
@@ -138,7 +71,7 @@ namespace RDR2Coop.Mod
             return fallback ? !v.StartsWith("n", StringComparison.OrdinalIgnoreCase) : v.StartsWith("y", StringComparison.OrdinalIgnoreCase);
         }
 
-        static void Flip(Toggle t)
+        static void Flip(SettingDef t)
         {
             bool now = !On(t);
             if (Save(t.Section, t.Key, now ? "Yes" : "No")) CoopScript.Log($"settings: {t.Section} {t.Key} = {(now ? "Yes" : "No")} (F10 > Settings)");
