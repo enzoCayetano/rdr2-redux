@@ -1,0 +1,371 @@
+using System;
+using System.Collections.Generic;
+using RDR2;
+using RDR2.Math;
+using RDR2.Native;
+using RDR2Coop.Net;
+
+namespace RDR2Coop.Mod
+{
+    // Bounty hunts. A player's bounty builds hunt pressure (src/Net/HuntPressure.cs); when it is
+    // high enough riders come for them and for whoever is riding with them, and killing them cools
+    // it. The game that runs the area spawns; the wanted player's own game decides when
+    // (src/Net/HuntRules.cs, .plans/2026-12-06-bounty-hunts.md).
+    sealed class BountyHunts
+    {
+        sealed class Man
+        {
+            public int Ped;
+            public uint Model;
+            public bool Dead;
+            public int Blip;
+        }
+
+        sealed class Hunt
+        {
+            public int Id;
+            public byte Wanted;                       // 0: one of the owner's partner's players
+            public byte Owner;
+            public int Riders;
+            public long SinceMs;
+            public bool Arrived;
+            public readonly List<byte> Targets = new List<byte>();
+            public readonly List<Man> Men = new List<Man>();
+        }
+
+        // The base game's bounty hunter faces if they stream; the posse job guards otherwise.
+        static readonly string[] FaceModels = { "G_M_M_UniBountyHunters_01", "G_M_M_UniBountyHunters_02", "G_M_M_BountyHunters_01" };
+        static readonly uint[] GuardModels = { 0x14B7F44D, 0x5B44EF58, 0x19486791 };
+        static readonly string[] Weapons = { "WEAPON_REPEATER_CARBINE", "WEAPON_REVOLVER_CATTLEMAN", "WEAPON_REPEATER_CARBINE", "WEAPON_SHOTGUN_DOUBLEBARREL" };
+
+        readonly HuntPressure _pressure = new HuntPressure();
+        readonly Dictionary<byte, long> _lastNearMs = new Dictionary<byte, long>();
+        readonly Dictionary<byte, BoardMsg> _board = new Dictionary<byte, BoardMsg>();
+        readonly List<Man> _men = new List<Man>();
+        Hunt _hunt;
+        HuntRequestMsg? _pending;                 // the owner took a partner's request, spawns on its tick
+        int _nextId = 1;
+        uint _face, _group;
+        int _faceTry;
+        long _lastPollMs, _lastSpawnMs, _retryMs;
+
+        public bool ActiveFor(byte id) => _hunt != null && (id == _hunt.Wanted || _hunt.Targets.Contains(id));
+        public HuntPressure Pressure => _pressure;
+
+        public void Clear()
+        {
+            Despawn();
+            _lastNearMs.Clear();
+            _board.Clear();
+        }
+
+        public void Drop(byte peer)
+        {
+            _lastNearMs.Remove(peer);
+            _board.Remove(peer);
+            if (_hunt != null) _hunt.Targets.Remove(peer);
+        }
+
+        // Every tick, in every game.
+        public void Tick(ServerLink link, byte myId, byte owner, bool blocked,
+                         IDictionary<byte, Puppet> followers, Func<byte, PlayerState?> peer, long now)
+        {
+            if (!Sync.Hunts || !Sync.Law || link == null || link.State != LinkState.Connected)
+            {
+                if (_hunt != null) Despawn();
+                return;
+            }
+            if (MissionProbe.StoryMission || MissionProbe.InMissionScene || Cutscenes.Playing)
+            {
+                if (_hunt != null) Despawn();
+                return;
+            }
+
+            int me = PLAYER.PLAYER_PED_ID();
+            if (me == 0 || !Peds.Exists(me)) return;
+
+            // The bounty, once a second: a rise is what builds pressure.
+            if (now - _lastPollMs >= 1000)
+            {
+                _lastPollMs = now;
+                _pressure.Observe(LAW.GET_BOUNTY(PLAYER.PLAYER_ID()), now);
+            }
+            _pressure.Decay(now);
+            TickBoard(link, myId, now);
+
+            // Seen together: remember when a partner was close enough to be in on it.
+            var peers = Peers(link, myId, peer);
+            var mine = CoopScript.ToNet(Peds.Position(me));
+            foreach (var p in peers)
+                if (p.HasBoard && Vec3.Distance(p.Pos, mine) <= HuntRules.SeenTogetherMetres) _lastNearMs[p.Id] = now;
+
+            if (owner == myId)
+            {
+                if (_pending.HasValue) { Start(_pending.Value, _pendingFrom, myId, now); _pending = null; }
+                if (_hunt == null && !blocked && !InTown(mine) && _pressure.WantsHunt(now) && now >= _retryMs)
+                {
+                    if (FightGoingOn(me)) _retryMs = now + 120000;
+                    else BeginHere(link, myId, peers, now);
+                }
+                if (_hunt != null) Fight(link, myId, followers, now);
+                return;
+            }
+
+            // A follower: its own game decides, then asks the owner to spawn.
+            if (_hunt == null && !blocked && !InTown(mine) && _pressure.WantsHunt(now) && now >= _retryMs)
+            {
+                if (FightGoingOn(me)) { _retryMs = now + 120000; return; }
+                int riders = HuntRules.Riders(_pressure.BountyCents);
+                int id = _nextId++;
+                var targets = HuntRules.Targets(myId, mine, peers, now);
+                _pressure.BeginHunt(now);
+                _hunt = new Hunt { Id = id, Wanted = myId, Owner = owner, Riders = riders, SinceMs = now };
+                _hunt.Targets.AddRange(targets);
+                link.SendNotice(owner, NoticeKind.Hunt, HuntMessage.Request(new HuntRequestMsg { HuntId = id, Riders = riders, Targets = targets.ToArray() }));
+                CoopScript.Log($"hunt {id}: asked {link.NameOf(owner)} for {riders} riders, targets {string.Join(",", targets)}");
+            }
+        }
+
+        List<HuntPeer> Peers(ServerLink link, byte myId, Func<byte, PlayerState?> peer)
+        {
+            var list = new List<HuntPeer>();
+            foreach (var p in link.Roster)
+            {
+                if (p.Id == myId) continue;
+                var st = peer(p.Id);
+                list.Add(new HuntPeer
+                {
+                    Id = p.Id,
+                    Pos = st.HasValue ? st.Value.Position : new Vec3(0, 0, 0),
+                    LastNearMs = _lastNearMs.TryGetValue(p.Id, out long near) ? near : -1,
+                    HasBoard = _board.ContainsKey(p.Id),
+                });
+            }
+            return list;
+        }
+
+        // Our own game runs the area: the hunt starts here and so do the riders.
+        void BeginHere(ServerLink link, byte myId, List<HuntPeer> peers, long now)
+        {
+            int riders = HuntRules.Riders(_pressure.BountyCents);
+            int id = _nextId++;
+            var targets = HuntRules.Targets(myId, CoopScript.ToNet(Peds.Position(PLAYER.PLAYER_PED_ID())), peers, now);
+            _pressure.BeginHunt(now);
+            _hunt = new Hunt { Id = id, Wanted = myId, Owner = myId, Riders = riders, SinceMs = now };
+            _hunt.Targets.AddRange(targets);
+            CoopScript.Log($"hunt {id}: {riders} riders for a ${_pressure.BountyCents / 100} bounty, targets {string.Join(",", targets)}");
+        }
+
+        // The owner's answer to a partner's request.
+        byte _pendingFrom;
+
+        void Start(HuntRequestMsg req, byte from, byte myId, long now)
+        {
+            if (_hunt != null) return;
+            _hunt = new Hunt { Id = req.HuntId, Wanted = 0, Owner = myId, Riders = req.Riders, SinceMs = now };
+            _hunt.Targets.AddRange(req.Targets);
+            _lastSpawnMs = 0;
+            CoopScript.Log($"hunt {req.HuntId}: {req.Riders} riders for {from}'s targets {string.Join(",", req.Targets)}");
+        }
+
+        // One rider per tick while the model streams, as posse jobs spawn theirs.
+        void Spawn(byte myId, IDictionary<byte, Puppet> followers, long now)
+        {
+            if (_hunt.Men.Count >= _hunt.Riders || now - _lastSpawnMs < 30) return;
+            _lastSpawnMs = now;
+            int target = TargetHandle(_hunt.Targets[_hunt.Men.Count % _hunt.Targets.Count], myId, followers);
+            if (target == 0) { End("everyone it was sent for is gone", now, myId); return; }
+            if (!Spot(Peds.Position(target), out var at)) return;
+            if (_face == 0 && _faceTry < FaceModels.Length) _face = MISC.GET_HASH_KEY(FaceModels[_faceTry]);
+            uint model = _face != 0 ? _face : GuardModels[_faceTry % GuardModels.Length];
+            int ped = Peds.TrySpawn(model, at, 0f);
+            if (ped == 0)
+            {
+                if (_hunt.Men.Count == 0 && _faceTry < FaceModels.Length + GuardModels.Length) _faceTry++;
+                return;
+            }
+            var man = new Man { Ped = ped, Model = model };
+            _hunt.Men.Add(man);
+            _men.Add(man);
+            if (_group == 0) { uint g = 0; unsafe { PED.ADD_RELATIONSHIP_GROUP("COOP_HUNT_RIDERS", &g); } _group = g; }
+            if (_group != 0) PED.SET_PED_RELATIONSHIP_GROUP_HASH(ped, _group);
+            PED.SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(ped, false);
+            Give(ped);
+            TASK.TASK_COMBAT_PED(ped, target, 0, 16);
+            Blips.Sync(ref man.Blip, ped, true, "BLIP_STYLE_ENEMY");
+        }
+
+        static void Give(int ped)
+        {
+            uint gun = MISC.GET_HASH_KEY(Weapons[0]);
+            WEAPON.GIVE_WEAPON_TO_PED(ped, gun, 60, true, false, 0, false, 0.5f, 1f, 0, true, 0f, false);
+            WEAPON.SET_PED_INFINITE_AMMO(ped, true, gun);
+        }
+
+        // Where riders appear: on ground, out past the near edge of a hunt, behind the target.
+        static bool Spot(Vector3 from, out Vector3 at)
+        {
+            at = from;
+            for (int i = 0; i < 8; i++)
+            {
+                float angle = i * 45f * (float)Math.PI / 180f;
+                float dist = HuntRules.NearTargetMetres + 20f;
+                var tryAt = new Vector3(from.X + (float)Math.Cos(angle) * dist, from.Y + (float)Math.Sin(angle) * dist, from.Z);
+                if (!Ground(tryAt, out tryAt)) continue;
+                at = tryAt;
+                return true;
+            }
+            return false;
+        }
+
+        static unsafe bool Ground(Vector3 at, out Vector3 onGround)
+        {
+            float z = 0f;
+            bool ok = MISC.GET_GROUND_Z_FOR_3D_COORD(at.X, at.Y, at.Z + 40f, &z, false);
+            onGround = new Vector3(at.X, at.Y, z + 0.4f);
+            return ok;
+        }
+
+        void Fight(ServerLink link, byte myId, IDictionary<byte, Puppet> followers, long now)
+        {
+            if (_hunt.Men.Count < _hunt.Riders) Spawn(myId, followers, now);
+            int killed = 0;
+            foreach (var man in _hunt.Men)
+            {
+                if (man.Dead) { killed++; continue; }
+                if (!Peds.Exists(man.Ped) || ENTITY.GET_ENTITY_MODEL(man.Ped) != man.Model) { man.Dead = true; killed++; continue; }
+                if (!ENTITY.IS_ENTITY_DEAD(man.Ped)) continue;
+                man.Dead = true;
+                killed++;
+                if (man.Blip != 0) Blips.Remove(ref man.Blip);
+                byte by = Killer(man.Ped, myId, followers);
+                if (by == myId) _pressure.OnKill(now);
+                else if (by != 0) link.SendNotice(by, NoticeKind.Hunt, HuntMessage.Kill(_hunt.Id, by));
+                CoopScript.Log($"hunt {_hunt.Id}: rider down by {(by == 0 ? "someone" : link.NameOf(by))}");
+            }
+            if (!_hunt.Arrived && NearTarget())
+            {
+                _hunt.Arrived = true;
+                foreach (var t in _hunt.Targets) link.SendNotice(t, NoticeKind.Hunt, HuntMessage.State(_hunt.Id, HuntState.Arrived));
+            }
+            if (_hunt.Men.Count > 0 && killed >= _hunt.Men.Count && _hunt.Men.Count >= _hunt.Riders) End("every rider down", now, myId);
+            else if (now - _hunt.SinceMs > 600000) End("they lost the trail", now, myId);
+            else if (AllAway(now)) End("they lost the trail", now, myId);
+        }
+
+        bool NearTarget()
+        {
+            var me = CoopScript.ToNet(Peds.Position(PLAYER.PLAYER_PED_ID()));
+            foreach (var man in _hunt.Men)
+                if (!man.Dead && Peds.Exists(man.Ped) && Vec3.Distance(CoopScript.ToNet(Peds.Position(man.Ped)), me) < 100f) return true;
+            return false;
+        }
+
+        // Every rider further than a hunt's leash for a minute: they lost the trail, and so did the
+        // pressure that sent them (spec: escaping buys nothing).
+        bool AllAway(long now)
+        {
+            var me = CoopScript.ToNet(Peds.Position(PLAYER.PLAYER_PED_ID()));
+            foreach (var man in _hunt.Men)
+                if (!man.Dead && Peds.Exists(man.Ped) && Vec3.Distance(CoopScript.ToNet(Peds.Position(man.Ped)), me) < 400f) return false;
+            return now - _hunt.SinceMs > 60000;
+        }
+
+        void End(string why, long now, byte myId)
+        {
+            int killed = 0;
+            foreach (var man in _hunt.Men) if (man.Dead) killed++;
+            // Only the game that holds this player's pressure ends it, and only for its own player.
+            if (_hunt.Wanted == myId) _pressure.EndHunt(killed, _hunt.Riders, now);
+            CoopScript.Log($"hunt {_hunt.Id}: over ({why}), {killed}/{_hunt.Riders} down");
+            Despawn();
+        }
+
+        void Despawn()
+        {
+            foreach (var man in _men)
+            {
+                Blips.Remove(ref man.Blip);
+                if (!Peds.Exists(man.Ped)) continue;
+                int ped = man.Ped;
+                ENTITY.SET_ENTITY_AS_MISSION_ENTITY(ped, false, true);
+                unsafe { ENTITY.DELETE_ENTITY(&ped); }
+            }
+            _men.Clear();
+            _hunt = null;
+            _face = 0;
+            _faceTry = 0;
+        }
+
+        static byte Killer(int ped, byte myId, IDictionary<byte, Puppet> followers)
+        {
+            int source = PED.GET_PED_SOURCE_OF_DEATH(ped);
+            if (source == 0) return 0;
+            if (source == PLAYER.PLAYER_PED_ID()) return myId;
+            if (followers != null)
+                foreach (var kv in followers) if (kv.Value.Handle == source) return kv.Key;
+            return 0;
+        }
+
+        int TargetHandle(byte id, byte myId, IDictionary<byte, Puppet> followers)
+        {
+            if (id == myId) return PLAYER.PLAYER_PED_ID();
+            return followers != null && followers.TryGetValue(id, out var puppet) && puppet.Exists ? puppet.Handle : 0;
+        }
+
+        static bool InTown(Vec3 at) => Vec3.Distance(PosseJobSites.Drop(at).At, at) < 100f;
+
+        // A fight already on us: riders wait, so they do not stack on enRAGE's own posses.
+        static bool FightGoingOn(int me)
+        {
+            foreach (int ped in EntityScan.Peds(new[] { Peds.Position(me) }, 150f))
+                if (ped != me && Peds.Exists(ped) && PED.IS_PED_IN_COMBAT(ped, me)) return true;
+            return false;
+        }
+
+        public void OnNotice(byte from, string text, ServerLink link, byte owner, byte myId, long now)
+        {
+            if (HuntMessage.TryRequest(text, out var req))
+            {
+                if (owner == myId && from != myId) { _pending = req; _pendingFrom = from; }
+                return;
+            }
+            if (HuntMessage.TryKill(text, out int huntId, out _))
+            {
+                if (_hunt != null && huntId == _hunt.Id) _pressure.OnKill(now);
+                return;
+            }
+            if (HuntMessage.TryState(text, out int id, out var state, out _))
+            {
+                if (_hunt != null && id == _hunt.Id && state == HuntState.Ended) _pressure.EndHunt(0, _hunt.Riders, now);
+                return;
+            }
+            if (HuntMessage.TryBoard(text, out var board)) OnBoard(from, board, now);
+        }
+
+        public void OnBoard(byte from, BoardMsg m, long now) => _board[from] = m;
+
+        // Our bounty and the look witnesses saw, to everyone, when it changes and at most every
+        // 30 s: the wanted board needs a partner's reward, and the hunt needs to know they can be
+        // in one (their H1 B line is the proof their build has hunts on).
+        long _lastBoardMs;
+        uint _lastBoardSig;
+
+        void TickBoard(ServerLink link, byte myId, long now)
+        {
+            if (_lastBoardMs != 0 && now - _lastBoardMs < 30000) return;
+            int ped = PLAYER.PLAYER_PED_ID();
+            if (ped == 0 || !Peds.Exists(ped)) return;
+            var look = Looks.Capture(ped);
+            uint sig = look.Signature();
+            long bounty = _pressure.BountyCents;
+            bool changed = sig != _lastBoardSig;
+            _lastBoardSig = sig;
+            _lastBoardMs = now;
+            string text = HuntMessage.Board(bounty, sig, 0, 0, Disguise.Masked(ped), sig);
+            foreach (var p in link.Roster)
+                if (p.Id != myId) link.SendNotice(p.Id, NoticeKind.Hunt, text);
+            if (changed) CoopScript.Log($"hunt: board line sent, bounty ${bounty / 100}, look 0x{sig:X8}");
+        }
+    }
+}

@@ -150,6 +150,7 @@ namespace RDR2Coop.Mod
         readonly Waypoints _waypoints = new Waypoints();
         readonly Explosions _explosions = new Explosions();
         readonly Disguise _disguise = new Disguise();
+        readonly BountyHunts _hunts = new BountyHunts();
         readonly LawSync _law;
         readonly LawSpawn _lawSpawn = new LawSpawn();
         readonly DoorSync _doors = new DoorSync();
@@ -609,6 +610,7 @@ namespace RDR2Coop.Mod
                 if (n.Kind == NoticeKind.ReadyCheck) { _posseTravel.OnNotice(from, n.Text, _link, TravelBlocked, _clock.ElapsedMilliseconds); return; }
                 if (n.Kind == NoticeKind.PosseJob) { _jobs.OnNotice(from, n.Text, _clock.ElapsedMilliseconds); return; }
                 if (n.Kind == NoticeKind.SharedLaw) { _law.OnSharedNotice(from, n.Text, _link, _owner, _down.IsDown, PossePeer, _clock.ElapsedMilliseconds, _bubbleMode); return; }
+                if (n.Kind == NoticeKind.Hunt) { _hunts.OnNotice(from, n.Text, _link, _owner, _link.MyId, _clock.ElapsedMilliseconds); return; }
                 if (n.Kind == NoticeKind.Emote) { _emotes.OnNotice(from, n.Text, _link, _clock.ElapsedMilliseconds); return; }
                 if (n.Kind == NoticeKind.Contest) { _contests.OnNotice(from, n.Text, _link, id => _remotes.TryGetValue(id, out var cr) && cr.HasLast ? cr.Last.Position : (Vec3?)null, _clock.ElapsedMilliseconds); return; }
                 if (n.Kind == NoticeKind.GamePoker) { _gamePoker.OnNotice(from, n.Text, id => _remotes.TryGetValue(id, out var gp) && gp.HasLast ? gp.Last.Position : (Vec3?)null); return; }
@@ -877,6 +879,7 @@ namespace RDR2Coop.Mod
                 _loot.Drop(id);
                 _jobs.Drop(id);
                 _law.Drop(id);
+                _hunts.Drop(id);
                 _support.Drop(id);
                 if (_bubbleMirrors.TryGetValue(id, out var bm)) { bm.Clear(); _bubbleMirrors.Remove(id); }
                 _linked.Remove(id);
@@ -1490,6 +1493,8 @@ namespace RDR2Coop.Mod
             _law.SharedTick(_link, owner, bubble || owner == myId, _down.IsDown, PossePeer, now);
             _law.FollowerTick(!bubble && owner != myId, now);   // another game's area: its owner judges our crimes there
             _disguise.Tick(now);
+            _hunts.Tick(_link, myId, owner, _down.IsDown || _jobs.Book.Active || Activities.Busy || TableGames.Busy || _browser.IsOpen,
+                        puppets, PossePeer, now);
             CheckFriendlyFireLanded(me, now);
             Trace("tick: explosions");
             _explosions.Tick(_link, me, owner, puppets, id => _remotes.TryGetValue(id, out var x) && x.HasLast ? x.Last : (PlayerState?)null, now);
@@ -2168,6 +2173,7 @@ namespace RDR2Coop.Mod
             _posseTravel.Clear();
             _jobs.Clear();
             _law.Clear();
+            _hunts.Clear();
             _disguise.Disable();
             _loot.Clear();
             _localState = null;
