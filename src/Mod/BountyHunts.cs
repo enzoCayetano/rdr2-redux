@@ -29,8 +29,27 @@ namespace RDR2Coop.Mod
             public int Riders;
             public long SinceMs;
             public bool Arrived;
+            public byte Betrayer;
+            public long PayCents;
             public readonly List<byte> Targets = new List<byte>();
             public readonly List<Man> Men = new List<Man>();
+        }
+
+        // A tip we sold, waiting for the riders to reach them (that is when the law pays).
+        sealed class Tip
+        {
+            public byte Target;
+            public long PayCents;
+        }
+
+        // A tip someone sold on us, held in silence until we are out of anything that must not be
+        // interrupted (spec Part 3: the target's game owns this because only it can see those).
+        sealed class Queued
+        {
+            public int HuntId;
+            public byte Betrayer;
+            public long PayCents;
+            public long UntilMs;
         }
 
         // The base game's bounty hunter faces if they stream; the posse job guards otherwise.
@@ -44,6 +63,10 @@ namespace RDR2Coop.Mod
         readonly List<Man> _men = new List<Man>();
         Hunt _hunt;
         HuntRequestMsg? _pending;                 // the owner took a partner's request, spawns on its tick
+        readonly Dictionary<int, Tip> _myTips = new Dictionary<int, Tip>();
+        Queued _queuedTip;
+        byte _areaOwner;
+        ServerLink _link;
         int _nextId = 1;
         uint _face, _group;
         int _faceTry;
@@ -83,6 +106,8 @@ namespace RDR2Coop.Mod
 
             int me = PLAYER.PLAYER_PED_ID();
             if (me == 0 || !Peds.Exists(me)) return;
+            _areaOwner = owner;
+            _link = link;
 
             // The bounty, once a second: a rise is what builds pressure.
             if (now - _lastPollMs >= 1000)
@@ -92,6 +117,7 @@ namespace RDR2Coop.Mod
             }
             _pressure.Decay(now);
             TickBoard(link, myId, now);
+            TickQueuedTip(link, myId, blocked, now);
 
             // Seen together: remember when a partner was close enough to be in on it.
             var peers = Peers(link, myId, peer);
@@ -162,10 +188,12 @@ namespace RDR2Coop.Mod
         void Start(HuntRequestMsg req, byte from, byte myId, long now)
         {
             if (_hunt != null) return;
-            _hunt = new Hunt { Id = req.HuntId, Wanted = 0, Owner = myId, Riders = req.Riders, SinceMs = now };
+            _hunt = new Hunt { Id = req.HuntId, Wanted = 0, Owner = myId, Riders = req.Riders, SinceMs = now,
+                               Betrayer = req.Tip ?? 0, PayCents = req.PayCents };
             _hunt.Targets.AddRange(req.Targets);
             _lastSpawnMs = 0;
-            CoopScript.Log($"hunt {req.HuntId}: {req.Riders} riders for {from}'s targets {string.Join(",", req.Targets)}");
+            CoopScript.Log($"hunt {req.HuntId}: {req.Riders} riders for {from}'s targets {string.Join(",", req.Targets)}"
+                           + (req.Tip.HasValue ? $", sold out by {req.Tip.Value}" : ""));
         }
 
         // One rider per tick while the model streams, as posse jobs spawn theirs.
@@ -174,7 +202,7 @@ namespace RDR2Coop.Mod
             if (_hunt.Men.Count >= _hunt.Riders || now - _lastSpawnMs < 30) return;
             _lastSpawnMs = now;
             int target = TargetHandle(_hunt.Targets[_hunt.Men.Count % _hunt.Targets.Count], myId, followers);
-            if (target == 0) { End("everyone it was sent for is gone", now, myId); return; }
+            if (target == 0) { End("everyone it was sent for is gone", now, myId, _link); return; }
             if (!Spot(Peds.Position(target), out var at)) return;
             if (_face == 0 && _faceTry < FaceModels.Length) _face = MISC.GET_HASH_KEY(FaceModels[_faceTry]);
             uint model = _face != 0 ? _face : GuardModels[_faceTry % GuardModels.Length];
@@ -246,11 +274,15 @@ namespace RDR2Coop.Mod
             if (!_hunt.Arrived && NearTarget())
             {
                 _hunt.Arrived = true;
-                foreach (var t in _hunt.Targets) link.SendNotice(t, NoticeKind.Hunt, HuntMessage.State(_hunt.Id, HuntState.Arrived));
+                string soldBy = _hunt.Betrayer != 0 ? link.NameOf(_hunt.Betrayer) : null;
+                string wanted = _hunt.Wanted != 0 ? link.NameOf(_hunt.Wanted) : link.NameOf(_hunt.Targets.Count > 0 ? _hunt.Targets[0] : myId);
+                foreach (var t in _hunt.Targets)
+                    link.SendNotice(t, NoticeKind.Hunt, HuntMessage.State(_hunt.Id, HuntState.Arrived, soldBy));
+                if (_hunt.Betrayer != 0) link.SendNotice(_hunt.Betrayer, NoticeKind.Hunt, HuntMessage.State(_hunt.Id, HuntState.Arrived, wanted));
             }
-            if (_hunt.Men.Count > 0 && killed >= _hunt.Men.Count && _hunt.Men.Count >= _hunt.Riders) End("every rider down", now, myId);
-            else if (now - _hunt.SinceMs > 600000) End("they lost the trail", now, myId);
-            else if (AllAway(now)) End("they lost the trail", now, myId);
+            if (_hunt.Men.Count > 0 && killed >= _hunt.Men.Count && _hunt.Men.Count >= _hunt.Riders) End("every rider down", now, myId, link);
+            else if (now - _hunt.SinceMs > 600000) End("they lost the trail", now, myId, link);
+            else if (AllAway(now)) End("they lost the trail", now, myId, link);
         }
 
         bool NearTarget()
@@ -271,12 +303,14 @@ namespace RDR2Coop.Mod
             return now - _hunt.SinceMs > 60000;
         }
 
-        void End(string why, long now, byte myId)
+        void End(string why, long now, byte myId, ServerLink link)
         {
             int killed = 0;
             foreach (var man in _hunt.Men) if (man.Dead) killed++;
             // Only the game that holds this player's pressure ends it, and only for its own player.
             if (_hunt.Wanted == myId) _pressure.EndHunt(killed, _hunt.Riders, now);
+            if (link != null)
+                foreach (var t in _hunt.Targets) link.SendNotice(t, NoticeKind.Hunt, HuntMessage.State(_hunt.Id, HuntState.Ended));
             CoopScript.Log($"hunt {_hunt.Id}: over ({why}), {killed}/{_hunt.Riders} down");
             Despawn();
         }
@@ -330,13 +364,33 @@ namespace RDR2Coop.Mod
                 if (owner == myId && from != myId) { _pending = req; _pendingFrom = from; }
                 return;
             }
+            if (HuntMessage.TryTip(text, out int tipId, out byte target, out long pay))
+            {
+                if (target != myId || from == myId) return;
+                _queuedTip = new Queued { HuntId = tipId, Betrayer = from, PayCents = pay, UntilMs = now + 600000 };
+                CoopScript.Log($"hunt tip {tipId}: queued");   // never the name of who sold us out, not yet
+                return;
+            }
             if (HuntMessage.TryKill(text, out int huntId, out _))
             {
                 if (_hunt != null && huntId == _hunt.Id) _pressure.OnKill(now);
                 return;
             }
-            if (HuntMessage.TryState(text, out int id, out var state, out _))
+            if (HuntMessage.TryState(text, out int id, out var state, out string with))
             {
+                if (state == HuntState.Arrived && _myTips.TryGetValue(id, out var tip))
+                {
+                    _myTips.Remove(id);
+                    Money.Give((int)Math.Min(int.MaxValue, tip.PayCents));
+                    CoopScript.Say($"Co-op: you were paid {Money.Dollars((int)tip.PayCents)} for {with}");
+                    return;
+                }
+                if (state == HuntState.Lapsed && _myTips.Remove(id))
+                {
+                    CoopScript.Say("Co-op: the law lost track of " + with);
+                    return;
+                }
+                if (state == HuntState.Arrived && !string.IsNullOrEmpty(with)) CoopScript.Say("Co-op: " + with + " sold you out.");
                 if (_hunt != null && id == _hunt.Id && state == HuntState.Ended) _pressure.EndHunt(0, _hunt.Riders, now);
                 return;
             }
@@ -344,6 +398,54 @@ namespace RDR2Coop.Mod
         }
 
         public void OnBoard(byte from, BoardMsg m, long now) => _board[from] = m;
+
+        // Who could be sold out right now: a connected partner whose board line carries a bounty.
+        public List<(byte id, string name, long bounty)> Sellable(ServerLink link, byte myId, long now)
+        {
+            var list = new List<(byte, string, long)>();
+            if (link == null || link.State != LinkState.Connected || _board.Count == 0) return list;
+            foreach (var p in link.Roster)
+                if (p.Id != myId && _board.TryGetValue(p.Id, out var b) && b.BountyCents > 0)
+                    list.Add((p.Id, link.NameOf(p.Id), b.BountyCents));
+            return list;
+        }
+
+        // Sell one out. The tip goes to their game, so it can hold it until they are free of anything
+        // that must not be interrupted; only then does the area owner hear about it.
+        public void Sell(ServerLink link, byte myId, byte target, long now)
+        {
+            if (!Sync.Hunts || link == null || !_board.TryGetValue(target, out var board) || board.BountyCents <= 0) return;
+            int id = _nextId++;
+            long pay = TipOffRules.PayCents(board.BountyCents);
+            _myTips[id] = new Tip { Target = target, PayCents = pay };
+            link.SendNotice(target, NoticeKind.Hunt, HuntMessage.Tip(id, target, pay));
+            CoopScript.Say("Co-op: the law has your tip on " + link.NameOf(target));
+            CoopScript.Log($"hunt tip {id}: we sold out {link.NameOf(target)} for ${pay / 100}");
+        }
+
+        void TickQueuedTip(ServerLink link, byte myId, bool blocked, long now)
+        {
+            if (_queuedTip == null) return;
+            if (now > _queuedTip.UntilMs)
+            {
+                link.SendNotice(_queuedTip.Betrayer, NoticeKind.Hunt, HuntMessage.State(_queuedTip.HuntId, HuntState.Lapsed, link.NameOf(myId)));
+                CoopScript.Log($"hunt tip {_queuedTip.HuntId}: lapsed, we never got clear");
+                _queuedTip = null;
+                return;
+            }
+            if (blocked) return;
+            var req = new HuntRequestMsg
+            {
+                HuntId = _queuedTip.HuntId,
+                Riders = HuntRules.Riders(_pressure.BountyCents) + 1,
+                Targets = new[] { myId },
+                Tip = _queuedTip.Betrayer,
+                PayCents = _queuedTip.PayCents,
+            };
+            link.SendNotice(_areaOwner, NoticeKind.Hunt, HuntMessage.Request(req));
+            CoopScript.Log($"hunt tip {_queuedTip.HuntId}: clear, asked for the riders");
+            _queuedTip = null;
+        }
 
         // Our bounty and the look witnesses saw, to everyone, when it changes and at most every
         // 30 s: the wanted board needs a partner's reward, and the hunt needs to know they can be

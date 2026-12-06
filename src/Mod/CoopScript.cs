@@ -315,6 +315,8 @@ namespace RDR2Coop.Mod
             ServerBrowser.Extras.Add(new MenuExtra(() => JobsAvailable ? "Posse bounty hunt" : null,
                 () => StartPosseJob(PosseJobKind.Bounty), help: () => "Bring in a wanted outlaw with your partners. A live bounty pays more."));
             ServerBrowser.Extras.Add(new MenuExtra(() => _emotes.MenuLabel(_link), () => _emotes.Open(), help: () => "Wave, tip your hat, point, clap and more. Your partners see it."));
+            ServerBrowser.Extras.Add(new MenuExtra(() => TipLabel(), () => PickTipPartner(), MenuExtra.PlayTogether,
+                () => "At a sheriff's office: sell out a wanted partner for a quarter of their bounty. They are not told until the riders reach them."));
             ServerBrowser.Extras.Add(new MenuExtra(() => _crew.MenuLabel(Bodyguard.AloneNow(_link), _down.IsDown, GuestHere),
                 () => _crew.MenuAct(Bodyguard.AloneNow(_link), _down.IsDown, GuestHere, _clock.ElapsedMilliseconds),
                 help: () => "Saved men who follow and fight for you while nobody else is in your game. They wait while a partner is here."));
@@ -2323,6 +2325,28 @@ namespace RDR2Coop.Mod
         bool JobsAvailable => _link != null && _link.State == LinkState.Connected && _link.Roster.Count >= 2
             && _jobs.Book.Stage == PosseJobStage.Idle && !MissionProbe.StoryMission && !MissionProbe.InMissionScene && !HostWorld.Swapping
             && !Cutscenes.Active && !Activities.Busy && !TableGames.Busy && !_down.IsDown;
+
+        // Selling a partner out at a sheriff's office (spec Part 3): on foot, not wanted yourself,
+        // at the office, and only while someone with a bounty is in the session.
+        string TipLabel()
+        {
+            if (_link == null || _link.State != LinkState.Connected || !Sync.Hunts || _link.Roster.Count < 2) return null;
+            int me = PLAYER.PLAYER_PED_ID();
+            if (me == 0 || !Peds.Exists(me) || ENTITY.IS_ENTITY_DEAD(me)) return null;
+            var here = ToNet(Peds.Position(me));
+            if (Vec3.Distance(PosseJobSites.Drop(here).At, here) > TipOffRules.OfficeMetres) return null;
+            if (PED.IS_PED_ON_MOUNT(me) || PED.IS_PED_IN_ANY_VEHICLE(me, false)) return null;
+            if (LAW.GET_BOUNTY(PLAYER.PLAYER_ID()) > 0) return null;
+            return _hunts.Sellable(_link, _link.MyId, _clock.ElapsedMilliseconds).Count == 0 ? null : "Sell out a partner";
+        }
+
+        void PickTipPartner()
+        {
+            var who = _hunts.Sellable(_link, _link.MyId, _clock.ElapsedMilliseconds);
+            var rows = who.Select(w => (w.name + " - " + Money.Dollars((int)w.bounty),
+                (Action)(() => _hunts.Sell(_link, _link.MyId, w.id, _clock.ElapsedMilliseconds)))).ToList();
+            PickList.Open("SELL OUT A PARTNER", rows, null, "The law pays a quarter of their bounty, once the riders reach them.");
+        }
 
         void StartPosseJob(PosseJobKind kind)
         {
