@@ -48,6 +48,27 @@ namespace RDR2Coop.Mod
         static int _noteLines;
         static readonly Glide FrameY = new Glide(40f);   // the red selection frame eases to its row in about 120 ms
         static int _lastTab = -1;
+        static readonly Pulse Page = new Pulse();        // a tab or page change: rows slide in from the side moved to
+        static int _pageFrom;
+        static readonly Pulse TickPop = new Pulse();     // a switch flipping: its tick grows into place
+        static readonly Pulse RowMove = new Pulse();     // the cursor moving: the details fade in
+        static readonly Glide DotX = new Glide(40f);     // the current-tab dot easing to its place
+
+        /// <summary>The chosen row changed: the details fade in.</summary>
+        public static void RowMoved() => RowMove.Start(Environment.TickCount);
+
+        /// <summary>The tab or Settings page changed by dir (-1 left, +1 right): the rows slide in from that side.</summary>
+        public static void PageChanged(int dir)
+        {
+            _pageFrom = dir < 0 ? 1 : -1;   // the new rows come from the side we moved toward
+            Page.Start(Environment.TickCount);
+        }
+
+        /// <summary>A switch just flipped: its tick grows into place.</summary>
+        public static void Flipped() => TickPop.Start(Environment.TickCount);
+
+        /// <summary>How far the rows sit from their place now (px): the slide's last few frames.</summary>
+        static float SlideX(int spread) => (1f - Page.At(Environment.TickCount, 150, Visuals.Animations)) * spread * _pageFrom;
 
         public static void Play(Sound s)
         {
@@ -100,17 +121,24 @@ namespace RDR2Coop.Mod
             _y = Math.Max(_y + 36f, y + 4f);
         }
 
-        /// <summary>The tabs: the open one's name between the Q and E caps, a dot for each tab under it.</summary>
-        public static void Tabs(string[] names, int current)
+        /// <summary>The tabs: the open one's name between the Q and E caps, a dot for each tab under it. title: what to
+        /// show instead of the tab's name (a Settings page).</summary>
+        public static void Tabs(string[] names, int current, string title = null)
         {
             if (current != _lastTab) { _lastTab = current; FrameY.Snap(); }   // a new tab's rows are a new page, not a move
             float y = _y;
             Cap(PadInput.Label("Q", "LB"), X0 + Pad, y - 2f);
             Cap(PadInput.Label("E", "RB"), X0 + W - Pad - 24f, y - 2f);
-            string open = names[Math.Max(0, Math.Min(current, names.Length - 1))];
+            string open = title ?? names[Math.Max(0, Math.Min(current, names.Length - 1))];
             Ui.TextAt(open, X0 + W / 2f, y, 0.40f, Cream, Ui.TitleFont, TextSide.Centre);
             float total = names.Length * 13f, dx = X0 + (W - total) / 2f + 3f;
-            for (int i = 0; i < names.Length; i++) Ui.Box(dx + i * 13f, y + 26f, 7f, 7f, i == current ? Cream : Faint);
+            for (int i = 0; i < names.Length; i++)
+            {
+                if (i != current) { Ui.Box(dx + i * 13f, y + 26f, 7f, 7f, Faint); continue; }
+                // The open tab's dot eases to its place, so a change reads as a move rather than a jump.
+                float gx = DotX.Update(dx + i * 13f, Environment.TickCount, Visuals.Animations);
+                Ui.Box(gx, y + 26f, 7f, 7f, Cream);
+            }
             _y = y + 44f;
         }
 
@@ -175,22 +203,25 @@ namespace RDR2Coop.Mod
                 if (!ink) { Ui.Box(bx, y, bw, bh, Chosen); Ui.Box(bx, y, 3f, bh, Red); }
             }
             var c = state == RowState.Off ? Faint : state == RowState.Alert ? Red : state == RowState.Chosen ? Cream : Text;
+            float slide = SlideX(12);
             string v = value == null ? null : MenuLayout.Fit(value, 18);
             float vw = v == null ? 0f : Width(v, 0.30f, Em());
             if (tick != null) vw = Math.Max(18f, vw);   // the box takes the value's place, or the word until it loads
             int nameMax = Math.Max(10, (int)((W - 2f * Pad - 16f - vw) / (Em() * 0.32f)));
-            Ui.TextAt(MenuLayout.Fit(name, nameMax), X0 + Pad + 8f, y + 4f, 0.32f, c, Ui.BodyFont);
+            Ui.TextAt(MenuLayout.Fit(name, nameMax), X0 + Pad + 8f + slide, y + 4f, 0.32f, c, Ui.BodyFont);
             if (tick == null)
             {
                 if (v == null) return;
                 Ui.TextAt(v, X0 + W - Pad - 8f, y + 4f, 0.30f, state == RowState.Chosen ? Cream : Dim, Ui.BodyFont, TextSide.Right);
                 return;
             }
-            // The tick box; until its dictionary loads, the value's word says the same thing.
+            // The tick box; until its dictionary loads, the value's word says the same thing. A flip grows the tick
+            // from 1.3x into its place.
             var tc = state == RowState.Chosen ? Cream : Text;
-            float tx = X0 + W - Pad - 8f - 18f;
+            float size = 18f * (1.3f - 0.3f * TickPop.At(Environment.TickCount, 120, Visuals.Animations));
+            float tx = X0 + W - Pad - 8f - 18f, ty = y + 4f - (size - 18f) / 2f;
             bool box = Ui.Sprite("generic_textures", "tick_box", tx, y + 4f, 18f, 18f, tc);
-            if (box && tick.Value) Ui.Sprite("generic_textures", "tick", tx, y + 4f, 18f, 18f, tc);
+            if (box && tick.Value) Ui.Sprite("generic_textures", "tick", tx - (size - 18f) / 2f, ty, size, size, tc);
             if (!box) Ui.TextAt(v ?? (tick.Value ? "On" : "Off"), X0 + W - Pad - 8f, y + 4f, 0.30f, state == RowState.Chosen ? Cream : Dim, Ui.BodyFont, TextSide.Right);
         }
 
@@ -202,8 +233,11 @@ namespace RDR2Coop.Mod
         {
             float top = Y0 + H - 166f;
             Ui.TextAt(MenuLayout.Fit(title, HeadChars), X0 + Pad, top, 0.38f, Cream, Ui.TitleFont);
+            // A row moved: its words fade in instead of switching, the game's own settings doing the same.
+            float a = RowMove.At(Environment.TickCount, 100, Visuals.Animations);
+            var col = a >= 1f ? Text : Color.FromArgb(Text.A, (int)(Text.R * a), (int)(Text.G * a), (int)(Text.B * a));
             float by = top + 26f;
-            foreach (var line in Ui.Wrap(body, WrapChars).Take(4)) { Ui.TextAt(line, X0 + Pad, by, 0.27f, Text, Ui.BodyFont); by += 18f; }
+            foreach (var line in Ui.Wrap(body, WrapChars).Take(4)) { Ui.TextAt(line, X0 + Pad, by, 0.27f, col, Ui.BodyFont); by += 18f; }
         }
 
         /// <summary>The keys along the bottom, the version at the left when it fits.</summary>

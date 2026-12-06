@@ -227,7 +227,7 @@ namespace RDR2Coop.Mod
         }
 
         // The 1280x720 grid on a wider screen: 1 on 16:9 and narrower, smaller on an ultrawide so nothing stretches.
-        // The other panels (party list, chat, contests) use it for their right-hand placement; the co-op menu's side
+        // The other panels (party list, contests) use it for their right-hand placement; the co-op menu's side
         // panel uses LeftSide instead (the 16:9 grid starts at the left edge there).
         static float _k = 1f;
         static bool _left;
@@ -331,7 +331,7 @@ namespace RDR2Coop.Mod
 
         // A panel of lines, laid out on a 1280x720 screen like the old ScaledDraw; x: where its text starts (the
         // box begins 12 px left of it), y: its first line. The top left (40, 60) unless given: the co-op menu and
-        // enRage's lists; the party list sits top right, chat lower on the left (Chat.Top).
+        // enRage's lists; the party list sits top right.
         public static void Panel(IList<(string text, Color color)> lines, float width = 640f, float x = 40f, float y = 60f)
         {
             const float line = 22f;

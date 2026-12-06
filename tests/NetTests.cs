@@ -51,6 +51,8 @@ static partial class NetTests
         Run("honor tag: honorable, dishonorable, neither, and an older packet", HonorTagRules);
         Run("notifications: wait while hidden, same text once, four at most", FeedQueueRules);
         Run("menu: the chosen row stays in view, settings split, long names cut", MenuLayoutRules);
+        Run("menu: tabs shown by what they hold, rows kept by id, hold and repeat", MenuModelRules);
+        Run("settings: every switch in one category, no page over the panel", SettingsCatalogRules);
         Run("menu: text lines up left, centred and right", MenuTextRules);
         Run("interpolates between snapshots", InterpolatesMidpoint);
         Run("heading blends the short way round", HeadingWrap);
@@ -111,7 +113,7 @@ static partial class NetTests
         Run("wagons: only real wrecks explode on partners' screens, not undriveable whole ones", VehicleWreckRules);
         Run("landing: clear floor at the host's level, behind them first, guests on their own sides", LandingRules);
         Run("campfire notices: set and clear round trip, bad input refused", CampfireNotices);
-        Run("chat: text cleaned and wrapped, lines shown 10 s, floods capped", ChatRules);
+        Run("chat: the old notice kind stays reserved for older builds", ChatKindReserved);
         Run("entity look round trip", EntityLookRoundTrip);
         Run("entity ids stay stable and are forgotten", EntityIdsStable);
         Run("selector: nearest first, riders bring horses, cap holds", SelectorPicks);
@@ -175,6 +177,7 @@ static partial class NetTests
         Run("update check: only the key's own signature passes", UpdateSignature);
         Run("update check: auto-reload path, session safety guards, and reload notice markers", UpdateAutoReloadRules);
         Run("beta logs: consent parsed, addresses and folders scrubbed, tail cut, uploads timed", BetaLogs);
+        Run("ini: a section lists its keys in file order", IniSectionRules);
         Run("ini: keys written into any section", IniSet);
         Run("ini: saved through a spare file, and still saved while another program reads it", IniSetFile);
         Run("posse HUD: enabled by default and F10 preference survives reload", PosseHudPreference);
@@ -2184,6 +2187,15 @@ static partial class NetTests
         finally { try { System.IO.Directory.Delete(root, true); } catch (System.Exception) { } }
     }
 
+    static void IniSectionRules()
+    {
+        var ini = Ini.Parse("[Coop]\r\nName=Bea\r\n\r\n[Keys]\r\nRevive=F7\r\nPing=\r\nChat=T\r\n");
+        var keys = ini.Section("Keys");
+        Check(keys.Count == 3 && keys[0].Key == "Revive" && keys[0].Value == "F7" && keys[1].Key == "Ping" && keys[1].Value == "", "keys in file order, empty kept");
+        Check(ini.Section("Nope").Count == 0 && Ini.Parse("").Section("Keys").Count == 0, "a section that isn't there");
+        Check(Ini.Parse("[keys]\r\nA=B\r\n").Section("KEYS").Count == 1, "section names ignore case");
+    }
+
     static void IniSet()
     {
         string t = "[Coop]\r\nName=Arthur\r\n\r\n[Testing]\r\nTraceJoins=No\r\n";
@@ -2538,8 +2550,106 @@ static partial class NetTests
         Check(MenuLayout.RowsThatFit(246f, 508f, 28f, 11) == 9, "three lines of notes take two rows");
         Check(MenuLayout.RowsThatFit(100f, 508f, 28f, 11) == 11, "never more than the most");
         Check(MenuLayout.RowsThatFit(520f, 508f, 28f, 11) == 0, "no room: none");
-        Check(MenuLayout.Toggle("On") == true && MenuLayout.Toggle("Off") == false, "on and off are ticks");
-        Check(MenuLayout.Toggle("Online") == null && MenuLayout.Toggle("") == null && MenuLayout.Toggle(null) == null, "anything else is text");
+    }
+
+    static void MenuModelRules()
+    {
+        // The Games tab is there when it has something to list: the online list, a LAN game, or a search.
+        Check(!MenuModel.GamesShown(false, 0, "") && MenuModel.GamesShown(false, 1, "") && MenuModel.GamesShown(false, 0, "abc")
+              && MenuModel.GamesShown(true, 0, ""), "games shown by content");
+
+        // Tabs now, then after a change: the open one stays open by name, else Session takes over.
+        var none = MenuModel.VisibleTabs(false, true, false);
+        Check(string.Join(",", none) == "Session,Bodyguards,Settings,Misc", "tabs without games or cheats: " + string.Join(",", none));
+        var all = MenuModel.VisibleTabs(true, true, true);
+        Check(string.Join(",", all) == "Session,Bodyguards,Games,Settings,Misc,Cheats,Debug", "every tab: " + string.Join(",", all));
+        Check(MenuModel.TabAfterChange(all, 2, none) == 0, "a tab that went away falls back to Session");
+        Check(MenuModel.TabAfterChange(all, 3, none) == 2, "the open tab stays open");
+
+        // A row is remembered by its id, not by where it sat: a flipped switch does not move the cursor's row.
+        Check(MenuModel.Reselect(new[] { "x:3", "x:7" }, "x:7") == 1, "the remembered row");
+        Check(MenuModel.Reselect(new[] { "x:3" }, "x:9") == 0, "a row that went away: the first");
+        Check(MenuModel.Reselect(new string[0], "x:3") == -1 && MenuModel.Reselect(new[] { "x:3" }, null) == 0, "empty and nothing remembered");
+
+        Check(MenuModel.Activate(RowKind.Switch, false, false) == Activation.Flip, "a switch flips whatever else");
+        Check(MenuModel.Activate(RowKind.Switch, false, true) == Activation.Flip, "a switch with a hold flag still flips");
+        Check(MenuModel.Activate(RowKind.Action, false, false) == Activation.Run, "an action runs");
+        Check(MenuModel.Activate(RowKind.Action, false, true) == Activation.HoldStart, "a risky action needs the hold");
+        Check(MenuModel.Activate(RowKind.Action, true, false) == Activation.Blocked, "a greyed action is blocked");
+        Check(MenuModel.Activate(RowKind.Opener, true, false) == Activation.Blocked, "a greyed opener is blocked");
+        Check(MenuModel.Activate(RowKind.Opener, false, false) == Activation.Open, "an opener opens");
+
+        Check(MenuModel.KeepsOpen(Activation.Flip, false) && MenuModel.KeepsOpen(Activation.Blocked, false) && MenuModel.KeepsOpen(Activation.None, false),
+              "a switch stays open, a blocked row does nothing");
+        Check(!MenuModel.KeepsOpen(Activation.Run, false) && !MenuModel.KeepsOpen(Activation.HoldStart, false), "run and hold close");
+        Check(MenuModel.KeepsOpen(Activation.Open, true) && !MenuModel.KeepsOpen(Activation.Open, false), "a category stays, a picker closes");
+
+        Check(MenuModel.RepeatEveryMs(400) == 120 && MenuModel.RepeatEveryMs(1499) == 120 && MenuModel.RepeatEveryMs(1500) == 50
+              && MenuModel.RepeatEveryMs(5000) == 50, "scrolling speeds up after 1.5 s");
+
+        // The Settings tab is a list of pages; a page row shows only there, a setting only on its own page.
+        Check(MenuModel.RowOnPage(null, true, null) && !MenuModel.RowOnPage(null, true, "Hosting"), "a page row shows in the list only");
+        Check(MenuModel.RowOnPage("Hosting", false, "Hosting") && !MenuModel.RowOnPage("Hosting", false, null)
+              && !MenuModel.RowOnPage("Hosting", false, "Law"), "a setting shows on its page only");
+        Check(!MenuModel.RowOnPage(null, false, null), "a setting with no page shows nowhere");
+
+        // The hold: 1 s on the same row, a key let go cancels whatever the time.
+        var hold = new HoldState();
+        hold.Begin("a", 0);
+        Check(!hold.Done("a", true, 999), "999 ms is not a hold");
+        Check(Math.Abs(hold.Progress(500) - 0.5f) < 0.01f, "half way: " + hold.Progress(500));
+        Check(hold.Done("a", true, 1000), "1000 ms is a hold");
+        Check(!hold.Done("a", true, 1100), "a hold fires once");
+        hold.Begin("a", 0);
+        Check(!hold.Done("a", false, 500) && hold.Progress(600) == 0f, "letting go cancels");
+        hold.Begin("a", 0);
+        hold.Begin("a", 500);   // the keyboard repeating Enter must not restart the second
+        Check(hold.Done("a", true, 1000), "a repeated start does not reset the hold");
+        hold.Begin("b", 0);
+        Check(hold.Done("a", true, 1200) == false && hold.Done("b", true, 1200), "a different row is its own hold");
+
+        // Only real games count for the Games tab: the menu's own rows must not keep it alive.
+        Check(MenuModel.ServerRoom(new Room { Name = "Anu", Address = "1.2.3.4", Port = 27460 })
+              && !MenuModel.ServerRoom(new Room { Update = true }) && !MenuModel.ServerRoom(new Room { HostHere = true })
+              && !MenuModel.ServerRoom(new Room { Category = "Hosting" }) && !MenuModel.ServerRoom(new Room { Extra = 3 })
+              && !MenuModel.ServerRoom(null), "only a game room counts");
+
+        Check(hold.Progress(-1) == 0f || hold.Progress(0) >= 0f, "progress never negative");
+
+        // A pop: 0 on its first frame, 1 once its time is up, and 1 when the game's animations are off.
+        var pulse = new Pulse();
+        Check(pulse.At(100, 150) == 1f, "no pop before it starts");
+        pulse.Start(100);
+        Check(pulse.At(100, 150) == 0f, "a pop starts at 0");
+        Check(Math.Abs(pulse.At(175, 150) - 0.875f) < 0.01f, "a pop eases out: " + pulse.At(175, 150));
+        Check(pulse.At(250, 150) == 1f && pulse.At(5000, 150) == 1f, "a pop ends at 1");
+        Check(pulse.At(120, 150, false) == 1f, "no animation: 1");
+    }
+
+    static void SettingsCatalogRules()
+    {
+        var seen = new System.Collections.Generic.HashSet<string>();
+        var perCategory = new System.Collections.Generic.Dictionary<string, int>();
+        foreach (var t in SettingsCatalog.Toggles)
+        {
+            Check(seen.Add(t.Key), "a key twice: " + t.Key);
+            Check(t.Category == SettingsCatalog.BodyguardTab || Array.IndexOf(SettingsCatalog.Categories, t.Category) >= 0,
+                  "no category: " + t.Key);
+            perCategory.TryGetValue(t.Category, out int n);
+            perCategory[t.Category] = n + 1;
+        }
+        Check(SettingsCatalog.Toggles.Length == 57, "57 switches: " + SettingsCatalog.Toggles.Length);
+        Check(Array.Find(SettingsCatalog.Toggles, t => t.Key == "Chat") == null, "text chat stays out");
+        Check(SettingsCatalog.Find("Masks").Category == SettingsCatalog.Law, "Masks sits under Law");
+        Check(SettingsCatalog.Find("Bodyguard").Category == SettingsCatalog.BodyguardTab, "the bodyguard switch is the Bodyguards tab's");
+        Check(SettingsCatalog.Find("Nosuchkey") == null, "an unknown key finds nothing");
+        foreach (var pair in perCategory)
+        {
+            int rows = pair.Value + (pair.Key == SettingsCatalog.Profile ? SettingsCatalog.ProfileRows : 0);
+            Check(rows <= SettingsCatalog.MaxPerCategory, $"{pair.Key} has {rows} rows");
+        }
+        Check(SettingsCatalog.Summary(SettingsCatalog.Hosting).StartsWith("3 settings: "), "a summary counts: " + SettingsCatalog.Summary(SettingsCatalog.Hosting));
+        Check(SettingsCatalog.Categories.Length == 9, "9 categories: " + SettingsCatalog.Categories.Length);
     }
 
     static void MenuTextRules()
@@ -3446,29 +3556,12 @@ static partial class NetTests
         Check(CampfireMsg.NearEnoughToShow(at, new Vec3(at.X + 200f, at.Y, at.Z)) && !CampfireMsg.NearEnoughToShow(at, new Vec3(at.X + 300f, at.Y, at.Z)), "viewer range check");
     }
 
-    static void ChatRules()
+    static void ChatKindReserved()
     {
-        string c = ChatLog.Clean("~COLOR_RED~hi~s~ there\n\t you~");
-        Check(c == "hi there you", "codes, control characters, a stray ~: '" + c + "'");
-        Check(ChatLog.Clean("a\u202Eb\u200Bc") == "abc" && ChatLog.Clean(null) == "" && ChatLog.Clean(" \r\n ") == "", "invisible characters, empty");
-        Check(ChatLog.Clean(new string('x', 300)).Length == ChatLog.MaxChars, "cut at 200");
-        Check(ChatLog.Clean(new string('x', 199) + "\U0001F600").Length == 199, "never half an emoji");
-        var w = ChatLog.Wrap("aaa bbb ccc", 7);
-        Check(w.Count == 2 && w[0] == "aaa bbb" && w[1] == "ccc", "wraps at a space: " + string.Join("|", w));
-        w = ChatLog.Wrap(new string('x', 15), 7);
-        Check(w.Count == 3 && w[0].Length == 7 && w[2] == "x", "a long word is cut: " + string.Join("|", w));
-        var log = new ChatLog();
-        Check(log.Add("~r~Bob", "hello", 0) == "Bob: hello" && log.Add("Bob", " ~n~ ", 0) == null && log.Add("~~", "hi", 0) == "?: hi",
-              "name cleaned, nothing left = nothing shown");
-        for (int i = 0; i < 6; i++) log.Add("Al", "line " + i, 1000);
-        var v = log.Visible(1000, false);
-        Check(v.Count == ChatLog.MaxLines && v[v.Count - 1] == "Al: line 5", "the newest kept: " + string.Join("|", v));
-        Check(log.Visible(1000 + ChatLog.ShowMs, false).Count == 0 && log.Visible(1000 + ChatLog.ShowMs, true).Count == ChatLog.MaxLines,
-              "gone after 10 s, still there while typing");
-        log.Add("Al", new string('y', 150), 2000);
-        Check(log.Visible(2000, false).Count(l => l.Contains("y")) == 3, "a long message takes 3 lines");
-        Check(log.Allow(2, 0) && log.Allow(2, 100) && log.Allow(2, 200) && !log.Allow(2, 300) && log.Allow(3, 300) && log.Allow(2, 1000),
-              "3 a second from each partner");
+        // Text chat is gone, but 12 stays its number: an older build still sends it and we drop it by number.
+        Check((byte)NoticeKind.Chat == 12, "the chat notice keeps its number");
+        var ini = Ini.Parse("[Convenience]\r\nChat=Yes\r\n\r\n[Keys]\r\nChat=T\r\n");
+        Check(ini.Get("Convenience", "Chat", "") == "Yes" && ini.Get("Keys", "Chat", "") == "T", "an old Chat line still reads, nobody uses it");
     }
 
     static void RejectsHostileValues()
@@ -5555,7 +5648,7 @@ static partial class NetTests
         var json = System.Text.Encoding.UTF8.GetBytes("{\"rooms\":[{\"name\":\"Anu\",\"ip\":\"10.0.0.9\",\"port\":27460,\"players\":1,\"max\":4,\"version\":13}]}");
         var rooms = RoomList.ReadRooms(new System.IO.MemoryStream(json));
         Check(rooms.Count == 1 && rooms[0].Name == "Anu", "parsed");
-        Check(rooms[0].Extra == -1 && !rooms[0].HostHere && !rooms[0].Party && !rooms[0].Update, "a plain room: Enter asks for its password");
+        Check(rooms[0].Extra == -1 && !rooms[0].HostHere && !rooms[0].Update && rooms[0].Category == null, "a plain room: Enter asks for its password");
     }
 
     static void PartyRoundTrip()

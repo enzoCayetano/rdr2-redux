@@ -185,7 +185,7 @@ namespace RDR2Coop.Mod
                 _moves = null; _movesFor = _shownMoves = null;
                 return;
             }
-            if (_movesFor == _run.LastPublic || menuOpen || Chat.Typing) return;
+            if (_movesFor == _run.LastPublic || menuOpen) return;
             if (PickList.IsOpen && (PickList.Current == null || PickList.Current != _moves)) return;   // another list or the keyboard: ours waits
             if (Shown(opts) == _shownMoves) { _movesFor = _run.LastPublic; return; }   // the same moves: the highlight stays (or the list Esc hid stays hidden)
             ShowMoves();   // or replaces ours: the options changed

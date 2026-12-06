@@ -25,8 +25,8 @@ namespace RDR2Coop.Net
         [DataMember(Name = "version")] public int Version;
         public bool Lan;
         public bool HostHere;   // the browser's "host your own game" row, not a server
-        public bool Party;      // the browser's mission party row (host only)
         public bool Update;     // the browser's "Update to x" row
+        public string Category; // the Settings tab's page this row is: a category row, or the page its extra sits on
         public int Extra = -1;  // a row a feature added (its index in ServerBrowser.Extras), else -1
 
         // The online list is read with DataContractJsonSerializer, which skips field initialisers:
@@ -62,7 +62,7 @@ namespace RDR2Coop.Net
         public static List<Room> Filter(List<Room> rooms, string text)
         {
             if (string.IsNullOrEmpty(text)) return rooms;
-            return rooms.Where(r => r.HostHere || r.Party || r.Update || r.Extra >= 0 || (r.Name ?? "").IndexOf(text, StringComparison.OrdinalIgnoreCase) >= 0).ToList();
+            return rooms.Where(r => r.HostHere || r.Update || r.Extra >= 0 || r.Category != null || (r.Name ?? "").IndexOf(text, StringComparison.OrdinalIgnoreCase) >= 0).ToList();
         }
 
         // Server= in the ini holding a room's name instead of an address (players type the name they see in the
@@ -71,7 +71,7 @@ namespace RDR2Coop.Net
         {
             name = (name ?? "").Trim();
             if (name.Length < 2) return null;
-            var real = rooms.Where(r => r != null && !r.HostHere && !r.Party && !r.Update && r.Extra < 0).ToList();
+            var real = rooms.Where(r => r != null && !r.HostHere && !r.Update && r.Extra < 0).ToList();
             var exact = real.FirstOrDefault(r => string.Equals((r.Name ?? "").Trim(), name, StringComparison.OrdinalIgnoreCase));
             if (exact != null) return exact;
             var some = real.Where(r => (r.Name ?? "").IndexOf(name, StringComparison.OrdinalIgnoreCase) >= 0).ToList();

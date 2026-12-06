@@ -126,7 +126,14 @@ namespace RDR2Coop.Mod
         readonly ReadyUp _ready = new ReadyUp();   // "are you coming?" before the host's mission
         readonly MissionCompanion _companions = new MissionCompanion();   // guests play the mission's companions on the host's screen
         readonly PosseCombat _posse = new PosseCombat();   // enemies share their fire between the players; posse difficulty (beta.20)
-        readonly Chat _chat = new Chat();
+        bool _chatNoticeLogged;   // an older build's chat notice: said once in the log, dropped after
+
+        // The keys held down now (the menu's 1 s hold and its own faster scrolling read this, since the game's key
+        // repeat repeats the OS's way, not ours).
+        static readonly HashSet<Keys> _heldKeys = new HashSet<Keys>();
+        internal static bool Held(Keys key) { lock (_heldKeys) return _heldKeys.Contains(key); }
+
+        void OnKeyUp(object sender, KeyEventArgs e) { lock (_heldKeys) _heldKeys.Remove(e.KeyCode); }
         readonly EnrageLink _enrage = new EnrageLink();   // run from the tick: waiting inside a key handler isn't safe
         readonly EnvSync _env = new EnvSync();
         readonly PartyList _partyList = new PartyList();
@@ -177,6 +184,7 @@ namespace RDR2Coop.Mod
             Interval = 0;
             Tick += OnTick;
             KeyDown += OnKeyDown;
+            KeyUp += OnKeyUp;
             Aborted += OnAborted;
             AppDomain.CurrentDomain.FirstChanceException += OnFirstChance;
             _party.Paid += _cards.Paid;   // a guest's share of the mission money is the card's money, per guest
@@ -281,7 +289,6 @@ namespace RDR2Coop.Mod
             if (!int.TryParse(ini.Get("Testing", "ClockHour", "13"), out _clockHour) || _clockHour < 0 || _clockHour > 23) _clockHour = 13;
             _partyKey = ParseKey(ini.Get("Keys", "MissionParty", ""), Keys.None);   // F8 is ScriptHookRDR2DotNet's console: the co-op menu has it
             _reviveKey = ParseKey(ini.Get("Keys", "Revive", "F7"), Keys.F7);
-            _chat.Key = ParseKey(ini.Get("Keys", "Chat", "T"), Keys.T);   // T: free in story mode (Red Dead Online's chat key)
             _ride.Key = ParseKey(ini.Get("Keys", "RideDouble", ""), Keys.None);   // the game's mount key by their horse does it too
             _travelKey = ParseKey(ini.Get("Keys", "TravelTo", ""), Keys.None);
             _followWaypointKey = ParseKey(ini.Get("Keys", "FollowHostWaypoint", "OemCloseBrackets"), Keys.OemCloseBrackets);
@@ -293,51 +300,68 @@ namespace RDR2Coop.Mod
             _emotes.Key = ParseKey(ini.Get("Keys", "EmoteMenu", ""), Keys.None);
             _crew.Key = ParseKey(ini.Get("Keys", "Bodyguard", ""), Keys.None);
             _browser = new ServerBrowser(listServer, IsOwnServer, () => _builtIn == null, () => _hostPassword,
-                                         () => _link != null && _link.IAmHost ? (_party.IsHosting ? "Mission party: on (switch off)" : "Mission party: off (switch on)") : null,
-                                         () => _party.Toggle(_link), _browserKey != Keys.None ? _browserKey : _statusKey,
+                                         _browserKey != Keys.None ? _browserKey : _statusKey,
                                          () => _updater?.MenuLabel, () => { if (_updater?.IsInstalled == true && _browser.IsOpen) _browser.Toggle(); _updater?.Begin(); });
-            _spectate.Key = _teleportKey; ServerBrowser.Extras.Add(new MenuExtra(() => _spectate.MenuLabel, () => _spectate.MenuAct(), help: () => "Watch a partner through their camera while you're down or dead."));
-            ServerBrowser.Extras.Add(new MenuExtra(() => _link != null && _link.State == LinkState.Connected ? "Revive / give supplies" : null,
+            // Mission party: only the host's to switch; the row is hidden until there is a session, greyed as a guest.
+            ServerBrowser.Extras.Add(MenuExtra.Switch(() => _link != null ? "Mission party" : null, () => _party.IsHosting, () => _party.Toggle(_link),
+                help: () => "When you start a story mission, your partners are asked to join it and come along.",
+                blocked: () => _link?.IAmHost == true ? null : "Only the host can switch this."));
+            ServerBrowser.BodyguardTabShown = () => !GuestHere;   // the Bodyguards tab: your own game only (its rows come with the bodyguard crew)
+            _spectate.Key = _teleportKey; ServerBrowser.Extras.Add(MenuExtra.Do(() => _spectate.MenuLabel, () => _spectate.MenuAct(), help: () => "Watch a partner through their camera while you're down or dead."));
+            ServerBrowser.Extras.Add(MenuExtra.Do(() => _link != null && _link.State == LinkState.Connected ? "Revive / give supplies" : null,
                 () => HandleSupportInteraction(), help: () => "Help a downed partner next to you; next to a healthy one, give a tonic or six rounds."));
-            ServerBrowser.Extras.Add(new MenuExtra(() => _link != null && _link.State == LinkState.Connected ? "Teleport to partner" : null,
+            ServerBrowser.Extras.Add(MenuExtra.Do(() => _link != null && _link.State == LinkState.Connected ? "Teleport to partner" : null,
                 () => TeleportToPartner(), help: () => "Move to the nearest partner you can see."));
-            ServerBrowser.Extras.Add(new MenuExtra(() => _link != null && _link.State == LinkState.Connected && Extras.Chat ? "Chat" : null,
-                () => _chat.Open(_link, _clock.ElapsedMilliseconds), help: () => "Opens the game's keyboard; what you type goes to everyone in the session."));
-            ServerBrowser.Extras.Add(new MenuExtra(() => _link?.IAmHost == true && _link.Roster.Count > 1 ? "Rest with the posse" : null,
+            ServerBrowser.Extras.Add(MenuExtra.Do(() => _link?.IAmHost == true && _link.Roster.Count > 1 ? "Rest with the posse" : null,
                 () => _posseTravel.Begin(_link, true, TravelBlocked, _clock.ElapsedMilliseconds), help: () => "Ask everyone to rest until morning."));
-            ServerBrowser.Extras.Add(new MenuExtra(() => _link?.IAmHost == true && _link.Roster.Count > 1 ? "Fast travel with the posse" : null,
+            ServerBrowser.Extras.Add(MenuExtra.Do(() => _link?.IAmHost == true && _link.Roster.Count > 1 ? "Fast travel with the posse" : null,
                 () => _posseTravel.Begin(_link, false, TravelBlocked, _clock.ElapsedMilliseconds), help: () => "Ask everyone to travel to your map waypoint."));
-            ServerBrowser.Extras.Add(new MenuExtra(() => _link != null && !_link.IAmHost && _link.State == LinkState.Connected ? "Follow host waypoint: " + (_waypoints.FollowHost ? "On" : "Off") : null,
-                () => _waypoints.ToggleFollow(_link), MenuExtra.More));
-            ServerBrowser.Extras.Add(new MenuExtra(() => JobsAvailable ? "Gang hideout clear" : null,
+            ServerBrowser.Extras.Add(MenuExtra.Switch(() => _link != null && !_link.IAmHost && _link.State == LinkState.Connected ? "Follow host waypoint" : null,
+                () => _waypoints.FollowHost, () => _waypoints.ToggleFollow(_link),
+                help: () => "Your map follows the host's waypoint as they set new ones."));
+            ServerBrowser.Extras.Add(MenuExtra.Do(() => JobsAvailable ? "Gang hideout clear" : null,
                 () => StartPosseJob(PosseJobKind.Hideout), help: () => "Ride to a gang camp, clear the outlaws and collect a posse payout."));
-            ServerBrowser.Extras.Add(new MenuExtra(() => JobsAvailable ? "Posse bounty hunt" : null,
+            ServerBrowser.Extras.Add(MenuExtra.Do(() => JobsAvailable ? "Posse bounty hunt" : null,
                 () => StartPosseJob(PosseJobKind.Bounty), help: () => "Bring in a wanted outlaw with your partners. A live bounty pays more."));
-            ServerBrowser.Extras.Add(new MenuExtra(() => _emotes.MenuLabel(_link), () => _emotes.Open(), help: () => "Wave, tip your hat, point, clap and more. Your partners see it."));
-            ServerBrowser.Extras.Add(new MenuExtra(() => _crew.MenuLabel(Bodyguard.AloneNow(_link), _down.IsDown, GuestHere),
-                () => _crew.MenuAct(Bodyguard.AloneNow(_link), _down.IsDown, GuestHere, _clock.ElapsedMilliseconds),
-                help: () => "Saved men who follow and fight for you while nobody else is in your game. They wait while a partner is here."));
-            ServerBrowser.Extras.Add(new MenuExtra(() => _link == null || !_link.IAmHost || !_party.IsHosting || MissionProbe.StoryMission || _posseTravel.Voting ? null : "Ask who's ready",
+            ServerBrowser.Extras.Add(MenuExtra.Do(() => _emotes.MenuLabel(_link), () => _emotes.Open(), help: () => "Wave, tip your hat, point, clap and more. Your partners see it."));
+            _crew.RegisterRows(() => Bodyguard.AloneNow(_link), () => _down.IsDown, () => GuestHere);
+            ServerBrowser.Extras.Add(MenuExtra.Do(() => _link == null || !_link.IAmHost || !_party.IsHosting || MissionProbe.StoryMission || _posseTravel.Voting ? null : "Ask who's ready",
                 () => { _ready.Ask(_clock.ElapsedMilliseconds); Say("Co-op: asking who's ready"); },
                 help: () => "Asks everyone in the mission party if they're coming to your next mission (Y ready, N sit it out). It also asks by itself when you come near one of your mission markers; you can start any time."));
             // Not while we're in the host's story as a guest: our own story comes back through this version's leave.
-            ServerBrowser.Extras.Add(new MenuExtra(() => _hostWorld?.InHostStory == true ? null : _updater?.SwitchLabel, () => { if (_hostWorld?.InHostStory != true) _updater?.Switch(); }, MenuExtra.More, () => _updater?.SwitchHelp));
-            ServerBrowser.Extras.Add(new MenuExtra(() => _hostWorld?.InHostStory == true ? null : _updater?.RcLabel, () => { if (_hostWorld?.InHostStory != true) _updater?.SwitchRc(); }, MenuExtra.More, () => _updater?.RcHelp));
+            ServerBrowser.Extras.Add(MenuExtra.Do(() => _hostWorld?.InHostStory == true ? null : _updater?.SwitchLabel, () => { if (_hostWorld?.InHostStory != true) _updater?.Switch(); }, MenuModel.Misc, () => _updater?.SwitchHelp));
+            ServerBrowser.Extras.Add(MenuExtra.Do(() => _hostWorld?.InHostStory == true ? null : _updater?.RcLabel, () => { if (_hostWorld?.InHostStory != true) _updater?.SwitchRc(); }, MenuModel.Misc, () => _updater?.RcHelp));
 #if !NET48
-            ServerBrowser.Extras.Add(new MenuExtra(() => _hostWorld?.InHostStory == true ? null : _updater?.RollbackLabel, () => { if (_hostWorld?.InHostStory != true) { if (_browser.IsOpen) _browser.Toggle(); _updater?.Rollback(); } }, MenuExtra.More, () => _updater?.RollbackHelp));
+            ServerBrowser.Extras.Add(MenuExtra.Do(() => _hostWorld?.InHostStory == true ? null : _updater?.RollbackLabel, () => { if (_hostWorld?.InHostStory != true) { if (_browser.IsOpen) _browser.Toggle(); _updater?.Rollback(); } }, MenuModel.Misc, () => _updater?.RollbackHelp, hold: true));
 #endif
-            ServerBrowser.Extras.Add(new MenuExtra(() => _logs?.MenuLabel, () => _logs?.Toggle(), MenuExtra.More, () => "Sends your co-op logs to the developer so bugs get found and fixed sooner. Addresses and folders are removed first. " + PadInput.Label("Enter", "A") + " switches it on or off."));
-            ServerBrowser.Extras.Add(new MenuExtra(() => "Save logs to the Desktop", SaveLogs, MenuExtra.More, () => "Puts the co-op logs in a zip on your Desktop, to attach when you report a problem (github.com/enzoCayetano/rdr2-coop/issues). Addresses and folders are removed first; your settings and password aren't included."));
+            ServerBrowser.Extras.Add(MenuExtra.Switch(() => _logs?.MenuLabel, () => _logs?.On == true, () => _logs?.Toggle(), MenuModel.Misc,
+                () => "Sends your co-op logs to the developer so bugs get found and fixed sooner. Addresses and folders are removed first."));
+            ServerBrowser.Extras.Add(MenuExtra.Do(() => "Save logs to the Desktop", SaveLogs, MenuModel.Misc, () => "Puts the co-op logs in a zip on your Desktop, to attach when you report a problem (github.com/enzoCayetano/rdr2-coop/issues). Addresses and folders are removed first; your settings and password aren't included."));
+            ServerBrowser.Extras.Add(MenuExtra.Do(() => "Reload settings from RDR2Coop.ini", () =>
+            {
+                SettingsTab.Reload();
+                Say("Co-op: settings read again from RDR2Coop.ini");
+            }, MenuModel.Misc, () => "Reads the file again after you edited it by hand. Key bindings are read at start, so a changed key waits for a restart."));
+            ServerBrowser.Extras.Add(MenuExtra.Open(() => "Keys...", () =>
+            {
+                var keyRows = new List<(string, Action)>();
+                foreach (var kv in SettingsTab.KeysIni())
+                {
+                    if (kv.Key.Equals("Chat", StringComparison.OrdinalIgnoreCase)) continue;   // text chat is gone: an old line is not a key the mod listens for
+                    keyRows.Add(($"{kv.Key}: {(kv.Value.Length == 0 ? "(none)" : kv.Value)}", () => { }));
+                }
+                PickList.Open("KEYS", keyRows, null, "The [Keys] lines in RDR2Coop.ini. A changed key takes effect after restarting the game.");
+            }, MenuModel.Misc, () => "The keys the mod listens for, as RDR2Coop.ini sets them."));
             Contests.Register("race", () => new Race(), Races.Setup, Races.View);
             Contests.Register("hunting", () => new Hunting(), Hunts.Setup, Hunts.View);
             Contests.Register("shooting", () => new Shooting(), Shootings.Setup, Shootings.View);
             Func<byte, int> standIn = id => _remotes.TryGetValue(id, out var sr) && sr.Puppet != null && sr.Puppet.Exists ? sr.Puppet.Handle : 0;   // a partner's stand-in here (0: none), for the duel to aim at
             Contests.Register("duel", () => new Duel(), done => Duels.Setup(done, _link, standIn), (c, now) => Duels.View(c, now, standIn));
-            ServerBrowser.Extras.Add(new MenuExtra(() => _pings.MenuLabel(_link), () => _pings.Request(), help: () => "Marks the spot you're looking at, so your partners can see where you mean."));
-            ServerBrowser.Extras.Add(new MenuExtra(() => _gifts.MenuLabel(_link), () => _gifts.MenuAct(_link), help: () => "Give some of your money to a partner, up to $10,000 at a time."));
-            ServerBrowser.Extras.Add(new MenuExtra(() => _gamePoker.MenuLabel(_link), () => _gamePoker.MenuAct(_link), help: () => "Take a card player's seat at the host's poker table: the game deals you in and you play their chips."));
-            ServerBrowser.Extras.Add(new MenuExtra(
-                () => Sync.FriendlyFire ? "Friendly fire: on" : "Friendly fire: off",
+            ServerBrowser.Extras.Add(MenuExtra.Do(() => _pings.MenuLabel(_link), () => _pings.Request(), help: () => "Marks the spot you're looking at, so your partners can see where you mean."));
+            ServerBrowser.Extras.Add(MenuExtra.Do(() => _gifts.MenuLabel(_link), () => _gifts.MenuAct(_link), help: () => "Give some of your money to a partner, up to $10,000 at a time."));
+            ServerBrowser.Extras.Add(MenuExtra.Do(() => _gamePoker.MenuLabel(_link), () => _gamePoker.MenuAct(_link), help: () => "Take a card player's seat at the host's poker table: the game deals you in and you play their chips."));
+            ServerBrowser.Extras.Add(MenuExtra.Switch(
+                () => Sync.FriendlyFire ? "Friendly fire" : "Friendly fire", () => Sync.FriendlyFire,
                 () =>
                 {
                     bool ff = !Sync.FriendlyFire;
@@ -350,7 +374,7 @@ namespace RDR2Coop.Mod
             Tables.Register("dominoes", () => new Dominoes());
             Tables.Register("blackjack", () => new Blackjack());
             Tables.Register("poker", () => new Poker());
-            ServerBrowser.Extras.Add(new MenuExtra(
+            ServerBrowser.Extras.Add(MenuExtra.Do(
                 () => "Partners see me as: " + CharacterList.LabelOf(_appearAsName),
                 () =>
                 {
@@ -362,7 +386,9 @@ namespace RDR2Coop.Mod
                     }
                     PickList.Open("Partners see me as", rows);
                 }, MenuExtra.Settings,
-                () => "The character your partners see. You still see yourself as usual. Outfits are only copied for your own character."));
+                () => "The character your partners see. You still see yourself as usual. Outfits are only copied for your own character.",
+                category: SettingsCatalog.Profile));
+            CheatsTab.DebugTools = ini.Get("Testing", "DebugTools", "No").StartsWith("y", StringComparison.OrdinalIgnoreCase);
             CheatsTab.Register(this, () => CheatRules.Allowed(Connected, _link != null && _link.IAmHost));
             SettingsTab.Register(_iniPath, fresh =>
             {
@@ -544,6 +570,8 @@ namespace RDR2Coop.Mod
             _link.NoAnswer += why => { Say(ConnectHelp.NoAnswer(why, !string.IsNullOrEmpty(password), hosting, menuKey, addressNote)); Log(why); };
             _link.Disconnected += reason =>
             {
+                _browser.ForgetPosition();
+                _browser.RefreshOpen();
                 ClearSession();
                 Say(ConnectHelp.Explain(reason, !string.IsNullOrEmpty(password), menuKey));   // what to do about it, not just the reason
                 Log("disconnected: " + reason + (_link.DropDetail is string detail && reason == ConnectHelp.NotAnswering ? " (" + detail + ")" : ""));
@@ -566,7 +594,7 @@ namespace RDR2Coop.Mod
             _link.NoticeReceived += (from, n) =>
             {
                 DevNotice(from, n);
-                if (n.Kind == NoticeKind.Chat) { _chat.OnNotice(from, n, _link, _clock.ElapsedMilliseconds); return; }
+                if (n.Kind == NoticeKind.Chat) { if (!_chatNoticeLogged) { _chatNoticeLogged = true; Log("chat: ignored a chat notice from an older build"); } return; }   // text chat is gone
                 if (n.Kind == NoticeKind.Clock) { if (from == _link.HostId && !_link.IAmHost) _env.OnClock(n.Text, _owner == _link.HostId); return; }
                 if (n.Kind == NoticeKind.Waypoint) { _waypoints.OnNotice(from, n.Text, _link); return; }
                 if (n.Kind == NoticeKind.Explosion) { _explosions.OnNotice(from, n.Text, _clock.ElapsedMilliseconds); return; }
@@ -704,7 +732,6 @@ namespace RDR2Coop.Mod
             _companions.Clear();
             _posse.Clear();
             Feed.SetBadge(null);
-            _chat.Clear();
             if (_down.IsDown) _down.GetUp(null, "disconnected");
             _down.Guard(false);
             _hostWasDeadOrFaded = false;
@@ -790,6 +817,7 @@ namespace RDR2Coop.Mod
 
         void SwitchTo(Room room, string password)
         {
+            _browser.ForgetPosition();   // a new session starts the menu on Session
             if (room.HostHere) { HostOwn(password); return; }
             Log($"browser: joining '{room.Name}' at {room.Address}:{room.Port}");
             // A name that doesn't resolve (a mistyped or expired Playit address) used to throw here, after we had
@@ -867,6 +895,7 @@ namespace RDR2Coop.Mod
         {
             StartTrace();
             Trace("roster");
+            _browser.RefreshOpen();   // a partner came or went: the rows that need one change with them
             var ids = new HashSet<byte>(_link.Roster.Select(e => e.Id));
             WarnOtherVersions();
             foreach (var id in _remotes.Keys.Where(id => !ids.Contains(id)).ToList())
@@ -932,7 +961,7 @@ namespace RDR2Coop.Mod
         bool HudHidden() =>
             _party.Blacked || MissionProbe.InMissionScene || Cutscenes.Playing || HUD.IS_PAUSE_MENU_ACTIVE() || PauseAll.Paused
             || CAM.IS_SCREEN_FADED_OUT() || CAM.IS_SCREEN_FADING_OUT() || CAM.IS_SCREEN_FADING_IN()
-            || _browser.IsOpen || PickList.IsOpen || Chat.Typing || TableGames.Busy || Activities.Busy
+            || _browser.IsOpen || PickList.IsOpen || TableGames.Busy || Activities.Busy
             || HostWorld.Swapping || _spectate.Watching;
 
         // A tick that stops before the prompt code (dropped link, closed gate, no character) starts with a clean screen.
@@ -1065,7 +1094,6 @@ namespace RDR2Coop.Mod
                 var room = _browser.Tick(_password, out string pw);
                 if (room != null) SwitchTo(room, pw);
             }
-            _chat.Tick(_link, now, _browser.IsOpen || PickList.IsOpen);
             PokerWatch.Tick(now);
             _cutsceneTest.Tick(now);
             _conversationTest.Tick(now);
@@ -1614,7 +1642,7 @@ namespace RDR2Coop.Mod
             {
                 if (PosseHudSettings.On && !_partyList.ShowingDetails(now))
                 {
-                    if (!Chat.Typing && !Activities.Busy && !TableGames.Busy && !HostWorld.Swapping)
+                    if (!Activities.Busy && !TableGames.Busy && !HostWorld.Swapping)
                         _posseHud.Tick(_link, myPos, id => _remotes.TryGetValue(id, out var pl) && pl.HasLast
                             && now - pl.HeardMs <= Authority.AwayMs ? pl.Last : (PlayerState?)null,
                             _companions.RoleOf, _down.IsDown || me.IsDead ? (byte)0 : downed, _reviveKey.ToString(),
@@ -1992,6 +2020,7 @@ namespace RDR2Coop.Mod
 
         void OnKeyDown(object sender, KeyEventArgs e)
         {
+            lock (_heldKeys) _heldKeys.Add(e.KeyCode);
             TableGames.Answering = true;   // what our keys answer shows even at a card table
             if (_link == null)
             {
@@ -2000,7 +2029,7 @@ namespace RDR2Coop.Mod
                 if (e.KeyCode == (_statusKey == Keys.None ? Keys.F10 : _statusKey) && _status.Length > 0) Say(_status);
                 return;
             }
-            if (_chat.OnKey(e.KeyCode, _link, _browser.IsOpen || PickList.IsOpen, _clock.ElapsedMilliseconds)) return;
+            if (PickList.Typing) return;
             if (PickList.IsOpen) { PickList.OnKey(e.KeyCode); return; }
             if (_browser.IsOpen && (e.KeyCode == _browserKey || e.KeyCode == _statusKey)) { _browser.Toggle(); return; }
             if (_browserKey != Keys.None && e.KeyCode == _browserKey) { _browser.Toggle(); return; }
@@ -2056,47 +2085,60 @@ namespace RDR2Coop.Mod
             else if (e.KeyCode == _pokerFoldKey) Say(PokerWatch.ArmFold());
             else if (e.KeyCode == _pokerDeckKey) Say(PokerWatch.ArmDeck());
             else if (e.KeyCode == _pokerAwayKey) Say(PokerWatch.SendAway());
-            else if (e.KeyCode == _clockKey)
-            {
-                CLOCK.SET_CLOCK_TIME(_clockHour, 0, 0);   // a partner hosting sends their clock again: this is for testing alone
-                Say($"Co-op: the time is now {_clockHour:00}:00");
-                Log($"testing: clock set to {_clockHour:00}:00");
-                StartTrace();   // a jump in time sets off many scripts at once: with [Testing] TraceJoins, the next 20 s are traced
-            }
-            else if (e.KeyCode == _spawnWagonKey)
-            {
-                // Testing aid: a coach (or cart) with its horses, 8 m ahead.
-                var me = Game.Player.Character;
-                if (me == null || !me.Exists()) return;
-                var at = me.Position + me.ForwardVector * 8f;
-                foreach (var name in new[] { "stagecoach001x", "cart01", "wagon02x" })
-                {
-                    uint model = MISC.GET_HASH_KEY(name);
-                    if (!Peds.Load(model)) continue;
-                    int veh = VEHICLE.CREATE_VEHICLE(model, at, me.Heading, false, false, false, false);
-                    STREAMING.SET_MODEL_AS_NO_LONGER_NEEDED(model);
-                    if (veh == 0) continue;
-                    Say("Co-op: spawned " + name);
-                    Log("spawned " + name);
-                    return;
-                }
-                Say("Co-op: no wagon model could be loaded");
-            }
-            else if (e.KeyCode == _spawnTrainKey)
-            {
-                // Testing aid: a passenger train at our feet (stand on the rails), rolling at 8 m/s.
-                var me = Game.Player.Character;
-                if (me == null || !me.Exists()) return;
-                int train = TrainConfigs.Create(TrainConfigs.Default, me.Position, true, true, true);
-                if (train == 0) { Say("Co-op: no train - see RDR2Coop.log"); return; }
-                VEHICLE.SET_TRAIN_SPEED(train, 8f);
-                VEHICLE.SET_TRAIN_CRUISE_SPEED(train, 8f);
-                me.Position = me.Position + new Vector3(0f, 0f, 0f) + me.RightVector * 6f;   // step off the track
-                Say("Co-op: spawned a train");
-                Log("spawned a test train");
-            }
+            else if (e.KeyCode == _clockKey) DebugSetClock();   // a partner hosting sends their clock again: this is for testing alone
+            else if (e.KeyCode == _spawnWagonKey) DebugSpawnWagon();
+            else if (e.KeyCode == _spawnTrainKey) DebugSpawnTrain();
             else if (e.KeyCode == _teleportKey) TeleportToPartner();
         }
+
+        // Testing aids shared by their [Keys] lines and the menu's Debug tab (which shows them with [Testing] DebugTools=Yes).
+        internal void DebugSetClock()
+        {
+            CLOCK.SET_CLOCK_TIME(_clockHour, 0, 0);   // a partner hosting sends their clock again: this is for testing alone
+            Say($"Co-op: the time is now {_clockHour:00}:00");
+            Log($"testing: clock set to {_clockHour:00}:00");
+            StartTrace();   // a jump in time sets off many scripts at once: with [Testing] TraceJoins, the next 20 s are traced
+        }
+
+        internal void DebugSpawnWagon()
+        {
+            // A coach (or cart) with its horses, 8 m ahead.
+            var me = Game.Player.Character;
+            if (me == null || !me.Exists()) return;
+            var at = me.Position + me.ForwardVector * 8f;
+            foreach (var name in new[] { "stagecoach001x", "cart01", "wagon02x" })
+            {
+                uint model = MISC.GET_HASH_KEY(name);
+                if (!Peds.Load(model)) continue;
+                int veh = VEHICLE.CREATE_VEHICLE(model, at, me.Heading, false, false, false, false);
+                STREAMING.SET_MODEL_AS_NO_LONGER_NEEDED(model);
+                if (veh == 0) continue;
+                Say("Co-op: spawned " + name);
+                Log("spawned " + name);
+                return;
+            }
+            Say("Co-op: no wagon model could be loaded");
+        }
+
+        internal void DebugSpawnTrain()
+        {
+            // A passenger train at our feet (stand on the rails), rolling at 8 m/s.
+            var me = Game.Player.Character;
+            if (me == null || !me.Exists()) return;
+            int train = TrainConfigs.Create(TrainConfigs.Default, me.Position, true, true, true);
+            if (train == 0) { Say("Co-op: no train - see RDR2Coop.log"); return; }
+            VEHICLE.SET_TRAIN_SPEED(train, 8f);
+            VEHICLE.SET_TRAIN_CRUISE_SPEED(train, 8f);
+            me.Position = me.Position + new Vector3(0f, 0f, 0f) + me.RightVector * 6f;   // step off the track
+            Say("Co-op: spawned a train");
+            Log("spawned a test train");
+        }
+
+        internal void DebugShowStatus() { if (!string.IsNullOrEmpty(_status)) Say(_status); }
+
+        internal bool DebugPlayCutscene(long now) => _cutsceneTest.Play(now);
+        internal bool DebugPlayConversation(long now) => _conversationTest.Play(now);
+        internal SoftsaveProbe DebugSoftsave => _softsave;
 
         // To the nearest other player we can see (the teleport key, and the co-op menu's Teleport row).
         void TeleportToPartner()
@@ -2181,7 +2223,6 @@ namespace RDR2Coop.Mod
             _emotes.Clear();
             _crew.Clear();
             _modTables.Clear(_link);   // we get up; the table we host closes
-            _chat.Clear();
             _down?.Guard(false);
             _link?.Dispose();
             _builtIn?.Dispose();
@@ -2313,7 +2354,7 @@ namespace RDR2Coop.Mod
         }
 
         bool TravelBlocked => _jobs.Book.Active || _down.IsDown || HostWorld.Swapping || Cutscenes.Active || MissionProbe.StoryMission
-            || MissionProbe.InMissionScene || Activities.Busy || TableGames.Busy || Chat.Typing || PickList.IsOpen
+            || MissionProbe.InMissionScene || Activities.Busy || TableGames.Busy || PickList.IsOpen
             || _party.Asking || _assist.Asking || (_logs?.Asking ?? false)
             || _ready.Asking(_clock.ElapsedMilliseconds) || _ready.HostAsking;   // never two Y/N questions at once
 
@@ -2323,7 +2364,7 @@ namespace RDR2Coop.Mod
 
         PadContext CurrentPadContext()
         {
-            if (Chat.Typing || PickList.Typing || _browser.Typing) return PadContext.Typing;   // the game's keyboard answers
+            if (PickList.Typing || _browser.Typing) return PadContext.Typing;   // the game's keyboard answers
             if (_browser.IsOpen || PickList.IsOpen) return PadContext.Menu;
             return QuestionUp && !QuestionPromptsShowing ? PadContext.Question : PadContext.Play;
         }

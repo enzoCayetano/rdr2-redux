@@ -6,8 +6,12 @@ Every release's changes are in [CHANGELOG.md](CHANGELOG.md).
 ## The F10 menu
 
 A side panel on the game's own materials, so the world stays visible beside it. The chosen row
-wears the game's red ink frame, on/off settings are tick boxes, and the arrows and "11 of 42" show
-there is more of the list.
+wears the game's red ink frame, on/off settings are tick boxes that change without closing the menu,
+and the arrows and "11 of 42" show there is more of the list. Tabs run Session, Bodyguards, Games,
+Settings, Misc, Cheats and Debug; Settings opens by category (Profile, Hosting, Gameplay, Law,
+Story & missions, HUD & menu, Partner tools and two Advanced pages) and Back returns to the list.
+Risky rows (clearing an area, failing a mission, rolling back) need Enter or A held for a second.
+The menu reopens where you left it, and the Games tab appears only when there is a game to list.
 
 ![The Settings tab: the chosen row in the game's selection frame, tick boxes beside each setting, both scroll arrows and "11 of 42"](art/screenshots/coop-menu.jpg)
 
@@ -18,7 +22,7 @@ to hand over.
 
 **Controllers**: holding RB+Y (about half a second) opens the menu; the D-pad moves, A picks, B goes
 back, LB/RB switch tabs. The game's own prompts ask yes/no (hold D-pad Up or Down) and revive a
-downed partner ("Revive <name>"), and revive, teleport and chat have rows in the menu. The hints
+downed partner ("Revive <name>"), and revive and teleport have rows in the menu. The hints
 show button names while a pad is in use (`[Convenience] Controller=No` turns it off, and
 `ControllerMenu` changes the combo).
 

@@ -14,7 +14,8 @@ Unofficial mod, early beta, built on ScriptHookRDR2, so it runs alongside other 
 ## What you get
 
 - **The F10 menu** in the game's style: partners' names over their heads as the game's own markers,
-  everyday settings, and a **"Partners see me as"** pick-list.
+  tick boxes that change a setting where it sits, Settings that opens by category, a **Bodyguards**
+  tab, and a **"Partners see me as"** pick-list.
 - **Shared slow motion** (one player's Dead Eye slows every game; off by default) and **shared
   pause, law, loot and story missions**.
 - **Down, not out**: a panel with the time left and the revive in progress, then back on your feet.
