@@ -670,7 +670,7 @@ namespace RDR2Coop.Mod
         {
             if (r.Update) return ("Update", null);
             if (r.HostHere) return ("Host your own game here", null);
-            if (r.Category != null) return (r.Category, ">");
+            if (r.Category != null) return (r.Category + " ...", null);
             string name = r.Name ?? "";
             if (r.Extra >= 0 && r.Extra < Extras.Count)
             {
