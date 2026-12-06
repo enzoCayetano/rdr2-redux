@@ -18,14 +18,16 @@ static class LawTuningTests
             Directory.CreateDirectory(metas);
             File.WriteAllText(Path.Combine(metas, "crimeinformation.meta"), CrimeSample, Encoding.UTF8);
             File.WriteAllText(Path.Combine(metas, "witnessinformation.meta"), WitnessSample(), Encoding.UTF8);
+            File.WriteAllText(Path.Combine(metas, "bountyhunters.meta"), BountySample, Encoding.UTF8);
             File.WriteAllText(Path.Combine(src, "install.xml"), InstallSample, Encoding.UTF8);
             byte[] crimeBefore = File.ReadAllBytes(Path.Combine(metas, "crimeinformation.meta"));
             byte[] witnessBefore = File.ReadAllBytes(Path.Combine(metas, "witnessinformation.meta"));
+            byte[] bountyBefore = File.ReadAllBytes(Path.Combine(metas, "bountyhunters.meta"));
             byte[] installBefore = File.ReadAllBytes(Path.Combine(src, "install.xml"));
 
-            check(LawTuning.Apply(src, outDir) == 2, "only the two changed files are written");
-            check(string.Join(",", Directory.GetFiles(outDir, "*.meta").Select(f => Path.GetFileName(f)).OrderBy(n => n)) == "crimeinformation.meta,witnessinformation.meta",
-                  "exactly crimeinformation.meta and witnessinformation.meta");
+            check(LawTuning.Apply(src, outDir) == 3, "only the three changed files are written");
+            check(string.Join(",", Directory.GetFiles(outDir, "*.meta").Select(f => Path.GetFileName(f)).OrderBy(n => n)) == "bountyhunters.meta,crimeinformation.meta,witnessinformation.meta",
+                  "exactly the three changed files");
             check(File.Exists(Path.Combine(outDir, "install.xml")), "an install.xml goes with them");
 
             var crime = X(outDir, "crimeinformation.meta");
@@ -41,27 +43,33 @@ static class LawTuningTests
             check(CallOutKnownOf(outDir, "OnFoot") == "0.550000", "a known witness calls out more than an unknown one (0.40 + 0.15)");
             check(CallOutKnownOf(outDir, "OnMount") == "0.450000", "on a mount (0.30 + 0.15)");
             check(CallOutKnownOf(outDir, "InVehicle") == "0.800000", "in a vehicle, capped at 0.8");
+            check(Value(outDir, "bountyhunters.meta", "//BountyDispatch/MinBounty") == "999999999",
+                  "the base game's bounty hunters never reach a bounty: ours answer it instead");
 
             var install = X(outDir, "install.xml");
             var pairs = install.SelectNodes("//FileReplacement");
-            check(pairs.Count == 2, "the output lists only the two files we write");
+            check(pairs.Count == 3, "the output lists only the three files we write");
             check(install.SelectSingleNode("//FileReplacement[FilePath='law_rebalance/crimeinformation.meta']") == null,
                   "the output's FilePath is its own root, not the other mod's folder");
             check(install.SelectSingleNode("//FileReplacement[FilePath='crimeinformation.meta']/GamePath")?.InnerText == "update:/common/data/ai/crimeinformation.meta"
-                  && install.SelectSingleNode("//FileReplacement[FilePath='witnessinformation.meta']/GamePath")?.InnerText == "common:/data/ai/witnessinformation.meta",
+                  && install.SelectSingleNode("//FileReplacement[FilePath='witnessinformation.meta']/GamePath")?.InnerText == "common:/data/ai/witnessinformation.meta"
+                  && install.SelectSingleNode("//FileReplacement[FilePath='bountyhunters.meta']/GamePath")?.InnerText == "update:/common/data/dispatchresponses/wilderness/bountyhunters.meta",
                   "the game paths are copied from the installed mod");
 
             byte[] crime1 = File.ReadAllBytes(Path.Combine(outDir, "crimeinformation.meta"));
             byte[] witness1 = File.ReadAllBytes(Path.Combine(outDir, "witnessinformation.meta"));
+            byte[] bounty1 = File.ReadAllBytes(Path.Combine(outDir, "bountyhunters.meta"));
             byte[] install1 = File.ReadAllBytes(Path.Combine(outDir, "install.xml"));
-            check(LawTuning.Apply(src, outDir) == 2, "a second run writes the same two files");
+            check(LawTuning.Apply(src, outDir) == 3, "a second run writes the same three files");
             check(crime1.SequenceEqual(File.ReadAllBytes(Path.Combine(outDir, "crimeinformation.meta")))
                   && witness1.SequenceEqual(File.ReadAllBytes(Path.Combine(outDir, "witnessinformation.meta")))
+                  && bounty1.SequenceEqual(File.ReadAllBytes(Path.Combine(outDir, "bountyhunters.meta")))
                   && install1.SequenceEqual(File.ReadAllBytes(Path.Combine(outDir, "install.xml"))),
                   "running Apply twice gives identical bytes");
 
             check(crimeBefore.SequenceEqual(File.ReadAllBytes(Path.Combine(metas, "crimeinformation.meta")))
                   && witnessBefore.SequenceEqual(File.ReadAllBytes(Path.Combine(metas, "witnessinformation.meta")))
+                  && bountyBefore.SequenceEqual(File.ReadAllBytes(Path.Combine(metas, "bountyhunters.meta")))
                   && installBefore.SequenceEqual(File.ReadAllBytes(Path.Combine(src, "install.xml"))),
                   "the installed mod's files are not touched");
 
@@ -88,6 +96,7 @@ static class LawTuningTests
             Directory.CreateDirectory(Path.Combine(bad, "law_rebalance"));
             File.Copy(Path.Combine(metas, "crimeinformation.meta"), Path.Combine(bad, "law_rebalance", "crimeinformation.meta"));
             File.WriteAllText(Path.Combine(bad, "law_rebalance", "witnessinformation.meta"), BadWitnessSample, Encoding.UTF8);
+            File.Copy(Path.Combine(metas, "bountyhunters.meta"), Path.Combine(bad, "law_rebalance", "bountyhunters.meta"));
             File.Copy(Path.Combine(src, "install.xml"), Path.Combine(bad, "install.xml"));
             string badOut = Path.Combine(root, "badout");
             check(Throws(() => LawTuning.Apply(bad, badOut)), "a CallOutKnown with no CallOut sibling is a readable error");
@@ -291,6 +300,10 @@ static class LawTuningTests
         <FilePath>law_rebalance/witnessinformation.meta</FilePath>
       </FileReplacement>
       <FileReplacement>
+        <GamePath>update:/common/data/dispatchresponses/wilderness/bountyhunters.meta</GamePath>
+        <FilePath>law_rebalance/bountyhunters.meta</FilePath>
+      </FileReplacement>
+      <FileReplacement>
         <GamePath>common:/data/ai/combatbehaviour.meta</GamePath>
         <FilePath>law_rebalance/combatbehaviour.meta</FilePath>
       </FileReplacement>
@@ -312,8 +325,20 @@ static class LawTuningTests
 </EasyInstall>
 ";
 
-    const string BadWitnessSample = @"<CWitnessInformations>
-  <Personalities>
+    // The base game's own hunt, as the law mod's file has it: one dispatch, one minimum bounty.
+    const string BountySample = @"<?xml version=""1.0"" encoding=""UTF-8""?>
+<CDispatchData>
+  <BountyResponses>
+    <BountyDispatch>
+      <Name>LAW_BOUNTY_HUNTERS_CSI</Name>
+      <MinBounty value=""1200"" />
+      <MaxWantedLevel value=""0"" />
+    </BountyDispatch>
+  </BountyResponses>
+</CDispatchData>
+";
+
+    const string BadWitnessSample = @"<CWitnessInformations>  <Personalities>
     <Item key=""P0"">
       <DataSet>
         <OnFoot>

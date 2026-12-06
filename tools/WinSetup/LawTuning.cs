@@ -34,6 +34,9 @@ namespace RDR2Coop.Net
             // A witness who knows you calls out 0.15 more often, capped at 0.8 so a
             // known face is not a guaranteed alarm.
             new[] { "witnessinformation.meta", "//CallOutKnown", "+0.15" },
+            // The base game's own bounty hunters stay away for good: our hunt director
+            // answers a bounty now (src/Mod/BountyHunts.cs), and two sets at once is a war.
+            new[] { "bountyhunters.meta", "//BountyDispatch/MinBounty", "999999999" },
         };
 
         public static int Apply(string crimeLawDir, string outDir)
