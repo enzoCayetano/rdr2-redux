@@ -111,7 +111,7 @@ static partial class NetTests
         Run("wagons: only real wrecks explode on partners' screens, not undriveable whole ones", VehicleWreckRules);
         Run("landing: clear floor at the host's level, behind them first, guests on their own sides", LandingRules);
         Run("campfire notices: set and clear round trip, bad input refused", CampfireNotices);
-        Run("chat: text cleaned and wrapped, lines shown 10 s, floods capped", ChatRules);
+        Run("chat: the old notice kind stays reserved for older builds", ChatKindReserved);
         Run("entity look round trip", EntityLookRoundTrip);
         Run("entity ids stay stable and are forgotten", EntityIdsStable);
         Run("selector: nearest first, riders bring horses, cap holds", SelectorPicks);
@@ -3446,29 +3446,12 @@ static partial class NetTests
         Check(CampfireMsg.NearEnoughToShow(at, new Vec3(at.X + 200f, at.Y, at.Z)) && !CampfireMsg.NearEnoughToShow(at, new Vec3(at.X + 300f, at.Y, at.Z)), "viewer range check");
     }
 
-    static void ChatRules()
+    static void ChatKindReserved()
     {
-        string c = ChatLog.Clean("~COLOR_RED~hi~s~ there\n\t you~");
-        Check(c == "hi there you", "codes, control characters, a stray ~: '" + c + "'");
-        Check(ChatLog.Clean("a\u202Eb\u200Bc") == "abc" && ChatLog.Clean(null) == "" && ChatLog.Clean(" \r\n ") == "", "invisible characters, empty");
-        Check(ChatLog.Clean(new string('x', 300)).Length == ChatLog.MaxChars, "cut at 200");
-        Check(ChatLog.Clean(new string('x', 199) + "\U0001F600").Length == 199, "never half an emoji");
-        var w = ChatLog.Wrap("aaa bbb ccc", 7);
-        Check(w.Count == 2 && w[0] == "aaa bbb" && w[1] == "ccc", "wraps at a space: " + string.Join("|", w));
-        w = ChatLog.Wrap(new string('x', 15), 7);
-        Check(w.Count == 3 && w[0].Length == 7 && w[2] == "x", "a long word is cut: " + string.Join("|", w));
-        var log = new ChatLog();
-        Check(log.Add("~r~Bob", "hello", 0) == "Bob: hello" && log.Add("Bob", " ~n~ ", 0) == null && log.Add("~~", "hi", 0) == "?: hi",
-              "name cleaned, nothing left = nothing shown");
-        for (int i = 0; i < 6; i++) log.Add("Al", "line " + i, 1000);
-        var v = log.Visible(1000, false);
-        Check(v.Count == ChatLog.MaxLines && v[v.Count - 1] == "Al: line 5", "the newest kept: " + string.Join("|", v));
-        Check(log.Visible(1000 + ChatLog.ShowMs, false).Count == 0 && log.Visible(1000 + ChatLog.ShowMs, true).Count == ChatLog.MaxLines,
-              "gone after 10 s, still there while typing");
-        log.Add("Al", new string('y', 150), 2000);
-        Check(log.Visible(2000, false).Count(l => l.Contains("y")) == 3, "a long message takes 3 lines");
-        Check(log.Allow(2, 0) && log.Allow(2, 100) && log.Allow(2, 200) && !log.Allow(2, 300) && log.Allow(3, 300) && log.Allow(2, 1000),
-              "3 a second from each partner");
+        // Text chat is gone, but 12 stays its number: an older build still sends it and we drop it by number.
+        Check((byte)NoticeKind.Chat == 12, "the chat notice keeps its number");
+        var ini = Ini.Parse("[Convenience]\r\nChat=Yes\r\n\r\n[Keys]\r\nChat=T\r\n");
+        Check(ini.Get("Convenience", "Chat", "") == "Yes" && ini.Get("Keys", "Chat", "") == "T", "an old Chat line still reads, nobody uses it");
     }
 
     static void RejectsHostileValues()

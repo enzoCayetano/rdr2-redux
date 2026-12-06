@@ -72,7 +72,7 @@ namespace RDR2Coop.Mod
             return DevActions.Handle(request, handle => _owned?.IdOf(handle) ?? (ushort)0);
         }
 
-        bool SupportInputAvailable() => _link != null && _link.State == LinkState.Connected && !_browser.IsOpen && !PickList.IsOpen && !Chat.Typing;
+        bool SupportInputAvailable() => _link != null && _link.State == LinkState.Connected && !_browser.IsOpen && !PickList.IsOpen;
         bool HandleSupportInteraction()
         {
             if (!SupportInputAvailable()) return false;

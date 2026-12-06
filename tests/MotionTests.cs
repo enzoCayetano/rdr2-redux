@@ -76,9 +76,5 @@ static class MotionTests
         notes.Post("one", 0); notes.Post("two", 10);
         var feedRows = notes.VisibleLines(480, 6);
         check(feedRows.Count == 2 && feedRows[1].seq == feedRows[0].seq + 1, "notes: each one has the next place in the list");
-        var chat = new ChatLog();
-        chat.Add("Bea", "hi", 0); chat.Add("Alex", "yo", 10);
-        var chatLines = chat.VisibleLines(10, false);
-        check(chatLines.Count == 2 && chatLines[1].seq == chatLines[0].seq + 1, "chat: each line has the next place in the list");
     }
 }

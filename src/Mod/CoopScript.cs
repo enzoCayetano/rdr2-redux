@@ -126,7 +126,7 @@ namespace RDR2Coop.Mod
         readonly ReadyUp _ready = new ReadyUp();   // "are you coming?" before the host's mission
         readonly MissionCompanion _companions = new MissionCompanion();   // guests play the mission's companions on the host's screen
         readonly PosseCombat _posse = new PosseCombat();   // enemies share their fire between the players; posse difficulty (beta.20)
-        readonly Chat _chat = new Chat();
+        bool _chatNoticeLogged;   // an older build's chat notice: said once in the log, dropped after
         readonly EnrageLink _enrage = new EnrageLink();   // run from the tick: waiting inside a key handler isn't safe
         readonly EnvSync _env = new EnvSync();
         readonly PartyList _partyList = new PartyList();
@@ -281,7 +281,6 @@ namespace RDR2Coop.Mod
             if (!int.TryParse(ini.Get("Testing", "ClockHour", "13"), out _clockHour) || _clockHour < 0 || _clockHour > 23) _clockHour = 13;
             _partyKey = ParseKey(ini.Get("Keys", "MissionParty", ""), Keys.None);   // F8 is ScriptHookRDR2DotNet's console: the co-op menu has it
             _reviveKey = ParseKey(ini.Get("Keys", "Revive", "F7"), Keys.F7);
-            _chat.Key = ParseKey(ini.Get("Keys", "Chat", "T"), Keys.T);   // T: free in story mode (Red Dead Online's chat key)
             _ride.Key = ParseKey(ini.Get("Keys", "RideDouble", ""), Keys.None);   // the game's mount key by their horse does it too
             _travelKey = ParseKey(ini.Get("Keys", "TravelTo", ""), Keys.None);
             _followWaypointKey = ParseKey(ini.Get("Keys", "FollowHostWaypoint", "OemCloseBrackets"), Keys.OemCloseBrackets);
@@ -301,8 +300,6 @@ namespace RDR2Coop.Mod
                 () => HandleSupportInteraction(), help: () => "Help a downed partner next to you; next to a healthy one, give a tonic or six rounds."));
             ServerBrowser.Extras.Add(new MenuExtra(() => _link != null && _link.State == LinkState.Connected ? "Teleport to partner" : null,
                 () => TeleportToPartner(), help: () => "Move to the nearest partner you can see."));
-            ServerBrowser.Extras.Add(new MenuExtra(() => _link != null && _link.State == LinkState.Connected && Extras.Chat ? "Chat" : null,
-                () => _chat.Open(_link, _clock.ElapsedMilliseconds), help: () => "Opens the game's keyboard; what you type goes to everyone in the session."));
             ServerBrowser.Extras.Add(new MenuExtra(() => _link?.IAmHost == true && _link.Roster.Count > 1 ? "Rest with the posse" : null,
                 () => _posseTravel.Begin(_link, true, TravelBlocked, _clock.ElapsedMilliseconds), help: () => "Ask everyone to rest until morning."));
             ServerBrowser.Extras.Add(new MenuExtra(() => _link?.IAmHost == true && _link.Roster.Count > 1 ? "Fast travel with the posse" : null,
@@ -566,7 +563,7 @@ namespace RDR2Coop.Mod
             _link.NoticeReceived += (from, n) =>
             {
                 DevNotice(from, n);
-                if (n.Kind == NoticeKind.Chat) { _chat.OnNotice(from, n, _link, _clock.ElapsedMilliseconds); return; }
+                if (n.Kind == NoticeKind.Chat) { if (!_chatNoticeLogged) { _chatNoticeLogged = true; Log("chat: ignored a chat notice from an older build"); } return; }   // text chat is gone
                 if (n.Kind == NoticeKind.Clock) { if (from == _link.HostId && !_link.IAmHost) _env.OnClock(n.Text, _owner == _link.HostId); return; }
                 if (n.Kind == NoticeKind.Waypoint) { _waypoints.OnNotice(from, n.Text, _link); return; }
                 if (n.Kind == NoticeKind.Explosion) { _explosions.OnNotice(from, n.Text, _clock.ElapsedMilliseconds); return; }
@@ -704,7 +701,6 @@ namespace RDR2Coop.Mod
             _companions.Clear();
             _posse.Clear();
             Feed.SetBadge(null);
-            _chat.Clear();
             if (_down.IsDown) _down.GetUp(null, "disconnected");
             _down.Guard(false);
             _hostWasDeadOrFaded = false;
@@ -932,7 +928,7 @@ namespace RDR2Coop.Mod
         bool HudHidden() =>
             _party.Blacked || MissionProbe.InMissionScene || Cutscenes.Playing || HUD.IS_PAUSE_MENU_ACTIVE() || PauseAll.Paused
             || CAM.IS_SCREEN_FADED_OUT() || CAM.IS_SCREEN_FADING_OUT() || CAM.IS_SCREEN_FADING_IN()
-            || _browser.IsOpen || PickList.IsOpen || Chat.Typing || TableGames.Busy || Activities.Busy
+            || _browser.IsOpen || PickList.IsOpen || TableGames.Busy || Activities.Busy
             || HostWorld.Swapping || _spectate.Watching;
 
         // A tick that stops before the prompt code (dropped link, closed gate, no character) starts with a clean screen.
@@ -1065,7 +1061,6 @@ namespace RDR2Coop.Mod
                 var room = _browser.Tick(_password, out string pw);
                 if (room != null) SwitchTo(room, pw);
             }
-            _chat.Tick(_link, now, _browser.IsOpen || PickList.IsOpen);
             PokerWatch.Tick(now);
             _cutsceneTest.Tick(now);
             _conversationTest.Tick(now);
@@ -1614,7 +1609,7 @@ namespace RDR2Coop.Mod
             {
                 if (PosseHudSettings.On && !_partyList.ShowingDetails(now))
                 {
-                    if (!Chat.Typing && !Activities.Busy && !TableGames.Busy && !HostWorld.Swapping)
+                    if (!Activities.Busy && !TableGames.Busy && !HostWorld.Swapping)
                         _posseHud.Tick(_link, myPos, id => _remotes.TryGetValue(id, out var pl) && pl.HasLast
                             && now - pl.HeardMs <= Authority.AwayMs ? pl.Last : (PlayerState?)null,
                             _companions.RoleOf, _down.IsDown || me.IsDead ? (byte)0 : downed, _reviveKey.ToString(),
@@ -2000,7 +1995,7 @@ namespace RDR2Coop.Mod
                 if (e.KeyCode == (_statusKey == Keys.None ? Keys.F10 : _statusKey) && _status.Length > 0) Say(_status);
                 return;
             }
-            if (_chat.OnKey(e.KeyCode, _link, _browser.IsOpen || PickList.IsOpen, _clock.ElapsedMilliseconds)) return;
+            if (PickList.Typing) return;
             if (PickList.IsOpen) { PickList.OnKey(e.KeyCode); return; }
             if (_browser.IsOpen && (e.KeyCode == _browserKey || e.KeyCode == _statusKey)) { _browser.Toggle(); return; }
             if (_browserKey != Keys.None && e.KeyCode == _browserKey) { _browser.Toggle(); return; }
@@ -2181,7 +2176,6 @@ namespace RDR2Coop.Mod
             _emotes.Clear();
             _crew.Clear();
             _modTables.Clear(_link);   // we get up; the table we host closes
-            _chat.Clear();
             _down?.Guard(false);
             _link?.Dispose();
             _builtIn?.Dispose();
@@ -2313,7 +2307,7 @@ namespace RDR2Coop.Mod
         }
 
         bool TravelBlocked => _jobs.Book.Active || _down.IsDown || HostWorld.Swapping || Cutscenes.Active || MissionProbe.StoryMission
-            || MissionProbe.InMissionScene || Activities.Busy || TableGames.Busy || Chat.Typing || PickList.IsOpen
+            || MissionProbe.InMissionScene || Activities.Busy || TableGames.Busy || PickList.IsOpen
             || _party.Asking || _assist.Asking || (_logs?.Asking ?? false)
             || _ready.Asking(_clock.ElapsedMilliseconds) || _ready.HostAsking;   // never two Y/N questions at once
 
@@ -2323,7 +2317,7 @@ namespace RDR2Coop.Mod
 
         PadContext CurrentPadContext()
         {
-            if (Chat.Typing || PickList.Typing || _browser.Typing) return PadContext.Typing;   // the game's keyboard answers
+            if (PickList.Typing || _browser.Typing) return PadContext.Typing;   // the game's keyboard answers
             if (_browser.IsOpen || PickList.IsOpen) return PadContext.Menu;
             return QuestionUp && !QuestionPromptsShowing ? PadContext.Question : PadContext.Play;
         }

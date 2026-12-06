@@ -18,7 +18,7 @@ to hand over.
 
 **Controllers**: holding RB+Y (about half a second) opens the menu; the D-pad moves, A picks, B goes
 back, LB/RB switch tabs. The game's own prompts ask yes/no (hold D-pad Up or Down) and revive a
-downed partner ("Revive <name>"), and revive, teleport and chat have rows in the menu. The hints
+downed partner ("Revive <name>"), and revive and teleport have rows in the menu. The hints
 show button names while a pad is in use (`[Convenience] Controller=No` turns it off, and
 `ControllerMenu` changes the combo).
 
