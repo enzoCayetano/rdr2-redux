@@ -399,6 +399,24 @@ namespace RDR2Coop.Mod
 
         public void OnBoard(byte from, BoardMsg m, long now) => _board[from] = m;
 
+        // A partner's last board line: their bounty and what witnesses saw.
+        public BoardMsg? Board(byte id) => _board.TryGetValue(id, out var b) ? b : (BoardMsg?)null;
+
+        // Tearing your own poster: once per town per in-game day. A day in this game runs 48 real
+        // minutes, which is close enough for a poster to be worth tearing.
+        const long DayMs = 2880000;
+        long _tornAtMs = long.MinValue;
+
+        public bool CanTear(long now) => now - _tornAtMs >= DayMs;
+
+        public void Tear(long now)
+        {
+            if (!CanTear(now)) return;
+            _tornAtMs = now;
+            _pressure.TrailLost(now);
+            CoopScript.Log($"wanted board: our poster torn down, pressure {_pressure.Value:0}, quiet until {_pressure.QuietUntilMs - now} ms");
+        }
+
         // Who could be sold out right now: a connected partner whose board line carries a bounty.
         public List<(byte id, string name, long bounty)> Sellable(ServerLink link, byte myId, long now)
         {
