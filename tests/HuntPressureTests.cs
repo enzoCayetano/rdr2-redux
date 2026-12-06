@@ -22,8 +22,10 @@ static class HuntPressureTests
         e.Observe(200_00, 0); e.Observe(300_00, 1000);    // $100 rise
         e.BeginHunt(2000); e.EndHunt(0, 3, 3000);          // escaped
         check(e.QuietUntilMs == 3000 + HuntRules.QuietMs(e.Value, false, false), "escaping fits the plain quiet timer");
-        double before = e.Value; e.Decay(3000 + 60000);
-        check(e.Value == before - HuntRules.PerMinute, "time alone cools it a little");
+        e.Decay(e.QuietUntilMs - 1);
+        double before = e.Value;
+        e.Decay(e.QuietUntilMs + 59999);
+        check(e.Value == before - HuntRules.PerMinute, "a minute past the quiet time cools it a little");
 
         var c = new HuntPressure();
         c.Observe(100_00, 0); c.Clear(0, 5000);
@@ -41,5 +43,17 @@ static class HuntPressureTests
         t.Clear(0, 2000);
         t.TrailLost(3000);
         check(t.Value == 0, "torn posters never push pressure below zero");
+
+        // While the hunters are waiting out their own timer, the trail must not go cold underneath
+        // it: at $50 the decay beat the timer and no second hunt ever came (in game, 6 Dec).
+        var q = new HuntPressure();
+        q.Observe(50_00, 0);
+        q.BeginHunt(1000);
+        q.EndHunt(0, 2, 2000);
+        double held = q.Value;
+        q.Decay(q.QuietUntilMs - 1);
+        check(q.Value == held, "pressure holds while the quiet timer runs");
+        q.Decay(q.QuietUntilMs + 60000);
+        check(q.Value < held, "after the quiet time the trail starts to go cold");
     }
 }

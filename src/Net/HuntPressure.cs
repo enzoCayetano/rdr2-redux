@@ -65,10 +65,11 @@ namespace RDR2Coop.Net
             _lastMs = now;
         }
 
-        // Time alone cools it a little. Escaping does not: the hunt ends on the plain timer.
+        // Time alone cools it a little, but only once the quiet time is over: while the hunters are
+        // simply waiting out their own timer, the trail must not go cold underneath it.
         public void Decay(long now)
         {
-            if (!Active && now > _lastMs)
+            if (!Active && now >= QuietUntilMs && now > _lastMs)
             {
                 Value -= (now - _lastMs) / 60000.0 * HuntRules.PerMinute;
                 if (Value < 0) Value = 0;
