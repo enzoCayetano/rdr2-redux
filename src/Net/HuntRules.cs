@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace RDR2Coop.Net
 {
@@ -28,5 +29,34 @@ namespace RDR2Coop.Net
             if (quiet < MinQuietMs) quiet = MinQuietMs;
             return killedHalf ? quiet + KillHalfBonusMs : quiet;
         }
+
+        // Two wanted players riding together share one hunt (spec Part 2).
+        public static bool ShareOneHunt(float distanceMetres, bool otherHuntIncludesMe) =>
+            otherHuntIncludesMe && distanceMetres <= TargetLeashMetres;
+
+        // Who this hunt goes after: me, and every partner near me now or seen beside me when my bounty
+        // went up. A partner whose game never announced their board (older build, hunts off) is out.
+        public static List<byte> Targets(byte me, Vec3 myPos, IEnumerable<HuntPeer> others, long now)
+        {
+            var ids = new List<byte> { me };
+            if (others == null) return ids;
+            foreach (var p in others)
+            {
+                if (p.Id == me || !p.HasBoard) continue;
+                bool near = Vec3.Distance(p.Pos, myPos) <= NearTargetMetres;
+                bool seen = p.LastNearMs >= 0 && now - p.LastNearMs <= SeenTogetherMs;
+                if (near || seen) ids.Add(p.Id);
+            }
+            return ids;
+        }
+    }
+
+    // What one partner looks like to the hunt decision: where they are, and when they were last beside me.
+    public struct HuntPeer
+    {
+        public byte Id;
+        public Vec3 Pos;
+        public long LastNearMs;   // -1: never, this session
+        public bool HasBoard;     // their game has sent an H1 B line
     }
 }

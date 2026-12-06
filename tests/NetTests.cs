@@ -25,6 +25,8 @@ static partial class NetTests
         Run("bounty hunts: rider count and quiet time", () => HuntRulesTests.Run(Check));
         Run("bounty hunts: pressure rises, falls and clears", () => HuntPressureTests.Run(Check));
         Run("bounty hunts: every notice line round-trips and garbage is refused", () => HuntMessageTests.Run(Check));
+        Run("bounty hunts: poster text, who is in the hunt, and who may sell whom out", () => HuntBoardTests.Run(Check));
+        Run("bounty hunts: tip-off limits and the quarter share", () => TipOffTests.Run(Check));
         Run("timed revive, interruption and supplies", () => TeamSupportTests.Run(Check));
         Run("local companion appearance, handoff and restoration", () => CompanionAppearanceTests.Run(Check));
         Run("posse travel quorum, consent and the host route", () => PosseTravelTests.Run(Check));
