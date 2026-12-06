@@ -182,7 +182,9 @@ namespace RDR2Coop.Mod
                 list.Add(new HuntPeer
                 {
                     Id = p.Id,
-                    Pos = st.HasValue ? st.Value.Position : new Vec3(0, 0, 0),
+                    // A partner whose game we cannot place right now (another area, out of range)
+                    // must never read as standing next to us: the origin is a real place.
+                    Pos = st.HasValue ? st.Value.Position : new Vec3(999999f, 0, 0),
                     LastNearMs = _lastNearMs.TryGetValue(p.Id, out long near) ? near : -1,
                     HasBoard = _board.ContainsKey(p.Id),
                 });
