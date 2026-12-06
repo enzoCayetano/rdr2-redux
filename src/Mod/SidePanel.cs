@@ -212,7 +212,9 @@ namespace RDR2Coop.Mod
             if (tick == null)
             {
                 if (v == null) return;
-                Ui.TextAt(v, X0 + W - Pad - 8f, y + 4f, 0.30f, state == RowState.Chosen ? Cream : Dim, Ui.BodyFont, TextSide.Right);
+                // A "more" arrow sits centred on the tick box beside it, not on the line of text.
+                float vy = v == ">" ? y + 8f : y + 4f;
+                Ui.TextAt(v, X0 + W - Pad - 8f, vy, 0.30f, state == RowState.Chosen ? Cream : Dim, Ui.BodyFont, TextSide.Right);
                 return;
             }
             // The tick box; until its dictionary loads, the value's word says the same thing. A flip grows the tick

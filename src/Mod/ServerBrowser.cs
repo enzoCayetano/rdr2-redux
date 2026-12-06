@@ -625,7 +625,7 @@ namespace RDR2Coop.Mod
                 if (_lastTabs != null && _lastTabs.Length != tabs.Length) _tab = MenuModel.TabAfterChange(_lastTabs, _tab, tabs);
                 _lastTabs = tabs;
                 if (_tab >= tabs.Length) _tab = 0;
-                SidePanel.Tabs(tabs, _tab, tabs[_tab] == MenuModel.Settings && _category != null ? "Settings · " + _category : null);
+                SidePanel.Tabs(tabs, _tab, tabs[_tab] == MenuModel.Settings && _category != null ? "Settings: " + _category : null);
 
                 var rows = RowsIn(tabs[_tab], rooms);
                 if (_note != null && Environment.TickCount > _noteUntil) _note = null;
@@ -670,7 +670,7 @@ namespace RDR2Coop.Mod
         {
             if (r.Update) return ("Update", null);
             if (r.HostHere) return ("Host your own game here", null);
-            if (r.Category != null) return (r.Category, "›");
+            if (r.Category != null) return (r.Category, ">");
             string name = r.Name ?? "";
             if (r.Extra >= 0 && r.Extra < Extras.Count)
             {

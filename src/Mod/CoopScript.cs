@@ -359,7 +359,7 @@ namespace RDR2Coop.Mod
                 {
                     bool ff = !Sync.FriendlyFire;
                     if (!SettingsTab.Save("Gameplay", "FriendlyFire", ff ? "Yes" : "No")) Sync.FriendlyFire = ff;   // kept in the ini (F10 > Settings shows the same), or for this session only
-                    Say($"Co-op: friendly fire {(Sync.FriendlyFire ? "on" : "off")}"); Log($"friendly fire: {(Sync.FriendlyFire ? "on" : "off")} (menu)");
+                    Log($"friendly fire: {(Sync.FriendlyFire ? "on" : "off")} (menu)");   // no note: the tick box says it
                 },
                 help: () => "Let partners shoot and hurt each other (both players need it on)."));
             if (ini.Get("Games", "HighCard", "No").StartsWith("y", StringComparison.OrdinalIgnoreCase)) Tables.Register("highcard", () => new HighCard());   // the tables' sample game
