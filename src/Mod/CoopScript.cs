@@ -422,6 +422,18 @@ namespace RDR2Coop.Mod
             if (lawProblem != null) Log("install check: " + lawProblem);
             if (_installNote != null) { Log("install check: " + _installNote); _installNoteLeft = 2; }
             else if (lawProblem != null) { _installNote = lawProblem; _installNoteLeft = 1; }   // the law overhaul is optional: say it once
+            // Hunts answer bounties only when the installer has switched the base game's hunters off,
+            // so the two never spawn at once (src/Net/InstallCheck.cs, tools/WinSetup/LawTuning.cs).
+            if (Sync.Hunts && lawProblem == null)
+            {
+                string huntProblem = InstallCheck.HuntProblem(ScriptMemory.GameDir());
+                if (huntProblem != null)
+                {
+                    Sync.Hunts = false;
+                    Log("install check: " + huntProblem);
+                    if (_installNote == null) { _installNote = huntProblem; _installNoteLeft = 1; }
+                }
+            }
             try
             {
                 string gameDir = Path.GetDirectoryName(Process.GetCurrentProcess().MainModule.FileName), shr = Path.Combine(gameDir, "ScriptHookRDR2.dll");
