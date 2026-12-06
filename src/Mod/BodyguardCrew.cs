@@ -96,7 +96,7 @@ namespace RDR2Coop.Mod
         public bool OnKey(Keys key, bool alone, bool playerDown, bool guest, long now)
         {
             if (Key == Keys.None || key != Key || !Sync.Bodyguard || guest) return false;
-            MenuAct(alone, playerDown, guest, now);
+            ServerBrowser.OpenOnTab(MenuModel.Bodyguards);
             return true;
         }
 
@@ -293,6 +293,42 @@ namespace RDR2Coop.Mod
             CoopScript.Say($"You look around for a hired gun... {name} signs on: he'll follow and fight for you.");
             CoopScript.Log($"bodyguard: hired {rec.Model:X8} '{name}' {kit.longGun}/{kit.sidearm}");
         }
+
+        /// <summary>The Bodyguards tab's rows (the menu overhaul): the setting, one row per man, the crew's orders, and
+        /// the men who fell. Replaces the BODYGUARDS list, so the tab shows the same things one key press sooner.</summary>
+        public void RegisterRows(Func<bool> alone, Func<bool> playerDown, Func<bool> guest)
+        {
+            string Section = MenuModel.Bodyguards;
+            ServerBrowser.Extras.Add(MenuExtra.Switch(() => guest() ? null : "Bodyguards when alone",
+                () => Sync.Bodyguard,
+                () => SettingsTab.Save("Gameplay", "Bodyguard", Sync.Bodyguard ? "No" : "Yes"),
+                Section, () => "Hire gunslingers while nobody else is in your game. They wait while a partner is here."));
+            for (int i = 0; i < GuardRules.MaxMen; i++)
+            {
+                int slot = i;
+                ServerBrowser.Extras.Add(MenuExtra.Open(
+                    () => slot < _men.Count ? $"{_men[slot].Name} ({_men[slot].StateText})" : null,
+                    () => { if (slot < _men.Count) _men[slot].Open(alone()); },
+                    Section, () => "His orders, his record, and the way to let him go.",
+                    blocked: () => alone() && !playerDown() ? null : "Your men wait until you ride alone, and not while you're down."));
+            }
+            ServerBrowser.Extras.Add(MenuExtra.Do(() => !Sync.Bodyguard || guest() ? null : "Hire a bodyguard",
+                () => Hire(0), Section, () => "A new gunslinger signs on: he follows and fights for you.",
+                blocked: () => !alone() ? "Only while nobody else is in your game."
+                         : !GuardRules.CanHire(_men.Count, _slots) ? "Every slot is taken. Let a man go first." : null));
+            ServerBrowser.Extras.Add(MenuExtra.Do(() => SpawnedAny() ? "All: follow me" : null, () => CommandAll(BodyguardOrder.Follow), Section,
+                blocked: () => alone() ? null : "Your men wait until you ride alone."));
+            ServerBrowser.Extras.Add(MenuExtra.Do(() => SpawnedAny() ? "All: hold this spot" : null, () => CommandAll(BodyguardOrder.Hold), Section,
+                blocked: () => alone() ? null : "Your men wait until you ride alone."));
+            ServerBrowser.Extras.Add(MenuExtra.Do(() => SpawnedAny() ? "All: attack my target" : null, AttackAll, Section,
+                blocked: () => alone() ? null : "Your men wait until you ride alone."));
+            ServerBrowser.Extras.Add(MenuExtra.Do(() => SpawnedAny() ? "All: mount up" : null, () => CommandAll(BodyguardOrder.Mount), Section,
+                blocked: () => alone() ? null : "Your men wait until you ride alone."));
+            ServerBrowser.Extras.Add(MenuExtra.Open(() => _fallen.Count > 0 ? $"Fallen ({_fallen.Count})" : null, OpenFallen, Section,
+                () => "The men who died: where they fell and who did it."));
+        }
+
+        bool SpawnedAny() => _men.Any(m => m.Spawned);
 
         void Open(bool alone)
         {

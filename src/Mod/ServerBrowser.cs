@@ -104,10 +104,28 @@ namespace RDR2Coop.Mod
             _isOwn = isOwn;
             _canHost = canHost;
             _hostPassword = hostPassword;
+            _open = this;
         }
 
         public bool IsOpen => _mode != Mode.Closed;
         public bool Typing => _mode == Mode.Password || _mode == Mode.Search;
+
+        /// <summary>Opens the menu on a tab (the bodyguard key): the menu appears there, on its first row.</summary>
+        public void OpenOn(string tab)
+        {
+            if (!IsOpen) Toggle();
+            if (!IsOpen) return;
+            var tabs = TabsNow();
+            int at = Array.IndexOf(tabs, tab);
+            if (at < 0) return;
+            _tab = at;
+            _selected = FirstIn(tab);
+        }
+
+        /// <summary>The menu on screen, for features that open it (there is one per running mod).</summary>
+        static ServerBrowser _open;
+
+        public static void OpenOnTab(string tab) => _open?.OpenOn(tab);
 
         public void Toggle()
         {

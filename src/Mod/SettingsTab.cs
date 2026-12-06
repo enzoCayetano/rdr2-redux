@@ -62,6 +62,9 @@ namespace RDR2Coop.Mod
         /// <summary>Re-read the file: another row (the Session tab's friendly fire) may have just changed it.</summary>
         public static void Reload() => _ini = Ini.Load(_path);
 
+        /// <summary>The [Keys] section as the file lists it, for the Misc tab's Keys... list.</summary>
+        public static IList<KeyValuePair<string, string>> KeysIni() => Ini.Load(_path).Section("Keys");
+
         /// <summary>Read the way the mod reads it: empty = the default; a default-on setting is off only for "No...",
         /// a default-off one is on only for "Yes...".</summary>
         public static bool IsOn(string v, bool fallback)

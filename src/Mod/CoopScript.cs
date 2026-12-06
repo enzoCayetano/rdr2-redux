@@ -316,21 +316,30 @@ namespace RDR2Coop.Mod
             ServerBrowser.Extras.Add(MenuExtra.Do(() => JobsAvailable ? "Posse bounty hunt" : null,
                 () => StartPosseJob(PosseJobKind.Bounty), help: () => "Bring in a wanted outlaw with your partners. A live bounty pays more."));
             ServerBrowser.Extras.Add(MenuExtra.Do(() => _emotes.MenuLabel(_link), () => _emotes.Open(), help: () => "Wave, tip your hat, point, clap and more. Your partners see it."));
-            ServerBrowser.Extras.Add(MenuExtra.Do(() => _crew.MenuLabel(Bodyguard.AloneNow(_link), _down.IsDown, GuestHere),
-                () => _crew.MenuAct(Bodyguard.AloneNow(_link), _down.IsDown, GuestHere, _clock.ElapsedMilliseconds),
-                help: () => "Saved men who follow and fight for you while nobody else is in your game. They wait while a partner is here."));
+            _crew.RegisterRows(() => Bodyguard.AloneNow(_link), () => _down.IsDown, () => GuestHere);
             ServerBrowser.Extras.Add(MenuExtra.Do(() => _link == null || !_link.IAmHost || !_party.IsHosting || MissionProbe.StoryMission || _posseTravel.Voting ? null : "Ask who's ready",
                 () => { _ready.Ask(_clock.ElapsedMilliseconds); Say("Co-op: asking who's ready"); },
                 help: () => "Asks everyone in the mission party if they're coming to your next mission (Y ready, N sit it out). It also asks by itself when you come near one of your mission markers; you can start any time."));
             // Not while we're in the host's story as a guest: our own story comes back through this version's leave.
-            ServerBrowser.Extras.Add(MenuExtra.Do(() => _hostWorld?.InHostStory == true ? null : _updater?.SwitchLabel, () => { if (_hostWorld?.InHostStory != true) _updater?.Switch(); }, MenuExtra.Settings, () => _updater?.SwitchHelp));
-            ServerBrowser.Extras.Add(MenuExtra.Do(() => _hostWorld?.InHostStory == true ? null : _updater?.RcLabel, () => { if (_hostWorld?.InHostStory != true) _updater?.SwitchRc(); }, MenuExtra.Settings, () => _updater?.RcHelp));
+            ServerBrowser.Extras.Add(MenuExtra.Do(() => _hostWorld?.InHostStory == true ? null : _updater?.SwitchLabel, () => { if (_hostWorld?.InHostStory != true) _updater?.Switch(); }, MenuModel.Misc, () => _updater?.SwitchHelp));
+            ServerBrowser.Extras.Add(MenuExtra.Do(() => _hostWorld?.InHostStory == true ? null : _updater?.RcLabel, () => { if (_hostWorld?.InHostStory != true) _updater?.SwitchRc(); }, MenuModel.Misc, () => _updater?.RcHelp));
 #if !NET48
-            ServerBrowser.Extras.Add(MenuExtra.Do(() => _hostWorld?.InHostStory == true ? null : _updater?.RollbackLabel, () => { if (_hostWorld?.InHostStory != true) { if (_browser.IsOpen) _browser.Toggle(); _updater?.Rollback(); } }, MenuExtra.Settings, () => _updater?.RollbackHelp));
+            ServerBrowser.Extras.Add(MenuExtra.Do(() => _hostWorld?.InHostStory == true ? null : _updater?.RollbackLabel, () => { if (_hostWorld?.InHostStory != true) { if (_browser.IsOpen) _browser.Toggle(); _updater?.Rollback(); } }, MenuModel.Misc, () => _updater?.RollbackHelp));
 #endif
-            ServerBrowser.Extras.Add(MenuExtra.Switch(() => _logs?.MenuLabel, () => _logs?.On == true, () => _logs?.Toggle(), MenuExtra.Settings,
+            ServerBrowser.Extras.Add(MenuExtra.Switch(() => _logs?.MenuLabel, () => _logs?.On == true, () => _logs?.Toggle(), MenuModel.Misc,
                 () => "Sends your co-op logs to the developer so bugs get found and fixed sooner. Addresses and folders are removed first."));
-            ServerBrowser.Extras.Add(MenuExtra.Do(() => "Save logs to the Desktop", SaveLogs, MenuExtra.Settings, () => "Puts the co-op logs in a zip on your Desktop, to attach when you report a problem (github.com/enzoCayetano/rdr2-coop/issues). Addresses and folders are removed first; your settings and password aren't included."));
+            ServerBrowser.Extras.Add(MenuExtra.Do(() => "Save logs to the Desktop", SaveLogs, MenuModel.Misc, () => "Puts the co-op logs in a zip on your Desktop, to attach when you report a problem (github.com/enzoCayetano/rdr2-coop/issues). Addresses and folders are removed first; your settings and password aren't included."));
+            ServerBrowser.Extras.Add(MenuExtra.Do(() => "Reload settings from RDR2Coop.ini", () =>
+            {
+                SettingsTab.Reload();
+                Say("Co-op: settings read again from RDR2Coop.ini");
+            }, MenuModel.Misc, () => "Reads the file again after you edited it by hand. Key bindings are read at start, so a changed key waits for a restart."));
+            ServerBrowser.Extras.Add(MenuExtra.Open(() => "Keys...", () =>
+            {
+                var keyRows = new List<(string, Action)>();
+                foreach (var kv in SettingsTab.KeysIni()) keyRows.Add(($"{kv.Key}: {(kv.Value.Length == 0 ? "(none)" : kv.Value)}", () => { }));
+                PickList.Open("KEYS", keyRows, null, "The [Keys] lines in RDR2Coop.ini. A changed key takes effect after restarting the game.");
+            }, MenuModel.Misc, () => "The keys the mod listens for, as RDR2Coop.ini sets them."));
             Contests.Register("race", () => new Race(), Races.Setup, Races.View);
             Contests.Register("hunting", () => new Hunting(), Hunts.Setup, Hunts.View);
             Contests.Register("shooting", () => new Shooting(), Shootings.Setup, Shootings.View);
@@ -366,6 +375,7 @@ namespace RDR2Coop.Mod
                     PickList.Open("Partners see me as", rows);
                 }, MenuExtra.Settings,
                 () => "The character your partners see. You still see yourself as usual. Outfits are only copied for your own character."));
+            CheatsTab.DebugTools = ini.Get("Testing", "DebugTools", "No").StartsWith("y", StringComparison.OrdinalIgnoreCase);
             CheatsTab.Register(this, () => CheatRules.Allowed(Connected, _link != null && _link.IAmHost));
             SettingsTab.Register(_iniPath, fresh =>
             {
@@ -2057,47 +2067,60 @@ namespace RDR2Coop.Mod
             else if (e.KeyCode == _pokerFoldKey) Say(PokerWatch.ArmFold());
             else if (e.KeyCode == _pokerDeckKey) Say(PokerWatch.ArmDeck());
             else if (e.KeyCode == _pokerAwayKey) Say(PokerWatch.SendAway());
-            else if (e.KeyCode == _clockKey)
-            {
-                CLOCK.SET_CLOCK_TIME(_clockHour, 0, 0);   // a partner hosting sends their clock again: this is for testing alone
-                Say($"Co-op: the time is now {_clockHour:00}:00");
-                Log($"testing: clock set to {_clockHour:00}:00");
-                StartTrace();   // a jump in time sets off many scripts at once: with [Testing] TraceJoins, the next 20 s are traced
-            }
-            else if (e.KeyCode == _spawnWagonKey)
-            {
-                // Testing aid: a coach (or cart) with its horses, 8 m ahead.
-                var me = Game.Player.Character;
-                if (me == null || !me.Exists()) return;
-                var at = me.Position + me.ForwardVector * 8f;
-                foreach (var name in new[] { "stagecoach001x", "cart01", "wagon02x" })
-                {
-                    uint model = MISC.GET_HASH_KEY(name);
-                    if (!Peds.Load(model)) continue;
-                    int veh = VEHICLE.CREATE_VEHICLE(model, at, me.Heading, false, false, false, false);
-                    STREAMING.SET_MODEL_AS_NO_LONGER_NEEDED(model);
-                    if (veh == 0) continue;
-                    Say("Co-op: spawned " + name);
-                    Log("spawned " + name);
-                    return;
-                }
-                Say("Co-op: no wagon model could be loaded");
-            }
-            else if (e.KeyCode == _spawnTrainKey)
-            {
-                // Testing aid: a passenger train at our feet (stand on the rails), rolling at 8 m/s.
-                var me = Game.Player.Character;
-                if (me == null || !me.Exists()) return;
-                int train = TrainConfigs.Create(TrainConfigs.Default, me.Position, true, true, true);
-                if (train == 0) { Say("Co-op: no train - see RDR2Coop.log"); return; }
-                VEHICLE.SET_TRAIN_SPEED(train, 8f);
-                VEHICLE.SET_TRAIN_CRUISE_SPEED(train, 8f);
-                me.Position = me.Position + new Vector3(0f, 0f, 0f) + me.RightVector * 6f;   // step off the track
-                Say("Co-op: spawned a train");
-                Log("spawned a test train");
-            }
+            else if (e.KeyCode == _clockKey) DebugSetClock();   // a partner hosting sends their clock again: this is for testing alone
+            else if (e.KeyCode == _spawnWagonKey) DebugSpawnWagon();
+            else if (e.KeyCode == _spawnTrainKey) DebugSpawnTrain();
             else if (e.KeyCode == _teleportKey) TeleportToPartner();
         }
+
+        // Testing aids shared by their [Keys] lines and the menu's Debug tab (which shows them with [Testing] DebugTools=Yes).
+        internal void DebugSetClock()
+        {
+            CLOCK.SET_CLOCK_TIME(_clockHour, 0, 0);   // a partner hosting sends their clock again: this is for testing alone
+            Say($"Co-op: the time is now {_clockHour:00}:00");
+            Log($"testing: clock set to {_clockHour:00}:00");
+            StartTrace();   // a jump in time sets off many scripts at once: with [Testing] TraceJoins, the next 20 s are traced
+        }
+
+        internal void DebugSpawnWagon()
+        {
+            // A coach (or cart) with its horses, 8 m ahead.
+            var me = Game.Player.Character;
+            if (me == null || !me.Exists()) return;
+            var at = me.Position + me.ForwardVector * 8f;
+            foreach (var name in new[] { "stagecoach001x", "cart01", "wagon02x" })
+            {
+                uint model = MISC.GET_HASH_KEY(name);
+                if (!Peds.Load(model)) continue;
+                int veh = VEHICLE.CREATE_VEHICLE(model, at, me.Heading, false, false, false, false);
+                STREAMING.SET_MODEL_AS_NO_LONGER_NEEDED(model);
+                if (veh == 0) continue;
+                Say("Co-op: spawned " + name);
+                Log("spawned " + name);
+                return;
+            }
+            Say("Co-op: no wagon model could be loaded");
+        }
+
+        internal void DebugSpawnTrain()
+        {
+            // A passenger train at our feet (stand on the rails), rolling at 8 m/s.
+            var me = Game.Player.Character;
+            if (me == null || !me.Exists()) return;
+            int train = TrainConfigs.Create(TrainConfigs.Default, me.Position, true, true, true);
+            if (train == 0) { Say("Co-op: no train - see RDR2Coop.log"); return; }
+            VEHICLE.SET_TRAIN_SPEED(train, 8f);
+            VEHICLE.SET_TRAIN_CRUISE_SPEED(train, 8f);
+            me.Position = me.Position + new Vector3(0f, 0f, 0f) + me.RightVector * 6f;   // step off the track
+            Say("Co-op: spawned a train");
+            Log("spawned a test train");
+        }
+
+        internal void DebugShowStatus() { if (!string.IsNullOrEmpty(_status)) Say(_status); }
+
+        internal bool DebugPlayCutscene(long now) => _cutsceneTest.Play(now);
+        internal bool DebugPlayConversation(long now) => _conversationTest.Play(now);
+        internal SoftsaveProbe DebugSoftsave => _softsave;
 
         // To the nearest other player we can see (the teleport key, and the co-op menu's Teleport row).
         void TeleportToPartner()

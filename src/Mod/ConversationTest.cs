@@ -48,7 +48,14 @@ namespace RDR2Coop.Mod
 
         public bool OnKey(Keys k, long now)
         {
-            if (Key == Keys.None || k != Key || _roots.Length == 0) return false;
+            if (Key == Keys.None || k != Key) return false;
+            return Play(now);
+        }
+
+        /// <summary>Plays the next of [Testing] ConversationRoots, on its own (the menu's Debug row too).</summary>
+        public bool Play(long now)
+        {
+            if (_roots.Length == 0) return false;
             if (_step != 0) { Stop("stopped by the key"); return true; }
             _root = _roots[_next++ % _roots.Length];
             var me = Game.Player.Character;

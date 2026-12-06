@@ -177,6 +177,7 @@ static partial class NetTests
         Run("update check: only the key's own signature passes", UpdateSignature);
         Run("update check: auto-reload path, session safety guards, and reload notice markers", UpdateAutoReloadRules);
         Run("beta logs: consent parsed, addresses and folders scrubbed, tail cut, uploads timed", BetaLogs);
+        Run("ini: a section lists its keys in file order", IniSectionRules);
         Run("ini: keys written into any section", IniSet);
         Run("ini: saved through a spare file, and still saved while another program reads it", IniSetFile);
         Run("posse HUD: enabled by default and F10 preference survives reload", PosseHudPreference);
@@ -2184,6 +2185,15 @@ static partial class NetTests
                   "and the log says why: " + log);
         }
         finally { try { System.IO.Directory.Delete(root, true); } catch (System.Exception) { } }
+    }
+
+    static void IniSectionRules()
+    {
+        var ini = Ini.Parse("[Coop]\r\nName=Bea\r\n\r\n[Keys]\r\nRevive=F7\r\nPing=\r\nChat=T\r\n");
+        var keys = ini.Section("Keys");
+        Check(keys.Count == 3 && keys[0].Key == "Revive" && keys[0].Value == "F7" && keys[1].Key == "Ping" && keys[1].Value == "", "keys in file order, empty kept");
+        Check(ini.Section("Nope").Count == 0 && Ini.Parse("").Section("Keys").Count == 0, "a section that isn't there");
+        Check(Ini.Parse("[keys]\r\nA=B\r\n").Section("KEYS").Count == 1, "section names ignore case");
     }
 
     static void IniSet()

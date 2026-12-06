@@ -4,6 +4,10 @@ Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
 ## Unreleased
+- The co-op menu uses one look for on/off settings: a tick box that changes it where it sits, on every tab. Friendly fire no longer closes the menu when switched from Session.
+- Bodyguards have their own tab: the setting, one row for each man with his orders and record, the crew's orders and the men who fell. The bodyguard key opens it.
+- The Games tab shows only when there is something to list: the online list, a game on your network, or a search.
+- The menu's More tab is now Misc, and Testing is now Debug; the tools that used to need their own `[Keys]` lines show with `[Testing] DebugTools=Yes`.
 - Text chat is gone from the co-op menu and the T key: play with your friends in voice chat.
 - Insert and save loads leak less: the mod's JSON cache and its hole-punching listener no longer keep the old copy of the mod and enRage alive, and the loader waits up to 3 s for it to go. enRage still warns "1 other copy" for a few seconds after each reload; the last holder isn't found yet.
 - With enRage patch 0.7.8, enRage's name cards put a man's name on the game's prompt straight away, keep a skull on a fallen man's card instead of a "is dead." line, and show a health bar while he's hurt (enRage's HealthBars setting: off, bodyguards, or everyone).
