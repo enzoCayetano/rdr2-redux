@@ -181,6 +181,20 @@ bool ApplyPending()
     char v[64] = "";
     if (FILE* f = _wfopen(ready.c_str(), L"r")) { if (!fgets(v, sizeof v, f)) v[0] = 0; fclose(f); }
     for (char* p = v; *p; p++) if (*p == '\r' || *p == '\n') { *p = 0; break; }
+    // The new loader goes in first: when the mod couldn't swap it in last session (a lock, a crash), the rest
+    // must not run on the old loader.
+    std::wstring stagedAsi = pending + L"RDR2Coop.asi", loadedAsi = g_base + L"RDR2Coop.asi";
+    if (GetFileAttributesW(stagedAsi.c_str()) != INVALID_FILE_ATTRIBUTES)
+    {
+        wchar_t suffix[32];
+        swprintf(suffix, 32, L".old-%llu", (unsigned long long)GetTickCount64());
+        if (GetFileAttributesW(loadedAsi.c_str()) != INVALID_FILE_ATTRIBUTES) MoveFileW(loadedAsi.c_str(), (loadedAsi + suffix).c_str());
+        if (!MoveFileExW(stagedAsi.c_str(), loadedAsi.c_str(), MOVEFILE_REPLACE_EXISTING))
+        {
+            Log("update: couldn't put the new loader in place (error %lu); co-op stays off this launch, restart the game to retry", GetLastError());
+            return false;
+        }
+    }
     // The runtime is replaced whole: a clean copy, so older versions don't pile up beside the new one (setup.py's rule).
     if (GetFileAttributesW((pending + L"RDR2Coop\\runtime\\").c_str()) != INVALID_FILE_ATTRIBUTES) DeleteTree(g_base + L"RDR2Coop\\runtime\\");
     if (!MoveTree(pending + L"RDR2Coop\\", g_base + L"RDR2Coop\\")) return false;
