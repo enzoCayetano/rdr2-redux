@@ -5,15 +5,15 @@ static class HuntSaveTests
 {
     public static void Run(Action<bool, string> check)
     {
-        var save = new HuntSave { Pressure = 42.5, BountyCents = 150000, QuietRemainingMs = 60000, TornRemainingMs = 120000, FirstHuntDone = true };
+        var save = new HuntSave { Pressure = 42.5, BountyCents = 150000, QuietRemainingMs = 60000, FirstHuntDone = true };
         check(HuntFile.TryRead(HuntFile.Write(save), out var back)
               && back.Pressure == 42.5 && back.BountyCents == 150000 && back.QuietRemainingMs == 60000
-              && back.TornRemainingMs == 120000 && back.FirstHuntDone, "a saved hunt state reads back the same");
+              && back.FirstHuntDone, "a saved hunt state reads back the same");
 
-        var fresh = new HuntSave { Pressure = 0, BountyCents = 0, QuietRemainingMs = 0, TornRemainingMs = 0 };
-        check(HuntFile.TryRead(HuntFile.Write(fresh), out var none) && none.TornRemainingMs == 0, "a fresh state keeps its zeroes");
+        var fresh = new HuntSave { Pressure = 0, BountyCents = 0, QuietRemainingMs = 0 };
+        check(HuntFile.TryRead(HuntFile.Write(fresh), out var none) && none.QuietRemainingMs == 0, "a fresh state keeps its zeroes");
 
-        var masked = new HuntSave { Pressure = 10, BountyCents = 0, MaskedCents = 8000, QuietRemainingMs = 1, TornRemainingMs = 0 };
+        var masked = new HuntSave { Pressure = 10, BountyCents = 0, MaskedCents = 8000, QuietRemainingMs = 1 };
         check(HuntFile.TryRead(HuntFile.Write(masked), out var backMasked) && backMasked.MaskedCents == 8000,
               "masked heat is saved");
         check(HuntFile.TryRead("hunts v1\npressure=10\nbounty=0\nquiet=0\ntorn=0\nfirst=0\n", out var legacy)

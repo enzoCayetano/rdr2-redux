@@ -6,20 +6,6 @@ static class HuntBoardTests
 {
     public static void Run(Action<bool, string> check)
     {
-        var masked = new BoardEntry { Id = 2, Name = "Arthur Morgan", BountyCents = 150000, Masked = true, LookSig = 7 };
-        check(HuntBoardRules.Headline(masked).IndexOf("unknown masked rider", StringComparison.Ordinal) >= 0
-              && HuntBoardRules.Headline(masked).IndexOf("Arthur", StringComparison.Ordinal) < 0, "a masked poster never names the suspect");
-
-        var named = new BoardEntry { Id = 2, Name = "Arthur Morgan", BountyCents = 150000, Outfit = 11, HorseModel = 22 };
-        check(HuntBoardRules.Headline(named) == "Wanted: Arthur Morgan - $1500.00", "an unmasked poster names him and his reward");
-        check(HuntBoardRules.Details(named).Count >= 1, "a poster always says what was seen");
-
-        named.FromHearsay = true;
-        check(HuntBoardRules.Details(named).Contains("Likeness from hearsay"), "a look the board never saw is called hearsay");
-
-        var rows = HuntBoardRules.Lines(new List<BoardEntry> { named, masked });
-        check(rows.Count > 2 && rows[0].StartsWith("Wanted:", StringComparison.Ordinal), "each entry starts with its headline");
-
         // A board line is live, not permanent: a partner who turns hunts off mid-session goes stale.
         check(HuntBoardRules.Fresh(100000, 20000) && !HuntBoardRules.Fresh(100000, 5000), "a board line is good for 90 s");
 

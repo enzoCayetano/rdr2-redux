@@ -13,7 +13,6 @@ namespace RDR2Coop.Net
         public long BountyCents;
         public long MaskedCents;       // heat with no name on it, from crimes done in a mask
         public long QuietRemainingMs;
-        public long TornRemainingMs;   // how much of the torn-poster day is left
         public bool FirstHuntDone;
     }
 
@@ -29,7 +28,6 @@ namespace RDR2Coop.Net
             b.Append("bounty=").Append(s.BountyCents.ToString(CultureInfo.InvariantCulture)).Append('\n');
             b.Append("masked=").Append(s.MaskedCents.ToString(CultureInfo.InvariantCulture)).Append('\n');
             b.Append("quiet=").Append(s.QuietRemainingMs.ToString(CultureInfo.InvariantCulture)).Append('\n');
-            b.Append("torn=").Append(s.TornRemainingMs.ToString(CultureInfo.InvariantCulture)).Append('\n');
             b.Append("first=").Append(s.FirstHuntDone ? '1' : '0').Append('\n');
             return b.ToString();
         }
@@ -65,8 +63,7 @@ namespace RDR2Coop.Net
                         if (!long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out s.QuietRemainingMs)) return false;
                         sawQuiet = true;
                         break;
-                    case "torn":
-                        if (!long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out s.TornRemainingMs)) return false;
+                    case "torn":   // older saves tore posters down; the value is no longer used
                         break;
                     case "first":
                         s.FirstHuntDone = value == "1";

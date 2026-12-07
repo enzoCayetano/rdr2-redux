@@ -128,8 +128,6 @@ namespace RDR2Coop.Mod
                 if (saved != null)
                 {
                     _pressure.Restore(saved.Pressure, saved.BountyCents, saved.MaskedCents, now + saved.QuietRemainingMs, saved.FirstHuntDone, now);
-                    // The torn-poster day is saved as what is left of it, so a relaunch cannot tear twice.
-                    _tornAtMs = saved.TornRemainingMs > 0 ? now - (DayMs - saved.TornRemainingMs) : long.MinValue;
                 }
             }
             if (now - _lastSaveMs >= 30000)
@@ -139,7 +137,7 @@ namespace RDR2Coop.Mod
                 {
                     Version = HuntFile.CurrentVersion, Pressure = _pressure.Value, BountyCents = _pressure.BountyCents,
                     MaskedCents = _pressure.MaskedCents,
-                    QuietRemainingMs = Math.Max(0, _pressure.QuietUntilMs - now), TornRemainingMs = Math.Max(0, DayMs - (now - _tornAtMs)),
+                    QuietRemainingMs = Math.Max(0, _pressure.QuietUntilMs - now),
                     FirstHuntDone = _pressure.FirstHuntDone,
                 });
             }
@@ -471,21 +469,6 @@ namespace RDR2Coop.Mod
         public BoardMsg? Board(byte id, long now) =>
             _boards.TryGetValue(id, out var b) && _boardAt.TryGetValue(id, out long at) && HuntBoardRules.Fresh(now, at) ? b : (BoardMsg?)null;
 
-        // Tearing your own poster: once per town per in-game day. A day in this game runs 48 real
-        // minutes, which is close enough for a poster to be worth tearing.
-        const long DayMs = 2880000;
-        long _tornAtMs = long.MinValue;
-
-        public bool CanTear(long now) => now - _tornAtMs >= DayMs;
-
-        public void Tear(long now)
-        {
-            if (!CanTear(now)) return;
-            _tornAtMs = now;
-            _pressure.TrailLost(now);
-            CoopScript.Log($"wanted board: our poster torn down, pressure {_pressure.Value:0}, quiet until {_pressure.QuietUntilMs - now} ms");
-        }
-
         // Who could be sold out right now: a connected partner whose board line carries a bounty.
         public List<(byte id, string name, long bounty)> Sellable(ServerLink link, byte myId, long now)
         {
@@ -536,8 +519,8 @@ namespace RDR2Coop.Mod
         }
 
         // Our bounty and the look witnesses saw, to everyone, when it changes and at most every
-        // 30 s: the wanted board needs a partner's reward, and the hunt needs to know they can be
-        // in one (their H1 B line is the proof their build has hunts on).
+        // 30 s: a partner's reward is how a hunt knows they can be in one (their H1 B line is the
+        // proof their build has hunts on).
         long _lastBoardMs;
         uint _lastBoardSig;
 

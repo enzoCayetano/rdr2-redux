@@ -32,18 +32,6 @@ static class HuntPressureTests
         check(c.Value == 0 && !c.Active, "paying off clears it");
         check(!c.WantsHunt(999999), "no hunt without a bounty");
 
-        // Tearing a wanted poster down: hunters lose the trail for ten minutes (spec Part 4).
-        var t = new HuntPressure();
-        t.Observe(200_00, 0);
-        double beforeTear = t.Value;
-        t.TrailLost(1000);
-        check(t.Value == beforeTear - 10, "a poster torn down takes 10 off the pressure");
-        check(t.QuietUntilMs == 1000 + 600000, "and buys ten quiet minutes");
-        check(!t.WantsHunt(1000 + 599999), "no hunt during those minutes");
-        t.Clear(0, 2000);
-        t.TrailLost(3000);
-        check(t.Value == 0, "torn posters never push pressure below zero");
-
         // While the hunters are waiting out their own timer, the trail must not go cold underneath
         // it: at $50 the decay beat the timer and no second hunt ever came (in game, 6 Dec).
         var q = new HuntPressure();

@@ -152,7 +152,6 @@ namespace RDR2Coop.Mod
         readonly Explosions _explosions = new Explosions();
         readonly Disguise _disguise = new Disguise();
         readonly BountyHunts _hunts;
-        readonly WantedBoards _boards = new WantedBoards();
         readonly LawSync _law;
         readonly LawSpawn _lawSpawn = new LawSpawn();
         readonly DoorSync _doors = new DoorSync();
@@ -321,9 +320,6 @@ namespace RDR2Coop.Mod
                 () => StartPosseJob(PosseJobKind.Bounty), help: () => "Bring in a wanted outlaw with your partners. A live bounty pays more."));
             ServerBrowser.Extras.Add(MenuExtra.Do(() => _emotes.MenuLabel(_link), () => _emotes.Open(), help: () => "Wave, tip your hat, point, clap and more. Your partners see it."));
             _crew.RegisterRows(() => Bodyguard.AloneNow(_link), () => _down.IsDown, () => GuestHere);
-            ServerBrowser.Extras.Add(MenuExtra.Do(() => Sync.WantedBoards && _link != null && _link.State == LinkState.Connected && _boards.AtBoard() ? "Wanted board" : null,
-                () => _boards.Open(_hunts, _link, _link.MyId, RemotePuppet, _clock.ElapsedMilliseconds),
-                help: () => "Reads the posse's wanted posters: rewards, what witnesses saw, a likeness. Tear your own down to throw the hunters off."));
             ServerBrowser.Extras.Add(MenuExtra.Do(() => TipLabel(), () => PickTipPartner(),
                 help: () => "At a sheriff's office: sell out a wanted partner for a quarter of their bounty. They are not told until the riders reach them."));
             ServerBrowser.Extras.Add(MenuExtra.Do(() => _link == null || !_link.IAmHost || !_party.IsHosting || MissionProbe.StoryMission || _posseTravel.Voting ? null : "Ask who's ready",
@@ -1551,7 +1547,6 @@ namespace RDR2Coop.Mod
             _disguise.Tick(now);
             _hunts.Tick(_link, myId, owner, _down.IsDown || _jobs.Book.Active || Activities.Busy || TableGames.Busy || _browser.IsOpen,
                         puppets, PossePeer, now);
-            _boards.Tick(now);
             CheckFriendlyFireLanded(me, now);
             Trace("tick: explosions");
             _explosions.Tick(_link, me, owner, puppets, id => _remotes.TryGetValue(id, out var x) && x.HasLast ? x.Last : (PlayerState?)null, now);
@@ -2252,7 +2247,6 @@ namespace RDR2Coop.Mod
             _jobs.Clear();
             _law.Clear();
             _hunts.Clear();
-            _boards.Clear();
             _disguise.Disable();
             _loot.Clear();
             _localState = null;

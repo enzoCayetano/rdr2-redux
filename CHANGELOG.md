@@ -4,6 +4,7 @@ Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
 ## Unreleased
+- The Wanted board is gone from the co-op menu, and with it reading the posse's posters and tearing your own down. Bounty hunters still come for a bounty, and running away still buys no quiet time.
 - A downed partner's stand-in lies still in the game's own knocked-out pose instead of being knocked over again every second, and gets up with them; a duel loser falls and gets up the way the story's duels do; a partner at a poker table plays the game's own seated idles.
 
 ## 0.10.0-beta.20 (beta, 6 Dec 2026) - protocol 14

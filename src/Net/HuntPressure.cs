@@ -83,17 +83,6 @@ namespace RDR2Coop.Net
             _lastMs = now;
         }
 
-        // A wanted poster torn down: the hunters lose the trail for ten minutes, and the pressure
-        // that sent them drops (spec Part 4).
-        public void TrailLost(long now)
-        {
-            Value -= 10;
-            if (Value < 0) Value = 0;
-            long until = now + 600000;
-            if (until > QuietUntilMs) QuietUntilMs = until;
-            _lastMs = now;
-        }
-
         // Time alone cools it a little, but only once the quiet time is over: while the hunters are
         // simply waiting out their own timer, the trail must not go cold underneath it.
         public void Decay(long now)

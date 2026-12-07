@@ -57,7 +57,6 @@ namespace RDR2Coop.Mod
         public static bool LawFilesCheck = true; // warn when a partner's law mods differ
         public static bool Masks = true;        // a masked crime books an unknown suspect
         public static bool Hunts = true;        // bounty hunters answer a bounty (src/Mod/BountyHunts.cs)
-        public static bool WantedBoards = true; // a wanted board at each sheriff's office
         public static bool LawRidesIn = true;   // lawmen answering a crime appear further out and ride in
         public static bool SharedLaw;
         public static bool SharedLoot = true;
@@ -87,7 +86,7 @@ namespace RDR2Coop.Mod
             Markers = On(ini, "Markers"); MissionSteps = On(ini, "MissionSteps"); OwnMissionsAsGuest = ini.Get("Gameplay", "OwnMissionsAsGuest", "No").Trim().Equals("Yes", System.StringComparison.OrdinalIgnoreCase); Explosions = On(ini, "Explosions");
             Law = On(ini, "Law"); LawFilesCheck = On(ini, "LawFilesCheck"); Masks = On(ini, "Masks"); LawRidesIn = On(ini, "LawRidesIn"); Doors = On(ini, "Doors"); Trains = On(ini, "Trains"); MiniGames = On(ini, "MiniGames");
             SharedLaw = ini.Get("Gameplay", "SharedLaw", "No").Trim().Equals("Yes", StringComparison.OrdinalIgnoreCase);
-            Hunts = On(ini, "Hunts"); WantedBoards = On(ini, "WantedBoards");
+            Hunts = On(ini, "Hunts");
             SharedLoot = On(ini, "SharedLoot");
             CompanionAppearance = ini.Get("Gameplay", "CompanionAppearance", "No").Trim().StartsWith("y", StringComparison.OrdinalIgnoreCase);
             PosseLootPercent = Math.Max(1, Math.Min(100, ini.Get("Gameplay", "PosseLootPercent", 100)));
