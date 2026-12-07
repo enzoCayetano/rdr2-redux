@@ -5,9 +5,10 @@ the private enRage build).
     python tools/pack-release.py --draft    # the same, then a draft GitHub release v<VERSION> with all of it
 
 The loader (RDR2Coop.asi), script host, API port, compat DLLs and .NET runtime are copied from the
-game folder's install, which has to be the same as the release this fork is based on (api/ and host/
-unchanged); the script refuses when those folders changed since then. The mod is built here; the ini
-and docs come from the repository, never from the game folder (that ini holds your own settings).
+game folder's install, so that install has to be the current source: the script refuses when the
+loader there wasn't built from the current host/RDR2Coop.cpp (build it with host/build.sh and deploy
+before packing). The mod is built here; the ini and docs come from the repository, never from the
+game folder (that ini holds your own settings).
 The Windows installer (RDR2ReduxSetup.exe, tools/WinSetup) goes into the mod zip beside the files it installs.
 Not packed from the game folder: the ScriptHookRDR2DotNet build and any stale enRage co-op patch;
 the patch this repo ships comes from enrage-coop-patch/ (tools/make-enrage-patch.py).
@@ -29,7 +30,6 @@ import zipfile
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GAME = os.environ.get("RDR2_GAME", r"C:\Program Files (x86)\Steam\steamapps\common\Red Dead Redemption 2")
 KEY = os.environ.get("RELEASE_KEY", os.path.expanduser(os.path.join("~", ".config", "rdr2-coop", "release-signing.pem")))
-BASE_COMMIT = "9905ec6"         # upstream 0.9.0-beta.8.7, whose loader and runtime the install holds
 N = "RDR2Redux"                 # top folder in every zip
 STAGE = os.path.join(REPO, "release", ".stage")
 UP = os.path.join(REPO, "release", "upload")
@@ -49,12 +49,20 @@ def read(path):
     return open(os.path.join(REPO, path), encoding="utf-8").read().replace("\r\n", "\n")
 
 
-def check_base():
-    changed = subprocess.run(["git", "diff", "--name-only", BASE_COMMIT, "HEAD", "--", "host", "api/Api", "api/Compat"],
-                             cwd=REPO, capture_output=True, text=True, check=True).stdout.split()
-    if changed:
-        sys.exit("host/ or api/Api or api/Compat changed since 0.9.0-beta.8.7, so the installed loader is not this source: "
-                 + ", ".join(changed) + "\nbuild them (build.sh) instead of packing the install")
+def check_loader():
+    # The loader is copied from this machine's game folder, not built here, so the copy must come from the
+    # current host/RDR2Coop.cpp: build.sh bakes in its hash. Rebuild and deploy it before packing, or the
+    # release ships a loader without the latest change.
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("source_hash", os.path.join(REPO, "host", "source-hash.py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    want = mod.source_hash(os.path.join(REPO, "host", "RDR2Coop.cpp"))
+    asi = os.path.join(GAME, "RDR2Coop.asi")
+    marker = ("RDR2COOP_SRC=" + want).encode()
+    if not os.path.isfile(asi) or marker not in open(asi, "rb").read():
+        sys.exit(f"the installed loader ({asi}) isn't built from the current host/RDR2Coop.cpp: "
+                 "run host/build.sh and deploy it to the game folder (tools/ingame.py deploy), then pack again")
 
 
 def check_key():
@@ -112,7 +120,7 @@ def main():
 
     version = read("VERSION").strip()
     section = changelog_section(version)
-    check_base()
+    check_loader()
     if not a.no_build:
         run("dotnet", "build", os.path.join("src", "RDR2Coop.csproj"), "-c", "Release", "-f", "net9.0", "-nologo", "-v", "q")
         run("dotnet", "build", os.path.join("tools", "WinSetup", "RDR2CoopSetup.csproj"), "-c", "Release", "-nologo", "-v", "q")

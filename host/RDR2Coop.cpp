@@ -2,6 +2,8 @@
 // .NET 9 from RDR2Coop\runtime on the script fiber, loads RDR2Coop\RDR2Coop.Core.dll and hands it
 // every tick and key press. Nothing here may take the game down: each failure is one line in
 // scripts\RDR2Coop.Host.log and the loader goes idle. Contract with the managed side: api/Core/Host.cs (Init/Tick/Key).
+// A full update (a newer loader, .NET or Api) is staged by the mod into RDR2Coop.pending and moved into
+// place here at the next start, before anything under RDR2Coop\ is loaded (ApplyPending).
 // Built with zig (clang, mingw target): ScriptHookRDR2's C++ exports are therefore resolved by their
 // MSVC-mangled names instead of being linked.
 #include <windows.h>
@@ -14,6 +16,12 @@
 #ifndef RDR2COOP_VERSION
 #define RDR2COOP_VERSION "dev"
 #endif
+// host/source-hash.py's value, baked in by build.sh: tools/pack-release.py checks it in the installed
+// loader before packing, so a release never ships a loader built before the last source change.
+#ifndef RDR2COOP_SRC
+#define RDR2COOP_SRC "dev"
+#endif
+const char rdr2coop_src[] = "RDR2COOP_SRC=" RDR2COOP_SRC;   // kept in the binary: nothing reads it at run time
 
 namespace {
 
@@ -110,9 +118,82 @@ const char* HostfxrHint(int rc)
     }
 }
 
+// ---- a full update the mod staged (RDR2Coop.pending): put it in place before .NET starts, while
+// nothing under RDR2Coop\ is in use. Written by Updater.InstallBundle, whose zip is checked first;
+// "ready" is written last, so a half-written folder is never applied.
+bool MoveTree(const std::wstring& from, const std::wstring& to)
+{
+    WIN32_FIND_DATAW fd;
+    HANDLE h = FindFirstFileW((from + L"*").c_str(), &fd);
+    if (h == INVALID_HANDLE_VALUE) return true;
+    bool ok = true;
+    do {
+        if (!wcscmp(fd.cFileName, L".") || !wcscmp(fd.cFileName, L"..")) continue;
+        std::wstring src = from + fd.cFileName, dst = to + fd.cFileName;
+        if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
+            CreateDirectoryW(dst.c_str(), nullptr);
+            ok = MoveTree(src + L"\\", dst + L"\\") && ok;
+        } else if (!MoveFileExW(src.c_str(), dst.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+            Log("update: couldn't move %ls (error %lu); co-op stays off this launch, restart the game to retry", src.c_str(), GetLastError());
+            FindClose(h);
+            return false;
+        }
+    } while (FindNextFileW(h, &fd));
+    FindClose(h);
+    return ok;
+}
+
+void DeleteTree(const std::wstring& dir)
+{
+    WIN32_FIND_DATAW fd;
+    HANDLE h = FindFirstFileW((dir + L"*").c_str(), &fd);
+    if (h == INVALID_HANDLE_VALUE) return;
+    do {
+        if (!wcscmp(fd.cFileName, L".") || !wcscmp(fd.cFileName, L"..")) continue;
+        std::wstring p = dir + fd.cFileName;
+        if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) DeleteTree(p + L"\\");
+        else { SetFileAttributesW(p.c_str(), FILE_ATTRIBUTE_NORMAL); DeleteFileW(p.c_str()); }
+    } while (FindNextFileW(h, &fd));
+    FindClose(h);
+    RemoveDirectoryW(dir.c_str());
+}
+
+// Empty folders, deepest first, then the staging folder itself (left over when the old .asi could not be moved).
+void PruneTree(const std::wstring& dir)
+{
+    WIN32_FIND_DATAW fd;
+    HANDLE h = FindFirstFileW((dir + L"*").c_str(), &fd);
+    if (h == INVALID_HANDLE_VALUE) return;
+    do {
+        if (!wcscmp(fd.cFileName, L".") || !wcscmp(fd.cFileName, L"..") || !(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) continue;
+        PruneTree(dir + fd.cFileName + L"\\");
+    } while (FindNextFileW(h, &fd));
+    FindClose(h);
+    RemoveDirectoryW(dir.c_str());
+}
+
+bool g_updateFailed;
+
+bool ApplyPending()
+{
+    std::wstring pending = g_base + L"RDR2Coop.pending\\", ready = pending + L"ready";
+    if (GetFileAttributesW(ready.c_str()) == INVALID_FILE_ATTRIBUTES) return true;
+    char v[64] = "";
+    if (FILE* f = _wfopen(ready.c_str(), L"r")) { if (!fgets(v, sizeof v, f)) v[0] = 0; fclose(f); }
+    for (char* p = v; *p; p++) if (*p == '\r' || *p == '\n') { *p = 0; break; }
+    // The runtime is replaced whole: a clean copy, so older versions don't pile up beside the new one (setup.py's rule).
+    if (GetFileAttributesW((pending + L"RDR2Coop\\runtime\\").c_str()) != INVALID_FILE_ATTRIBUTES) DeleteTree(g_base + L"RDR2Coop\\runtime\\");
+    if (!MoveTree(pending + L"RDR2Coop\\", g_base + L"RDR2Coop\\")) return false;
+    DeleteFileW(ready.c_str());
+    PruneTree(pending);
+    Log("update: applied %s", v);
+    return true;
+}
+
 // Starts .NET from RDR2Coop\runtime and fetches the three entry points. False = logged, stay idle.
 bool StartManaged()
 {
+    if (g_updateFailed) return false;   // old and new files mixed on disk: don't run that, the next launch retries
     std::wstring dir = g_base + L"RDR2Coop\\";
     if (GetFileAttributesW((dir + L"host-trace.txt").c_str()) != INVALID_FILE_ATTRIBUTES) {   // support switch: hostfxr's own trace
         SetEnvironmentVariableW(L"COREHOST_TRACE", L"1");
@@ -469,6 +550,17 @@ BOOL APIENTRY DllMain(HMODULE h, DWORD reason, LPVOID)
     g_logPath = g_base + L"scripts\\RDR2Coop.Host.log";
     if (FILE* f = _wfopen(g_logPath.c_str(), L"w")) fclose(f);   // one log per game start
     Log("RDR2Coop.asi " RDR2COOP_VERSION " loaded from %ls", g_base.c_str());
+
+    g_updateFailed = !ApplyPending();
+
+    // Loaders that were in place before this one (the mod renames the old .asi out of the way when it stages
+    // an update): nothing loads a .asi.old-* any more, so these are junk.
+    WIN32_FIND_DATAW fd;
+    HANDLE old = FindFirstFileW((g_base + L"RDR2Coop.asi.old-*").c_str(), &fd);
+    if (old != INVALID_HANDLE_VALUE) {
+        do { DeleteFileW((g_base + fd.cFileName).c_str()); } while (FindNextFileW(old, &fd));
+        FindClose(old);
+    }
 
     // Not loaded yet when the .asi loader reaches us (SHDN gets it through its import table); load it ourselves,
     // by full path so a bare name never falls through to a copy somewhere on PATH.
