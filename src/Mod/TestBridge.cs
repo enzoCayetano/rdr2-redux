@@ -128,6 +128,14 @@ namespace RDR2Coop.Mod
                 case "heal":
                     Heal();
                     break;
+                case "bounty":   // bounty [cents]: the player's own bounty, set when a number is given
+                    {
+                        int player = PLAYER.PLAYER_ID();
+                        if (parts.Length >= 2 && int.TryParse(parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out int cents))
+                            LAW.SET_BOUNTY(player, cents);
+                        CoopScript.Log($"test bridge: bounty {LAW.GET_BOUNTY(player)} cents");
+                    }
+                    break;
                 case "bump":   // bump [damage]: each live copy of the owner's people takes this much, from nobody
                     {
                         int dmg = 50;

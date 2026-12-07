@@ -46,5 +46,14 @@ namespace RDR2Coop.Net
                 if (!File.Exists(Path.Combine(gameDir, rel))) return LawOff;
             return null;
         }
+
+        const string HuntsOff = "Co-op: bounty hunts off. Run RDR2ReduxSetup.exe again: the law overhaul has to switch off the base game's own bounty hunters first.";
+
+        /// <summary>Hunts need the tuned bounty hunters file; without it they stay off and say so once.</summary>
+        public static string HuntProblem(string gameDir)
+        {
+            if (gameDir == null) return HuntsOff;
+            return File.Exists(Path.Combine(gameDir, "lml", "rdr2coop_law", "bountyhunters.meta")) ? null : HuntsOff;
+        }
     }
 }

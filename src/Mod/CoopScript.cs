@@ -151,6 +151,8 @@ namespace RDR2Coop.Mod
         readonly Waypoints _waypoints = new Waypoints();
         readonly Explosions _explosions = new Explosions();
         readonly Disguise _disguise = new Disguise();
+        readonly BountyHunts _hunts;
+        readonly WantedBoards _boards = new WantedBoards();
         readonly LawSync _law;
         readonly LawSpawn _lawSpawn = new LawSpawn();
         readonly DoorSync _doors = new DoorSync();
@@ -175,6 +177,7 @@ namespace RDR2Coop.Mod
         public CoopScript()
         {
             _law = new LawSync(_disguise);
+            _hunts = new BountyHunts(_disguise);
             Interval = 0;
             Tick += OnTick;
             KeyDown += OnKeyDown;
@@ -318,6 +321,11 @@ namespace RDR2Coop.Mod
                 () => StartPosseJob(PosseJobKind.Bounty), help: () => "Bring in a wanted outlaw with your partners. A live bounty pays more."));
             ServerBrowser.Extras.Add(MenuExtra.Do(() => _emotes.MenuLabel(_link), () => _emotes.Open(), help: () => "Wave, tip your hat, point, clap and more. Your partners see it."));
             _crew.RegisterRows(() => Bodyguard.AloneNow(_link), () => _down.IsDown, () => GuestHere);
+            ServerBrowser.Extras.Add(MenuExtra.Do(() => Sync.WantedBoards && _link != null && _link.State == LinkState.Connected && _boards.AtBoard() ? "Wanted board" : null,
+                () => _boards.Open(_hunts, _link, _link.MyId, RemotePuppet, _clock.ElapsedMilliseconds),
+                help: () => "Reads the posse's wanted posters: rewards, what witnesses saw, a likeness. Tear your own down to throw the hunters off."));
+            ServerBrowser.Extras.Add(MenuExtra.Do(() => TipLabel(), () => PickTipPartner(),
+                help: () => "At a sheriff's office: sell out a wanted partner for a quarter of their bounty. They are not told until the riders reach them."));
             ServerBrowser.Extras.Add(MenuExtra.Do(() => _link == null || !_link.IAmHost || !_party.IsHosting || MissionProbe.StoryMission || _posseTravel.Voting ? null : "Ask who's ready",
                 () => { _ready.Ask(_clock.ElapsedMilliseconds); Say("Co-op: asking who's ready"); },
                 help: () => "Asks everyone in the mission party if they're coming to your next mission (Y ready, N sit it out). It also asks by itself when you come near one of your mission markers; you can start any time."));
@@ -440,6 +448,18 @@ namespace RDR2Coop.Mod
             if (lawProblem != null) Log("install check: " + lawProblem);
             if (_installNote != null) { Log("install check: " + _installNote); _installNoteLeft = 2; }
             else if (lawProblem != null) { _installNote = lawProblem; _installNoteLeft = 1; }   // the law overhaul is optional: say it once
+            // Hunts answer bounties only when the installer has switched the base game's hunters off,
+            // so the two never spawn at once (src/Net/InstallCheck.cs, tools/WinSetup/LawTuning.cs).
+            if (Sync.Hunts && lawProblem == null)
+            {
+                string huntProblem = InstallCheck.HuntProblem(ScriptMemory.GameDir());
+                if (huntProblem != null)
+                {
+                    Sync.Hunts = false;
+                    Log("install check: " + huntProblem);
+                    if (_installNote == null) { _installNote = huntProblem; _installNoteLeft = 1; }
+                }
+            }
             try
             {
                 string gameDir = Path.GetDirectoryName(Process.GetCurrentProcess().MainModule.FileName), shr = Path.Combine(gameDir, "ScriptHookRDR2.dll");
@@ -630,6 +650,7 @@ namespace RDR2Coop.Mod
                 if (n.Kind == NoticeKind.ReadyCheck) { _posseTravel.OnNotice(from, n.Text, _link, TravelBlocked, _clock.ElapsedMilliseconds); return; }
                 if (n.Kind == NoticeKind.PosseJob) { _jobs.OnNotice(from, n.Text, _clock.ElapsedMilliseconds); return; }
                 if (n.Kind == NoticeKind.SharedLaw) { _law.OnSharedNotice(from, n.Text, _link, _owner, _down.IsDown, PossePeer, _clock.ElapsedMilliseconds, _bubbleMode); return; }
+                if (n.Kind == NoticeKind.Hunt) { _hunts.OnNotice(from, n.Text, _link, _owner, _link.MyId, _clock.ElapsedMilliseconds); return; }
                 if (n.Kind == NoticeKind.Emote) { _emotes.OnNotice(from, n.Text, _link, _clock.ElapsedMilliseconds); return; }
                 if (n.Kind == NoticeKind.Contest) { _contests.OnNotice(from, n.Text, _link, id => _remotes.TryGetValue(id, out var cr) && cr.HasLast ? cr.Last.Position : (Vec3?)null, _clock.ElapsedMilliseconds); return; }
                 if (n.Kind == NoticeKind.GamePoker) { _gamePoker.OnNotice(from, n.Text, id => _remotes.TryGetValue(id, out var gp) && gp.HasLast ? gp.Last.Position : (Vec3?)null); return; }
@@ -899,6 +920,7 @@ namespace RDR2Coop.Mod
                 _loot.Drop(id);
                 _jobs.Drop(id);
                 _law.Drop(id);
+                _hunts.Drop(id);
                 _support.Drop(id);
                 if (_bubbleMirrors.TryGetValue(id, out var bm)) { bm.Clear(); _bubbleMirrors.Remove(id); }
                 _linked.Remove(id);
@@ -1511,6 +1533,9 @@ namespace RDR2Coop.Mod
             _law.SharedTick(_link, owner, bubble || owner == myId, _down.IsDown, PossePeer, now);
             _law.FollowerTick(!bubble && owner != myId, now);   // another game's area: its owner judges our crimes there
             _disguise.Tick(now);
+            _hunts.Tick(_link, myId, owner, _down.IsDown || _jobs.Book.Active || Activities.Busy || TableGames.Busy || _browser.IsOpen,
+                        puppets, PossePeer, now);
+            _boards.Tick(now);
             CheckFriendlyFireLanded(me, now);
             Trace("tick: explosions");
             _explosions.Tick(_link, me, owner, puppets, id => _remotes.TryGetValue(id, out var x) && x.HasLast ? x.Last : (PlayerState?)null, now);
@@ -2202,6 +2227,8 @@ namespace RDR2Coop.Mod
             _posseTravel.Clear();
             _jobs.Clear();
             _law.Clear();
+            _hunts.Clear();
+            _boards.Clear();
             _disguise.Disable();
             _loot.Clear();
             _localState = null;
@@ -2338,6 +2365,28 @@ namespace RDR2Coop.Mod
         bool JobsAvailable => _link != null && _link.State == LinkState.Connected && _link.Roster.Count >= 2
             && _jobs.Book.Stage == PosseJobStage.Idle && !MissionProbe.StoryMission && !MissionProbe.InMissionScene && !HostWorld.Swapping
             && !Cutscenes.Active && !Activities.Busy && !TableGames.Busy && !_down.IsDown;
+
+        // Selling a partner out at a sheriff's office (spec Part 3): on foot, not wanted yourself,
+        // at the office, and only while someone with a bounty is in the session.
+        string TipLabel()
+        {
+            if (_link == null || _link.State != LinkState.Connected || !Sync.Hunts || _link.Roster.Count < 2) return null;
+            int me = PLAYER.PLAYER_PED_ID();
+            if (me == 0 || !Peds.Exists(me) || ENTITY.IS_ENTITY_DEAD(me)) return null;
+            var here = ToNet(Peds.Position(me));
+            if (Vec3.Distance(PosseJobSites.Drop(here).At, here) > TipOffRules.OfficeMetres) return null;
+            if (PED.IS_PED_ON_MOUNT(me) || PED.IS_PED_IN_ANY_VEHICLE(me, false)) return null;
+            if (LAW.GET_BOUNTY(PLAYER.PLAYER_ID()) > 0) return null;
+            return _hunts.Sellable(_link, _link.MyId, _clock.ElapsedMilliseconds).Count == 0 ? null : "Sell out a partner";
+        }
+
+        void PickTipPartner()
+        {
+            var who = _hunts.Sellable(_link, _link.MyId, _clock.ElapsedMilliseconds);
+            var rows = who.Select(w => (w.name + " - " + Money.Dollars((int)w.bounty),
+                (Action)(() => _hunts.Sell(_link, _link.MyId, w.id, _clock.ElapsedMilliseconds)))).ToList();
+            PickList.Open("SELL OUT A PARTNER", rows, null, "The law pays a quarter of their bounty, once the riders reach them.");
+        }
 
         void StartPosseJob(PosseJobKind kind)
         {

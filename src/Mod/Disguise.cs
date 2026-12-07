@@ -18,6 +18,7 @@ namespace RDR2Coop.Mod
             public Vec3 At;
             public uint Crime;
             public long AtMs;
+            public long Cents;      // the bounty this crime was worth, so an unmask can put the name on it
             public bool GivenAway;
         }
 
@@ -36,6 +37,7 @@ namespace RDR2Coop.Mod
         bool _masksOff;                 // the tick has already forgotten everything for this masks-off stretch
         float _lawDist = float.PositiveInfinity;
         int _bountySeen = -1;           // the bounty we last saw (-1: not read yet), so a masked crime can be put back
+        long _maskedCents, _revealedCents;   // unnamed heat the hunts read, and the part a witness named again
         long _lastLookMs = -60000, _lastNullLogMs = -60000, _lastLawMs = -60000, _lastDescLogMs = -60000, _lastDescCheckMs = -60000, _lastMaskedLogMs = -60000;
         int _diagMasked = -1;           // the mask state the last log line showed
 
@@ -123,6 +125,7 @@ namespace RDR2Coop.Mod
             _lawDist = float.PositiveInfinity;
             _suspicion.Step(0, float.NaN);
             _bountySeen = LAW.GET_BOUNTY(PLAYER.PLAYER_ID());
+            _maskedCents = _revealedCents = 0;
             _lastLookMs = _lastNullLogMs = _lastLawMs = _lastDescLogMs = _lastDescCheckMs = -60000;
         }
 
@@ -177,13 +180,14 @@ namespace RDR2Coop.Mod
             // as a partner's LawNotice would have.
             if (masked && bounty > _bountySeen)
             {
+                int cleared = bounty - _bountySeen;
                 LAW.SET_BOUNTY(player, _bountySeen);
                 if (now - _lastMaskedLogMs >= 1000)
                 {
                     _lastMaskedLogMs = now;
                     CoopScript.Log($"law: masked crime: bounty cleared ({bounty} -> {_bountySeen}), booked as an unknown suspect");
                 }
-                Booked(now, Describe(ped), 0, CoopScript.ToNet(Peds.Position(ped)));
+                Book(now, ped, cleared);
                 bounty = LAW.GET_BOUNTY(player);
             }
             _bountySeen = bounty;   // a legitimate decrease (paying it off) is the new baseline
@@ -196,6 +200,25 @@ namespace RDR2Coop.Mod
             if (wanted) DescriptionCheck(now, ped);
         }
 
+        // A masked crime's rise, put back. Its money goes on the crime the law booked a moment ago (a
+        // partner's report), or on a fresh unnamed booking: exactly one booking carries it, so an
+        // unmask converts it once. The hunts read it as heat with no name on it, at half weight.
+        void Book(long now, int ped, long cents)
+        {
+            _maskedCents += cents;
+            for (int i = _booked.Count - 1; i >= 0; i--)
+            {
+                var b = _booked[i];
+                if (b.Crime != 0 && !b.GivenAway && now - b.AtMs <= 5000) { b.Cents += cents; return; }
+            }
+            Booked(now, Describe(ped), 0, CoopScript.ToNet(Peds.Position(ped)));
+            _booked[_booked.Count - 1].Cents = cents;
+        }
+
+        // The hunt side reads these once a tick; reading is what empties them.
+        public long TakeMasked() { long cents = _maskedCents; _maskedCents = 0; return cents; }
+        public long TakeRevealed() { long cents = _revealedCents; _revealedCents = 0; return cents; }
+
         // A witness at the scene saw the mask come off: the booked crime is ours after all.
         // The booking itself is the witness; the scene and the minute are the guards.
         void Witnessed(int ped, long now)
@@ -204,11 +227,20 @@ namespace RDR2Coop.Mod
             bool said = false;
             foreach (var b in Bookings(now))
             {
-                // A crime with no hash (a solo masked rise booked here) has nothing to re-report.
-                if (b.GivenAway || !b.Seen.Masked || b.Crime == 0) continue;
+                if (b.GivenAway || !b.Seen.Masked) continue;
                 // The booking is a witness's report: unmasking within 50 m and 60 s at that scene is that witness seeing it.
                 if (!GivesAway(at.DistanceTo(CoopScript.ToGame(b.At)), now - b.AtMs, true)) continue;
                 b.GivenAway = true;
+                _revealedCents += b.Cents;
+                if (b.Crime == 0)
+                {
+                    // Our own game had the rise put back; a witness now puts the name on it.
+                    int player = PLAYER.PLAYER_ID();
+                    LAW.SET_BOUNTY(player, LAW.GET_BOUNTY(player) + (int)Math.Min(int.MaxValue, b.Cents));
+                    CoopScript.Log($"law: the witness saw you take the mask off: the ${b.Cents / 100} crime is yours");
+                    said = true;
+                    continue;
+                }
                 LAW._REPORT_CRIME(PLAYER.PLAYER_ID(), b.Crime, 0, 0, true);
                 CoopScript.Log($"law: the witness saw you take the mask off: {LawRules.Name(b.Crime)} is yours");
                 said = true;
