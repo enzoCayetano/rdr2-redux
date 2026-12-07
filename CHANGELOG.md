@@ -4,6 +4,7 @@ Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
 ## Unreleased
+- A new logo of Redux's own: the name in italic type instead of the sunset and hats, on the website, the installer and its icon.
 - The website has a new front page about what Redux adds (bodyguards, the game's own look, posse play), and the setup steps moved to their own guide page, rewritten. The guide now says updates are installed by hand.
 - The mod is now called RDR2 Redux, with a new logo, installer and website. Files in your game folder keep their names, so nothing needs reinstalling.
 - Lawmen answering a crime outside story missions now appear further away and ride in, instead of spawning right behind you (`[Gameplay] LawRidesIn`; off in missions, where the game stages its own law).
