@@ -4,6 +4,7 @@ Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
 ## Unreleased
+- Update checks are on again by default (this fork's first days switched them off): a new release is offered at once as F10 twice > Update and installs itself a day later, when you're not in a session or a cutscene. `[Coop] UpdateCheck=No` or `AutoUpdate=No` turns that off.
 - Updates that change more than the mod itself (the loader, its .NET runtime, the mod's API layer or the enRage co-op patch) now install themselves too: F10 twice > Update downloads and stages the release, and the next time the game starts it finishes the update. No more downloading the zip from GitHub by hand.
 - The Wanted board is gone from the co-op menu, and with it reading the posse's posters and tearing your own down. Bounty hunters still come for a bounty, and running away still buys no quiet time.
 - F10 > Settings: press F (X on a controller) to search every setting by name or description, from every page at once; the row's details say which page it lives on. F only does something on the Games tab (find a game) and the Settings tab now, instead of opening the game search from any tab.

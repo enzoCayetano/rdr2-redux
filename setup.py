@@ -226,6 +226,11 @@ def write_ini(game, default_ini, settings):
     ini = scripts / "RDR2Coop.ini"
     if not ini.exists() or "Server=" not in ini.read_text(errors="replace"):
         shutil.copy2(default_ini, ini)
+    # Update checks were off for a few days in this fork (the keys did nothing then). Switch those installs
+    # on once; the marker then keeps whatever the player chooses after that.
+    marker = re.search(r"^UpdateDefaults=(.*)$", ini.read_text(errors="replace"), re.M)
+    if not (marker and marker.group(1).strip() == "2"):
+        settings = {**settings, "UpdateCheck": "Yes", "AutoUpdate": "Yes", "UpdateDefaults": "2"}
     set_ini(ini, settings)
     say(f"  co-op mod installed; settings in {ini}")
 
