@@ -28,7 +28,7 @@ With no release published yet, build the mod ([BUILDING.md](BUILDING.md)) or ins
 1. **Story Mode ONLY.** Never launch Red Dead Online with co-op or ScriptHook files in your game folder.
 2. **Save progress rule (IMPORTANT for friends):**
    - Everyone loads their own save, and the **host's** story is shared. Joining does not advance a guest's own campaign, but changes to their cash, items and horse may still be saved.
-   - **Friends (guests) MUST load a save past Chapter 1** (Chapter 2 or later — once you are out of the snow and at Horseshoe Overlook or further). If a friend loads a Chapter 1 save, the game keeps them locked in the snowy mountains.
+   - **Friends (guests) can load any save**, Chapter 1 or a new game included. A guest's own story mission (all of Chapter 1 is one) is ended once they're in the host's story, and comes back when they leave.
    - The **host** can be in Chapter 1 or any chapter.
 3. **Do NOT install `ScriptHookRDR2DotNet` (`ScriptHookRDRDotNet.asi`) or `.NET` by hand.**
    - The mod already brings its own `.NET` runtime and script host.
@@ -228,7 +228,7 @@ Tailscale creates a private virtual network between your PCs. It attempts a dire
 
 ### Option C: Same Wi-Fi / Home Network (LAN)
 1. Host loads into Story Mode first.
-2. Friends load into Story Mode (past Chapter 1), press **`F10` twice**, select the host's game from the list, press **Enter**, and enter the password.
+2. Friends load into Story Mode (any save), press **`F10` twice**, select the host's game from the list, press **Enter**, and enter the password.
    - If it doesn't show up automatically, press **`F`** in that menu and enter the host PC's local IP (like `192.168.1.50`) and the password.
 
 ---
@@ -236,7 +236,7 @@ Tailscale creates a private virtual network between your PCs. It attempts a dire
 ## Part 3: Launching & Playing Together
 
 1. **Host goes first:** launch RDR2 and load **Story Mode**. Wait a few seconds until the co-op subtitle appears, and press **`F10`** once to check that the server is running and see the share address.
-2. **Friends go next:** launch RDR2 and load a **Story Mode save past Chapter 1**.
+2. **Friends go next:** launch RDR2 and load **any Story Mode save** (Chapter 1 works too).
 3. If your connection details are already saved in `RDR2Coop.ini`, you will join automatically and see a subtitle when you connect. Otherwise, press **`F10` twice** -> **`F`** -> enter the host's address and password.
 
 ### Essential Keys
@@ -288,7 +288,7 @@ On a Deck, **Steam + X** opens its keyboard for addresses and passwords.)*
 - **Wrong password / empty password:**
   `RunServer=Yes` refuses to start if `Password=` is empty. Run `RDR2ReduxSetup.exe` again (or check `scripts\RDR2Coop.ini`) and make sure host and friends have the exact same password.
 - **Friend is stuck in the snow / Colter:**
-  The friend loaded a Chapter 1 save. Have the friend load a save from **Chapter 2 or later**, then join again.
+  Their own Chapter 1 mission is still running. The mod ends it a few seconds after they arrive in the host's story, and tries up to three times if the game starts it again. If they're still stuck, check that `OwnMissionsAsGuest` isn't set to `Yes` in `scripts\RDR2Coop.ini`, or load a save from **Chapter 2 or later** and join again.
 - **Still stuck?**
   Press **`F10` twice** -> **More** -> **Save logs to the Desktop**. That creates a zip with your logs (`scripts\RDR2Coop.log`, `RDR2Coop.Host.log`, `RDR2Coop.Core.log`, and `RDR2Coop.prev.log` for the game before this one when the game closed by itself). A game that closes by itself is noticed on the next start, with an on-screen note pointing to this. Open an issue at https://github.com/enzoCayetano/rdr2-redux/issues and attach that zip.
 

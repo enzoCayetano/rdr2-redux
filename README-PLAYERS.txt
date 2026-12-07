@@ -139,10 +139,10 @@ IN GAME
   Everyone plays their own save, and the host's story is the one you share
   (as a guest your own story missions don't start; the host's do):
   the player whose story you want to play hosts, and the others come along
-  (their own saves don't change). A save still in Chapter 1 keeps you in the
-  snowy mountains with the map locked, so to join someone, be past Chapter 1
-  (finish it, or load a save from the start of Chapter 2). A host in Chapter 1
-  is fine: the mission party (F10 twice) brings friends to them.
+  (their own saves don't change). Any save can join, even one in Chapter 1 or
+  a new game: a guest's own story mission (all of Chapter 1 is one) is ended
+  once they're in the host's story and comes back when they leave. A host in
+  Chapter 1 is fine too: the mission party (F10 twice) brings friends to them.
   The mission party is on by default: as soon as someone else is on the
   server, everyone follows the host into missions. Members are faded out
   while the host is in a cutscene and put next to the host afterwards, or when
@@ -192,7 +192,7 @@ IN GAME
   and AutoUpdate=No in RDR2Coop.ini): get a new build the same way you got
   this one, and keep everyone in the group on the same version.
   Co-op logs: this fork doesn't upload them. They stay in the game's scripts
-  folder; F10 twice > More > Save logs to the Desktop puts them in a zip to
+  folder; F10 twice > Misc > Save logs to the Desktop puts them in a zip to
   attach to a report. Nothing leaves your PC unless you send it.
   While you fish, play a mini-game (poker, blackjack, dominoes, five finger
   fillet), take a bath, sit in the barber's chair or watch a show, co-op leaves
@@ -308,7 +308,7 @@ IF F10 DOES NOTHING
 
 HELP
   Questions, ideas and bugs: https://github.com/enzoCayetano/rdr2-redux/issues
-       (F10 > More > "Save logs to the Desktop" and attach that zip)
+       (F10 twice > Misc > "Save logs to the Desktop" and attach that zip)
 
 Credits: ScriptHookRDR2 by Alexander Blade (not included; link above). The
 mod's script API is a port of ScriptHookRDR2DotNet V2 by crosire and Halen84

@@ -32,7 +32,7 @@ This is a free, open-source, unofficial [b]early-beta Story Mode mod[/b] for PC.
 [list]
 [*]The person whose story you want to play should host.
 [*]Everyone loads their own Story Mode save. Guests follow the host's story; joining does not advance the guest's own story missions.
-[*][b]Guests need a save from Chapter 2 or later.[/b] Chapter 1 saves keep guests in the snowy starting area. The host can be in Chapter 1 or a later chapter.
+[*][b]Guests can join from any save, Chapter 1 included.[/b] A guest's own story mission is ended once they're in the host's story and comes back when they leave. The host can be in any chapter.
 [/list]
 
 This fork adds a co-op menu and co-op notes in the game's own look, a Settings tab in the menu, choosing the character your partners see, and shared slow motion. It keeps Erekle's guest mission dialogue and subtitles, guest map objectives, hole punching and Playit/Tailscale support. It is still a beta: some missions and objective markers are not fully covered. Do not expect every mission or combination of other mods to work perfectly.
@@ -148,7 +148,7 @@ Tailscale attempts a direct connection when possible and can use a relay when it
 
 [b]Same Wi-Fi / home network (LAN)[/b]
 
-If all players are on the same local network, you do not need Playit or Tailscale for this setup. The host loads Story Mode first. Friends load a Chapter 2-or-later save, press [b]F10 twice[/b], select the host's game and enter the room password.
+If all players are on the same local network, you do not need Playit or Tailscale for this setup. The host loads Story Mode first. Friends load any save, press [b]F10 twice[/b], select the host's game and enter the room password.
 
 If the host does not appear in the list, use [b]F[/b] inside the co-op menu and enter the host PC's local network address and port [b]27460[/b].
 ```
@@ -158,7 +158,7 @@ If the host does not appear in the list, use [b]F[/b] inside the co-op menu and 
 ```bbcode
 [olist]
 [*][b]Host first:[/b] start RDR2 and load your Story Mode save. Wait for the co-op status message. Press [b]F10[/b] to check that the server is running and confirm the address.
-[*][b]Friends next:[/b] start RDR2 and load your own [b]Chapter 2-or-later[/b] Story Mode save.
+[*][b]Friends next:[/b] start RDR2 and load any of your own Story Mode saves.
 [*]If the host address and password are already saved, the mod can connect automatically. Otherwise press [b]F10 twice -> F[/b], enter the host's address, press [b]Enter[/b], then enter the room password.
 [*]Look for the connection subtitle. Use the co-op menu to check the party and join the host's session.
 [/olist]
@@ -207,10 +207,10 @@ Check that every PC shows Connected, each friend accepted the host's device-shar
 Run the installer again and compare the password with the host. Hosting requires a non-empty password.
 
 [b]A guest is stuck in the snowy starting area[/b]
-Have that guest load their own save from [b]Chapter 2 or later[/b], then rejoin.
+The mod ends a guest's own Chapter 1 mission a few seconds after they arrive in the host's story. If they're still stuck, check that [b]OwnMissionsAsGuest[/b] isn't set to Yes, or have them load a save from [b]Chapter 2 or later[/b] and rejoin.
 
 [b]Still stuck?[/b]
-Press [b]F10 twice -> More -> Save logs to the Desktop[/b]. Open [url=https://github.com/enzoCayetano/rdr2-redux/issues]an issue for this fork[/url] and attach the resulting log ZIP. Include your release version, whether you are hosting or joining, which connection method you used, and what happened. Do not post your room password or private invitation links.
+Press [b]F10 twice -> Misc -> Save logs to the Desktop[/b]. Open [url=https://github.com/enzoCayetano/rdr2-redux/issues]an issue for this fork[/url] and attach the resulting log ZIP. Include your release version, whether you are hosting or joining, which connection method you used, and what happened. Do not post your room password or private invitation links.
 ```
 
 ### 8. Updates, removal and credits
@@ -255,7 +255,7 @@ A quick setup overview for RDR2 Story Co-op on PC, maintained by enzoCayetano. T
 
 Original mod by BigCheeseThe3st: https://github.com/BigCheeseThe3st/rdr2-coop — this fork is based on Erekle's fork of it (https://github.com/Erekle2909/rdr2-coop). This is an independently maintained fork; please send this fork's support requests to the links below.
 
-Play in the host's story world with up to three friends. This fork includes a co-op menu and notes in the game's own look, settings in the menu, and guest mission dialogue, subtitles and map objectives from Erekle's fork. You play the host's story; joining does not advance your own campaign. Guests should load a save from Chapter 2 or later.
+Play in the host's story world with up to three friends. This fork includes a co-op menu and notes in the game's own look, settings in the menu, and guest mission dialogue, subtitles and map objectives from Erekle's fork. You play the host's story; joining does not advance your own campaign. Guests can join from any save, Chapter 1 included.
 
 The install guide has the host/friend instructions:
 1. Get the mod: a release ZIP, or build it from the source (https://github.com/enzoCayetano/rdr2-redux/blob/main/BUILDING.md).
@@ -272,7 +272,7 @@ Latest release: https://github.com/enzoCayetano/rdr2-redux/releases
 Source: https://github.com/enzoCayetano/rdr2-redux
 Report a problem: https://github.com/enzoCayetano/rdr2-redux/issues
 
-For a bug report, include your mod version, mission or activity, whether you hosted or joined, and whether you used Playit or Tailscale. F10 twice > More > Save logs to the Desktop collects the logs.
+For a bug report, include your mod version, mission or activity, whether you hosted or joined, and whether you used Playit or Tailscale. F10 twice > Misc > Save logs to the Desktop collects the logs.
 
 #RDR2 #RedDeadRedemption2 #Coop
 ```
@@ -284,7 +284,7 @@ https://github.com/enzoCayetano/rdr2-redux/blob/main/INSTALL-GUIDE.md
 
 Download and follow the host/friend setup steps above.
 
-This is RDR2 Redux, based on Erekle's fork of BigCheeseThe3st's RDR2 Co-op. Early beta: please report this fork's bugs at https://github.com/enzoCayetano/rdr2-redux/issues and include your version and logs. F10 twice > More > Save logs to the Desktop collects them.
+This is RDR2 Redux, based on Erekle's fork of BigCheeseThe3st's RDR2 Co-op. Early beta: please report this fork's bugs at https://github.com/enzoCayetano/rdr2-redux/issues and include your version and logs. F10 twice > Misc > Save logs to the Desktop collects them.
 ```
 
 ### Tags
@@ -322,7 +322,7 @@ A few things to know before installing:
 
 - Every player installs the mod: a release ZIP run through `RDR2ReduxSetup.exe`, or a build from the source installed by hand.
 - Choose whose story you want to play: that person hosts. Joining does not advance your own campaign.
-- Guests should load a save from Chapter 2 or later.
+- Guests can join from any save, Chapter 1 included.
 - With **Playit**, only the host installs the networking app. Use a Custom UDP tunnel to `127.0.0.1:27460`; friends join with the full Playit address, including its assigned `:port`.
 - With **Tailscale**, everyone installs the app and uses their own account; the host shares their PC with each friend. A direct connection is not guaranteed on every network.
 
@@ -360,7 +360,7 @@ Play RDR2's story with up to three friends. An independent fork of BigCheeseThe3
 [b]Original mod by BigCheeseThe3st:[/b] [url=https://github.com/BigCheeseThe3st/rdr2-coop]rdr2-coop[/url], via [url=https://github.com/Erekle2909/rdr2-coop]Erekle's fork[/url]. This independent fork is maintained by enzoCayetano and is not made or supported by the original author.
 
 [b]Play the host's story together[/b]
-RDR2 Story Co-op lets up to four players total share the host's story world. Joining does not advance your own campaign. Guests should load a save from Chapter 2 or later.
+RDR2 Story Co-op lets up to four players total share the host's story world. Joining does not advance your own campaign. Guests can join from any save, Chapter 1 included.
 
 This is a free, open-source, unofficial early beta. Mission and mod compatibility can vary; report specific problems through this fork's issue tracker.
 
@@ -380,7 +380,7 @@ This is a free, open-source, unofficial early beta. Mission and mod compatibilit
 [*]Keep a separate backup of your saves. Every player gets the mod: a release ZIP from [url=https://github.com/enzoCayetano/rdr2-redux/releases]Releases[/url], or a build from the [url=https://github.com/enzoCayetano/rdr2-redux]source[/url] ([url=https://github.com/enzoCayetano/rdr2-redux/blob/main/BUILDING.md]BUILDING.md[/url]), not a Source code archive of a release.
 [*]Extract the ZIP outside the game folder, then run RDR2ReduxSetup.exe from the extracted files.
 [*]Check the selected RDR2 folder. Choose Hosting or Joining, enter your name and the room password, and follow one connection method below. Click Install / Update.
-[*]The host loads Story Mode first. Friends load a Chapter 2 or later save. Use the saved address, or press F10 twice, then F, to enter the host's address.
+[*]The host loads Story Mode first. Friends load any save. Use the saved address, or press F10 twice, then F, to enter the host's address.
 [/list]
 
 [b]Connection options[/b]
@@ -391,7 +391,7 @@ Tailscale: everyone installs it and signs in to their own account. The host shar
 [url=https://github.com/enzoCayetano/rdr2-redux/blob/main/INSTALL-GUIDE.md]Detailed host/friend instructions, Linux/Proton steps and troubleshooting[/url]
 
 [b]Support and source[/b]
-[url=https://github.com/enzoCayetano/rdr2-redux/issues]Report this fork's bugs here[/url]. Include your version, mission/activity, host or guest role, connection method and logs. F10 twice > More > Save logs to the Desktop collects them.
+[url=https://github.com/enzoCayetano/rdr2-redux/issues]Report this fork's bugs here[/url]. Include your version, mission/activity, host or guest role, connection method and logs. F10 twice > Misc > Save logs to the Desktop collects them.
 
 [url=https://github.com/enzoCayetano/rdr2-redux]Source code and release details[/url] - GPL-3.0.
 Requires ScriptHookRDR2 by Alexander Blade; the installer sets it up if missing.
