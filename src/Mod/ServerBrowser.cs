@@ -89,11 +89,13 @@ namespace RDR2Coop.Mod
         int _tab;   // index into Tabs
         string _filter = "";
         string _category;   // which Settings page is open (null: the list of pages)
+        string _settingsSearch;   // the Settings tab's search text (null: not searching)
+        bool _searchSettings;     // the keyboard open now is for settings, not games
         readonly HoldState _hold = new HoldState();   // a risky row's key, held down
         int _holdExtra = -1;
         Keys _scrollKey = Keys.None;                  // an Up/Down held on the keyboard: repeats here, not on the OS repeat
         long _scrollFrom, _scrollAt;
-        string _rememberTab, _rememberCategory, _rememberId;   // where the menu was when it last closed
+        string _rememberTab, _rememberCategory, _rememberId, _rememberSearch;   // where the menu was when it last closed
         string[] _lastTabs;                                   // the tab strip as drawn last, to keep the open tab by name
         Room _picked;
         string _passwordNote;   // why the password box opened again, shown on it
@@ -155,6 +157,7 @@ namespace RDR2Coop.Mod
                 if (at >= 0) _tab = at;
             }
             _category = _rememberCategory;
+            _settingsSearch = _rememberSearch;
             var rooms = _rooms;
             if (rooms == null) return;
             var rows = RowsIn(TabNow);
@@ -166,7 +169,7 @@ namespace RDR2Coop.Mod
         /// <summary>Forgets where the menu was: a new session starts on Session.</summary>
         public void ForgetPosition()
         {
-            _rememberTab = _rememberCategory = _rememberId = null;
+            _rememberTab = _rememberCategory = _rememberId = _rememberSearch = null;
         }
 
         /// <summary>Where the menu was when it closed, kept for the next open in this session.</summary>
@@ -175,6 +178,7 @@ namespace RDR2Coop.Mod
             var rooms = _rooms;
             _rememberTab = _tab >= 0 && _tab < TabsNow().Length ? TabNow : null;
             _rememberCategory = _category;
+            _rememberSearch = _settingsSearch;
             _rememberId = rooms != null && _selected >= 0 && _selected < rooms.Count ? RoomId(Extras, rooms[_selected]) : null;
         }
 
@@ -186,6 +190,8 @@ namespace RDR2Coop.Mod
             _scrollKey = Keys.None;
             _mode = Mode.Closed;
             _category = null;
+            _settingsSearch = null;
+            _searchSettings = false;
         }
 
         static string SafeLabel(Func<string> get, string what, ref int errors)
@@ -311,14 +317,16 @@ namespace RDR2Coop.Mod
                 case Keys.R: Refresh(); return true;
                 case Keys.F:
                     _mode = Mode.Search;
+                    _searchSettings = TabNow == MenuModel.Settings;   // F finds a setting here, a game on the other tabs
                     _keyboardSince = Environment.TickCount;
-                    MISC.DISPLAY_ONSCREEN_KEYBOARD(KeyboardText, "", "", "", "", "", "", SearchChars + 1);   // + 1 like ScriptHookRDR2DotNet's GetUserInput
+                    // The settings search starts from what's already typed, so it can be narrowed; a game search starts empty.
+                    MISC.DISPLAY_ONSCREEN_KEYBOARD(KeyboardText, "", "", _searchSettings ? _settingsSearch ?? "" : "", "", "", "", SearchChars + 1);   // + 1 like ScriptHookRDR2DotNet's GetUserInput
                     return true;
                 case Keys.Escape:
-                    if (TabNow == MenuModel.Settings && _category != null) { BackToPages(); SidePanel.Play(SidePanel.Sound.Back); return true; }
+                    if (TabNow == MenuModel.Settings && (_category != null || _settingsSearch != null)) { BackToPages(); SidePanel.Play(SidePanel.Sound.Back); return true; }
                     SidePanel.Play(SidePanel.Sound.Back); Close(); return true;
                 case Keys.Back:
-                    if (TabNow == MenuModel.Settings && _category != null) { BackToPages(); SidePanel.Play(SidePanel.Sound.Back); return true; }
+                    if (TabNow == MenuModel.Settings && (_category != null || _settingsSearch != null)) { BackToPages(); SidePanel.Play(SidePanel.Sound.Back); return true; }
                     return true;
                 case Keys.Enter:
                     SidePanel.Play(SidePanel.Sound.Select);
@@ -421,6 +429,7 @@ namespace RDR2Coop.Mod
         // The search keyboard: what's typed becomes the filter (empty shows everything again).
         void TickSearch()
         {
+            if (_searchSettings) { TickSettingsSearch(); return; }
             DrawLines(new List<(string, Color)>
             {
                 ("Find a game by name, or join by address", Color.FromArgb(255, 200, 40, 40)),
@@ -459,6 +468,30 @@ namespace RDR2Coop.Mod
         }
 
         List<Room> Shown() => RoomList.Filter(_rooms ?? new List<Room>(), _filter);
+
+        // The Settings tab's own search keyboard: what's typed becomes the search page ("Search: law").
+        void TickSettingsSearch()
+        {
+            DrawLines(new List<(string, Color)>
+            {
+                ("Find a setting", Color.FromArgb(255, 200, 40, 40)),
+                ("Type part of its name or what it does, then Enter (Esc goes back)", Color.White),
+            });
+            int status = MISC.UPDATE_ONSCREEN_KEYBOARD();
+            if (status == 1)
+            {
+                string typed = SettingsTab.Clean(MISC.GET_ONSCREEN_KEYBOARD_RESULT(), SearchChars);
+                if (typed.Length == 0) { _settingsSearch = null; _mode = Mode.List; _searchSettings = false; BackToPages(); return; }   // nothing typed: back to the pages
+                _settingsSearch = typed;
+                _category = null;
+                SidePanel.PageChanged(1);
+                _selected = FirstIn(TabNow);
+                _mode = Mode.List;
+                _searchSettings = false;
+            }
+            else if (status == 2) { _mode = Mode.List; _searchSettings = false; }   // cancelled: the page or search stays as it was
+            else if (status == 3 && Environment.TickCount - _keyboardSince > 1000) { Note("The game's keyboard didn't open."); _mode = Mode.List; _searchSettings = false; }
+        }
 
         // The menu's tabs, left to right; each row sits in the one SectionOf names. Which of them show is decided by
         // src/Net/MenuModel.cs from what each holds (27 Oct: no "Play together" tab: the mod's own mini-games are gone
@@ -499,14 +532,27 @@ namespace RDR2Coop.Mod
             {
                 var r = rooms[i];
                 if (SectionOf(r) != tab) continue;
-                // The Settings tab is a list of pages until you open one; then it is that page's rows.
-                if (tab == MenuModel.Settings && !MenuModel.RowOnPage(CategoryOf(r), r.Category != null, _category)) continue;
+                // The Settings tab is a list of pages until you open one; then it is that page's rows, or a search's.
+                if (tab == MenuModel.Settings && !RowOnSettings(r)) continue;
                 rows.Add(i);
             }
             return rows;
         }
 
         int FirstIn(string tab) { var rows = RowsIn(tab); return rows.Count > 0 ? rows[0] : -1; }
+
+        /// <summary>Whether a Settings row shows now: a page row in the list of pages, a setting on its page, or
+        /// every setting that matches the search.</summary>
+        bool RowOnSettings(Room r)
+        {
+            string page = CategoryOf(r);
+            if (_settingsSearch == null) return MenuModel.RowOnPage(page, r.Category != null, _category);
+            if (r.Extra < 0 || r.Extra >= Extras.Count) return false;
+            string label = null, help = null;
+            try { label = Extras[r.Extra].Label?.Invoke(); help = Extras[r.Extra].Help?.Invoke(); }
+            catch (Exception e) { CoopScript.Log("menu search: " + e.Message); }
+            return MenuModel.RowOnSearch(page, r.Category != null, MenuModel.SettingMatches(_settingsSearch, label, help, page));
+        }
 
         void Step(int by)
         {
@@ -577,15 +623,18 @@ namespace RDR2Coop.Mod
             var tabs = TabsNow();
             _tab = (_tab + by + tabs.Length) % tabs.Length;
             _category = null;
+            _settingsSearch = null;
+            _searchSettings = false;
             SidePanel.PageChanged(by);
             _selected = FirstIn(tabs[_tab]);
         }
 
-        /// <summary>Out of a Settings page, with the cursor on the page you came from.</summary>
+        /// <summary>Out of a Settings page or a search, with the cursor on the page you came from.</summary>
         void BackToPages()
         {
             string was = _category;
             _category = null;
+            _settingsSearch = null;
             SidePanel.PageChanged(-1);
             var rooms = _rooms;
             _selected = -1;
@@ -625,7 +674,9 @@ namespace RDR2Coop.Mod
                 if (_lastTabs != null && _lastTabs.Length != tabs.Length) _tab = MenuModel.TabAfterChange(_lastTabs, _tab, tabs);
                 _lastTabs = tabs;
                 if (_tab >= tabs.Length) _tab = 0;
-                SidePanel.Tabs(tabs, _tab, tabs[_tab] == MenuModel.Settings && _category != null ? "Settings: " + _category : null);
+                SidePanel.Tabs(tabs, _tab, tabs[_tab] == MenuModel.Settings
+                    ? _settingsSearch != null ? "Settings: Search: " + _settingsSearch : _category != null ? "Settings: " + _category : null
+                    : null);
 
                 var rows = RowsIn(tabs[_tab], rooms);
                 if (_note != null && Environment.TickCount > _noteUntil) _note = null;
@@ -635,7 +686,13 @@ namespace RDR2Coop.Mod
                     if (_filter.Length > 0) SidePanel.Note($"Showing names with \"{_filter}\". Press {PadInput.Label("F", "X")} to change it.");
                     if (_message != null) SidePanel.Note(_message);
                 }
-                if (rows.Count == 0 && _filter.Length == 0 && _message == null)
+                if (tabs[_tab] == MenuModel.Settings)
+                {
+                    if (_settingsSearch != null) SidePanel.Note($"Showing settings with \"{_settingsSearch}\". Press {PadInput.Label("F", "X")} to change it.");
+                    else if (_category == null) SidePanel.Note($"Press {PadInput.Label("F", "X")} to search every setting.");
+                    if (rows.Count == 0 && _settingsSearch != null) SidePanel.Note($"Nothing matches \"{_settingsSearch}\".");
+                }
+                if (rows.Count == 0 && _filter.Length == 0 && _message == null && _settingsSearch == null)
                     SidePanel.Note(tabs[_tab] == Session ? "Nothing to do here right now." : "Nothing here yet.");
 
                 int at = Math.Max(0, rows.IndexOf(_selected));
@@ -658,6 +715,7 @@ namespace RDR2Coop.Mod
 
                 var keys = new List<(string what, string key)> { ("Select", PadInput.Label("ENTER", "A")) };
                 if (tabs[_tab] == Games) { keys.Add(("Find a game", PadInput.Label("F", "X"))); keys.Add(("Look again", PadInput.Label("R", "Y"))); }
+                if (tabs[_tab] == MenuModel.Settings) keys.Add(("Find a setting", PadInput.Label("F", "X")));
                 keys.Add(("Close", PadInput.Label(_closeKey.ToString(), "B")));
                 SidePanel.Footer(keys, BuildInfo.Version + " - RDR2 Redux");
             }
@@ -735,6 +793,7 @@ namespace RDR2Coop.Mod
                 Blocked(r, out why);
                 string body = why != null ? why + "\n" + (help ?? "") : (help ?? r.Name);
                 if (Extras[r.Extra].Hold) body += " Hold " + PadInput.Label("Enter", "A") + " for a second.";
+                if (_settingsSearch != null && CategoryOf(r) != null) body += "\nIt's on the " + CategoryOf(r) + " page.";
                 return (Short(r.Name), body);
             }
             string where = r.Lan ? "on your home network" : "online";
