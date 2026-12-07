@@ -2679,11 +2679,18 @@ static partial class NetTests
         Check(SettingsCatalog.Find("Nosuchkey") == null, "an unknown key finds nothing");
         foreach (var pair in perCategory)
         {
-            int rows = pair.Value + (pair.Key == SettingsCatalog.Profile ? SettingsCatalog.ProfileRows : 0);
+            int rows = pair.Value + (pair.Key == SettingsCatalog.Profile ? SettingsCatalog.ProfileRows : 0)
+                                   + (pair.Key == SettingsCatalog.Enrage ? SettingsCatalog.EnrageRows : 0);
             Check(rows <= SettingsCatalog.MaxPerCategory, $"{pair.Key} has {rows} rows");
         }
         Check(SettingsCatalog.Summary(SettingsCatalog.Hosting).StartsWith("3 settings: "), "a summary counts: " + SettingsCatalog.Summary(SettingsCatalog.Hosting));
-        Check(SettingsCatalog.Categories.Length == 9, "9 categories: " + SettingsCatalog.Categories.Length);
+        Check(SettingsCatalog.Categories.Length == 10 && SettingsCatalog.Categories[9] == SettingsCatalog.Enrage, "the enRage page is the last category");
+        Check(SettingsCatalog.Summary(SettingsCatalog.Enrage).StartsWith("2 settings: health on name cards, dead man's card"),
+              "the enRage page counts its rows: " + SettingsCatalog.Summary(SettingsCatalog.Enrage));
+        Check(SettingsCatalog.HealthText(0) == "Off" && SettingsCatalog.HealthText(1) == "Bodyguards" && SettingsCatalog.HealthText(2) == "Everyone"
+              && SettingsCatalog.HealthText(-1) == "Everyone", "enRage health values read out");
+        Check(SettingsCatalog.CardText(0) == "Off" && SettingsCatalog.CardText(30) == "30 s", "the card time reads out");
+        Check(SettingsCatalog.CardChoices[0] == 0 && SettingsCatalog.CardChoices[SettingsCatalog.CardChoices.Length - 1] == 120, "Off to 120 s");
     }
 
     static void MenuTextRules()

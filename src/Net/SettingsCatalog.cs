@@ -18,13 +18,26 @@ namespace RDR2Coop.Net
         public const string Profile = "Profile", Hosting = "Hosting", Gameplay = "Gameplay", Law = "Law",
                             Story = "Story & missions", Hud = "HUD & menu", Partner = "Partner tools",
                             AdvWorld = "Advanced: shared world", AdvLook = "Advanced: partners' look",
-                            BodyguardTab = "Bodyguards";
+                            BodyguardTab = "Bodyguards", Enrage = "enRage";
 
-        public static readonly string[] Categories = { Profile, Hosting, Gameplay, Law, Story, Hud, Partner, AdvWorld, AdvLook };
+        public static readonly string[] Categories = { Profile, Hosting, Gameplay, Law, Story, Hud, Partner, AdvWorld, AdvLook, Enrage };
 
         /// <summary>The rows the Profile page adds beside its toggles: your name, your game's name, and the character
         /// your partners see.</summary>
         public const int ProfileRows = 3;
+
+        /// <summary>The enRage page's rows (Mod/EnrageOptions.cs): health on name cards, and a dead man's card time.</summary>
+        public const int EnrageRows = 2;
+
+        /// <summary>enRage's own HealthBars setting: 0 off, 1 bodyguards, 2 everyone (its default).</summary>
+        public static readonly string[] HealthChoices = { "Off", "Bodyguards", "Everyone" };
+
+        /// <summary>enRage's FallenCardSeconds setting: how long a dead nemesis's or bodyguard's card stays up.</summary>
+        public static readonly int[] CardChoices = { 0, 5, 15, 30, 60, 120 };
+
+        public static string HealthText(int v) => v >= 0 && v < HealthChoices.Length ? HealthChoices[v] : HealthChoices[2];
+
+        public static string CardText(int s) => s <= 0 ? "Off" : s + " s";
 
         /// <summary>No page may need more rows than the panel shows at once.</summary>
         public const int MaxPerCategory = 12;
@@ -115,6 +128,7 @@ namespace RDR2Coop.Net
                 if (names.Count < 3) names.Add(t.Label.ToLowerInvariant());
             }
             if (category == Profile) n += ProfileRows;
+            if (category == Enrage) { n += EnrageRows; names.Add("health on name cards"); names.Add("dead man's card"); }   // the page has no switches
             return n + (n == 1 ? " setting: " : " settings: ") + string.Join(", ", names) + (n > names.Count ? "..." : "");
         }
     }

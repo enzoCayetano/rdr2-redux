@@ -260,7 +260,7 @@ namespace RDR2Coop.Mod
 
         void Fall(Bodyguard m, long now)
         {
-            if (!EnrageCompanions.SkullCards) CoopScript.Say($"{m.Name} is dead.");   // with patch 0.7.8 enRage leaves a skull on his card instead
+            if (!EnrageCompanions.SkullCards || EnrageOptions.CardsOff) CoopScript.Say($"{m.Name} is dead.");   // with patch 0.7.8 enRage leaves a skull on his card instead
             CoopScript.Log("bodyguard: died: " + m.Name);
             m.Record.State = GuardState.Dead;
             m.Record.DiedDay = (int)(NowGameMinutes() / GuardRules.LaidUpMinutes);

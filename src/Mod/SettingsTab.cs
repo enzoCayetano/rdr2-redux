@@ -31,6 +31,7 @@ namespace RDR2Coop.Mod
                 ServerBrowser.Extras.Add(MenuExtra.Switch(() => row.Label, () => On(row), () => Flip(row), MenuExtra.Settings,
                     () => row.Help + (row.NextGame ? " Takes effect when you next host or join." : ""), category: row.Category));
             }
+            EnrageOptions.Register();
         }
 
         static void Text(string section, string key, string label, int max, Func<string> help)
