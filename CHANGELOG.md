@@ -5,6 +5,7 @@ the server's relay.py together with the mod.
 
 ## Unreleased
 - A downed partner's stand-in lies still in the game's own knocked-out pose instead of being knocked over again every second, and gets up with them; a duel loser falls and gets up the way the story's duels do; a partner at a poker table plays the game's own seated idles.
+- Sheriff's offices show a wanted poster on the wall while the posse is wanted: hold to read it (the rider in their current outfit, the reward and what witnesses saw) or tear yours down.
 
 ## 0.10.0-beta.20 (beta, 6 Dec 2026) - protocol 14
 - New `[Comfort]` switches, on by default: a dodge roll shrugs off bullets for a moment and spoils the aim of whoever is shooting at you, no more than once every 1.2 s (`CombatRolls`); searching a body and skinning play at nearly twice the speed (`FastLoot`); a whistle brings your horse from up to 120 m away instead of leaving it to walk from wherever it was (`HorseWhistleRange`); guns lose condition a quarter as fast (`SlowWeaponWear`).

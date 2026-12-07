@@ -153,6 +153,7 @@ namespace RDR2Coop.Mod
         readonly Disguise _disguise = new Disguise();
         readonly BountyHunts _hunts;
         readonly WantedBoards _boards = new WantedBoards();
+        readonly WantedPosters _posters = new WantedPosters();
         readonly LawSync _law;
         readonly LawSpawn _lawSpawn = new LawSpawn();
         readonly DoorSync _doors = new DoorSync();
@@ -1552,6 +1553,10 @@ namespace RDR2Coop.Mod
             _hunts.Tick(_link, myId, owner, _down.IsDown || _jobs.Book.Active || Activities.Busy || TableGames.Busy || _browser.IsOpen,
                         puppets, PossePeer, now);
             _boards.Tick(now);
+            _boards.Draw();
+            _posters.Tick(_boards, _hunts, _link, _link?.MyId ?? 0, RemotePuppet,
+                MissionProbe.InMissionScene || Cutscenes.Playing || _down.IsDown || Activities.Busy || TableGames.Busy || _browser.IsOpen || PickList.IsOpen,
+                now);
             CheckFriendlyFireLanded(me, now);
             Trace("tick: explosions");
             _explosions.Tick(_link, me, owner, puppets, id => _remotes.TryGetValue(id, out var x) && x.HasLast ? x.Last : (PlayerState?)null, now);
@@ -2253,6 +2258,7 @@ namespace RDR2Coop.Mod
             _law.Clear();
             _hunts.Clear();
             _boards.Clear();
+            _posters.Clear();
             _disguise.Disable();
             _loot.Clear();
             _localState = null;

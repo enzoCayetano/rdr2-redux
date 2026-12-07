@@ -14,10 +14,14 @@ namespace RDR2Coop.Mod
     {
         const float ReadMetres = 3f, LawmanWatchingMetres = 30f;
         const string Sepia = "MP_DeathTransition";
+        static readonly System.Drawing.Color
+            Paper = System.Drawing.Color.FromArgb(226, 232, 219, 186),
+            Ink = System.Drawing.Color.FromArgb(255, 38, 27, 17);
 
         int _double, _cam;
         long _untilMs;
         byte _myId;
+        BoardEntry _shown;
         Func<byte, Puppet> _puppetOf;
         public bool Showing { get; private set; }
 
@@ -127,14 +131,39 @@ namespace RDR2Coop.Mod
             CAM.RENDER_SCRIPT_CAMS(true, false, 600, true, false, 0);
             GRAPHICS.ANIMPOSTFX_PLAY(Sepia);
             Showing = true;
+            _shown = e;
             _untilMs = now + 8000;
             CoopScript.Log($"wanted board: portrait of {e.Name}, look 0x{e.LookSig:X8}{(e.FromHearsay ? " from hearsay" : "")}");
+        }
+
+        // The words on the poster, over the likeness: the game has no way to put them on the prop itself.
+        public void Draw()
+        {
+            if (!Showing || _shown == null) return;
+            var t = HuntBoardRules.PosterLines(_shown);
+            float y = 92f;
+            Ui.Centered(true);
+            try
+            {
+                Ui.Box(390f, y - 6f, 500f, 96f, Paper);
+                Ui.TextAt(t.Title, 640f, y, 0.62f, Ink, Ui.TitleFont, TextSide.Centre);
+                Ui.TextAt(t.Name, 640f, y + 34f, 0.42f, Ink, Ui.BodyFont, TextSide.Centre);
+                Ui.TextAt(t.Reward, 640f, y + 62f, 0.62f, Ink, Ui.TitleFont, TextSide.Centre);
+                float d = y + 108f;
+                foreach (string line in t.Details)
+                {
+                    Ui.TextAt(line, 640f, d, 0.30f, Ink, Ui.BodyFont, TextSide.Centre);
+                    d += 22f;
+                }
+            }
+            finally { Ui.Centered(false); }
         }
 
         public void End()
         {
             if (_cam != 0) { CAM.SET_CAM_ACTIVE(_cam, false); CAM.RENDER_SCRIPT_CAMS(false, false, 0, true, false, 0); CAM.DESTROY_CAM(_cam, false); _cam = 0; }
             GRAPHICS.ANIMPOSTFX_STOP(Sepia);
+            _shown = null;
             if (_double != 0)
             {
                 int ped = _double;

@@ -34,6 +34,21 @@ namespace RDR2Coop.Net
             return lines;
         }
 
+        // The four parts of a poster as it is read: the title, who it names, the reward, and what was seen.
+        public struct PosterText
+        {
+            public string Title, Name, Reward;
+            public List<string> Details;
+        }
+
+        public static PosterText PosterLines(BoardEntry e) => new PosterText
+        {
+            Title = "WANTED",
+            Name = e.Masked ? "unknown masked rider" : e.Name,
+            Reward = Dollars(e.BountyCents),
+            Details = Details(e),
+        };
+
         public static List<string> Lines(IList<BoardEntry> entries)
         {
             var all = new List<string>();

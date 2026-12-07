@@ -35,6 +35,7 @@ namespace RDR2Coop.Mod
         public void Close()
         {
             if (_postfx != null) { GRAPHICS.ANIMPOSTFX_STOP(_postfx); _postfx = null; }   // a test effect must not outlive the mod
+            DeleteProbe();
             _http?.Dispose();
             _http = null;
             DevActions.Close();
@@ -157,6 +158,9 @@ namespace RDR2Coop.Mod
                 case "vehicle":   // vehicle <model>: one parked 7 m ahead of us (a wagon for the partner bot's "driver" mode)
                     if (parts.Length >= 2) SpawnVehicle(parts[1]);
                     break;
+                case "poster":   // poster [<model>|here|off]: a wanted-poster prop a metre ahead, to find the model and a wall spot
+                    Poster(parts);
+                    break;
                 case "down":   // down: our player goes down (a partner can revive; up when no fight is near for 10 s)
                     CoopScript.Log("test bridge: down");
                     GoDown?.Invoke("test bridge");
@@ -200,6 +204,67 @@ namespace RDR2Coop.Mod
                     CoopScript.Log($"test bridge: unknown command '{verb}'");
                     break;
             }
+        }
+
+        static int _probePoster;   // the wanted-poster prop the poster command last made
+        static readonly string[] PosterModels = { "P_CS_WANTEDALIVE01X", "P_CS_WANTED_BOUNTY_2FOLD", "P_WANTEDPOSTER01X", "P_CS_WANTEDPOSTER01X" };
+
+        // poster [<model>|here|off]: the wanted-poster model by name, listed and spawned a metre ahead with its
+        // handle, or the last one put at the spot we face (its coordinates go into WantedPosterSites). A spotted
+        // prop is frozen where it is; its handle is only made to delete it, so nothing wraps an entity per command.
+        static void Poster(string[] parts)
+        {
+            if (parts.Length < 2) parts = new[] { parts[0], "here" };
+            string what = parts[1].ToLowerInvariant();
+            if (what == "off")
+            {
+                DeleteProbe();
+                CoopScript.Log("poster: probe removed");
+                return;
+            }
+            var me = Game.Player.Character;
+            if (me == null || !me.Exists()) return;
+            if (what == "here")
+            {
+                if (_probePoster == 0 || !ENTITY.DOES_ENTITY_EXIST(_probePoster)) { CoopScript.Log("poster: no model yet; poster <model> first"); return; }
+                var spot = me.Position + me.ForwardVector * 0.35f;
+                spot.Z += 0.6f;
+                ENTITY.SET_ENTITY_COORDS(_probePoster, spot.X, spot.Y, spot.Z, false, false, false, false);
+                ENTITY.SET_ENTITY_HEADING(_probePoster, me.Heading + 180f);
+                CoopScript.Log($"poster spot: {spot.X:0.00} {spot.Y:0.00} {spot.Z:0.00} heading {me.Heading + 180f:0.0} (at {me.Position.X:0.0} {me.Position.Y:0.0} {me.Position.Z:0.0})");
+                return;
+            }
+            if (what == "list")
+            {
+                foreach (string candidate in PosterModels)
+                {
+                    uint hash = MISC.GET_HASH_KEY(candidate);
+                    CoopScript.Log($"poster list: {candidate} 0x{hash:X8} valid {STREAMING.IS_MODEL_VALID(hash)} in cdimage {STREAMING.IS_MODEL_IN_CDIMAGE(hash)}");
+                }
+                return;
+            }
+            uint model = MISC.GET_HASH_KEY(parts[1]);
+            CoopScript.Log($"poster: {parts[1]} 0x{model:X8} valid {STREAMING.IS_MODEL_VALID(model)}");
+            if (!STREAMING.IS_MODEL_VALID(model)) return;
+            DeleteProbe();
+            if (!Peds.Load(model)) { CoopScript.Log($"poster: {parts[1]} won't load"); return; }
+            var at = me.Position + me.ForwardVector * 1.2f;
+            at.Z += 0.6f;
+            int obj = OBJECT.CREATE_OBJECT(model, at, false, false, true, false, true);
+            STREAMING.SET_MODEL_AS_NO_LONGER_NEEDED(model);
+            if (obj == 0) { CoopScript.Log($"poster: {parts[1]} refused to spawn"); return; }
+            ENTITY.SET_ENTITY_AS_MISSION_ENTITY(obj, false, true);
+            ENTITY.FREEZE_ENTITY_POSITION(obj, true);
+            _probePoster = obj;
+            CoopScript.Log($"poster: {parts[1]} spawned as {obj} ahead of us");
+        }
+
+        static void DeleteProbe()
+        {
+            int obj = _probePoster;
+            _probePoster = 0;
+            if (obj == 0 || !ENTITY.DOES_ENTITY_EXIST(obj)) return;
+            unsafe { OBJECT.DELETE_OBJECT(&obj); }
         }
 
         static void SpawnVehicle(string name)
