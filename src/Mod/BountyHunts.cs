@@ -476,7 +476,9 @@ namespace RDR2Coop.Mod
         const long DayMs = 2880000;
         long _tornAtMs = long.MinValue;
 
-        public bool CanTear(long now) => now - _tornAtMs >= DayMs;
+        // Never torn (long.MinValue) counts as days ago: subtracting it overflows and reads as "torn a
+        // moment ago", which kept the poster up and the tear row away for the whole session (Dec 6).
+        public bool CanTear(long now) => _tornAtMs == long.MinValue || now - _tornAtMs >= DayMs;
 
         public void Tear(long now)
         {
