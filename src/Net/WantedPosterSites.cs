@@ -23,7 +23,7 @@ namespace RDR2Coop.Net
             // Recorded in game with `poster record` (see .plans/2026-12-06-wanted-posters.md).
             new Spot("Valentine sheriff", -274.33f, 802.69f, 119.90f, 186.9f),
             new Spot("Rhodes sheriff", 1353.80f, -1303.90f, 77.37f, 140f),
-            new Spot("Saint Denis police", 2520.44f, -1309.52f, 48.98f, 0f),
+            new Spot("Saint Denis police", 2513.32f, -1304.58f, 49.70f, -177.9f),
             new Spot("Strawberry sheriff", -1810.93f, -349.49f, 164.66f, 0f),
             new Spot("Blackwater police", -762.40f, -1269.26f, 44.07f, 0f),
             new Spot("Tumbleweed sheriff", -5527.66f, -2953.76f, -0.70f, 0f),
