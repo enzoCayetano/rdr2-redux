@@ -235,6 +235,8 @@ namespace RDR2Coop.Mod
                 int who = PLAYER.PLAYER_PED_ID();
                 ENTITY.SET_ENTITY_COORDS(who, eye.X, eye.Y, eye.Z, false, false, false, false);
                 ENTITY.SET_ENTITY_HEADING(who, ph + 180f);
+                CAM.SET_GAMEPLAY_CAM_RELATIVE_HEADING(0f, 2f);   // the camera keeps its old facing otherwise
+                CAM.SET_GAMEPLAY_CAM_RELATIVE_PITCH(-8f, 2f);
                 CoopScript.Log($"poster look: from {eye.X:0.00} {eye.Y:0.00} {eye.Z:0.00} facing {ph + 180f:0.0} at paper {pp.X:0.00} {pp.Y:0.00} {pp.Z:0.00} heading {ph:0.0}");
                 return;
             }
