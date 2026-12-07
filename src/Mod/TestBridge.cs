@@ -239,16 +239,19 @@ namespace RDR2Coop.Mod
                     ENTITY.FREEZE_ENTITY_POSITION(_probePoster, true);
                 }
                 int who = PLAYER.PLAYER_PED_ID();
-                float up = 1.35f;
-                if (parts.Length >= 3) float.TryParse(parts[2], NumberStyles.Float, CultureInfo.InvariantCulture, out up);
-                float h = ENTITY.GET_ENTITY_HEADING(who);
-                float rad = h * (float)Math.PI / 180f;
-                var p = ENTITY.GET_ENTITY_COORDS(who, true, true);
-                var spot = new Vector3(p.X + (float)Math.Sin(rad) * 0.75f, p.Y + (float)Math.Cos(rad) * 0.75f, p.Z + up);
+                // Where the camera looks, not where the body faces: the two differ as soon as the player
+                // turns their head, and a spot has to land under the crosshair the person is aiming at.
+                float dist = 1.60f;
+                if (parts.Length >= 3) float.TryParse(parts[2], NumberStyles.Float, CultureInfo.InvariantCulture, out dist);
+                var cam = CAM.GET_GAMEPLAY_CAM_COORD();
+                var rot = CAM.GET_GAMEPLAY_CAM_ROT(2);
+                float rad = rot.Z * (float)Math.PI / 180f;
+                var spot = new Vector3(cam.X + (float)Math.Sin(rad) * dist, cam.Y + (float)Math.Cos(rad) * dist, cam.Z - 0.10f);
                 ENTITY.SET_ENTITY_COORDS(_probePoster, spot.X, spot.Y, spot.Z, false, false, false, false);
-                ENTITY.SET_ENTITY_HEADING(_probePoster, h + 180f);
+                ENTITY.SET_ENTITY_HEADING(_probePoster, rot.Z + 180f);
+                var p = ENTITY.GET_ENTITY_COORDS(who, true, true);
                 string town = PosseJobSites.Drop(CoopScript.ToNet(p)).Name;
-                CoopScript.Log($"poster record: new Spot(\"{town}\", {spot.X:0.00}f, {spot.Y:0.00}f, {spot.Z:0.00}f, {h + 180f:0.0}f),");
+                CoopScript.Log($"poster record: new Spot(\"{town}\", {spot.X:0.00}f, {spot.Y:0.00}f, {spot.Z:0.00}f, {rot.Z + 180f:0.0}f),");
                 return;
             }
             // poster look: stand 3 m in front of the probe paper, facing it, so a screenshot frames it and its wall
