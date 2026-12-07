@@ -166,7 +166,9 @@ before releasing.
 
 ## Releasing
 
-No release has been published yet. When you make one:
+Releases live on the repository's Releases page. The newest is published as latest, not as a pre-release:
+`docs/index.html`, `docs/guide.html`, `docs/app.js` and `Updater.cs` all read `releases/latest`, which a
+pre-release is left out of. The "beta" in the version is enough to say it isn't stable. To make one:
 
 1. Release the number already in `VERSION`: pick one bump for the release and write it with its
    CHANGELOG.md entry (`AGENTS.md` › Every release). The fork has its own version line, not
