@@ -55,7 +55,8 @@ namespace RDR2Coop.Mod
         volatile string _available, _note;
         volatile string _other;   // the other channel's version (stable on a beta, the beta on stable), for the menu's switch
         volatile bool _busy, _done;
-        volatile bool _bundle;   // the offer needs the release zip (a newer Api, loader new enough, Core, runtime), not just the dll
+        volatile bool _bundle;   // the offer needs the release zip (a newer Api, Core, runtime), not just the dll
+        volatile string _bundleOf;   // the version that offer is for: a channel switch of another version is a plain file swap
         volatile string _installed, _installedKind;   // what the last download put in place (an update or a switch)
 #if !NET48
         volatile bool _reloadPending, _forceReload, _reloadTriggered;
@@ -134,6 +135,7 @@ namespace RDR2Coop.Mod
                     _available = _installed = ready;
                     _installedKind = "bundle";
                     _bundle = _done = true;   // nothing to download again this session
+                    _bundleOf = ready;
                     _note = $"Co-op {ready} downloaded: restart the game to finish the update";
                 }
                 else if (ready != null)
@@ -266,9 +268,10 @@ namespace RDR2Coop.Mod
                 string text = Encoding.UTF8.GetString(Get(Releases + path));
                 if (!UpdateCheck.Parse(text, out string v, out _, out _)) { CoopScript.Log($"update check: {path} not understood"); return null; }
                 if (!UpdateCheck.Newer(v, BuildInfo.Version)) { if (!_quiet) CoopScript.Log($"update check: {v} is the newest ({path}); this is {BuildInfo.Version}"); return null; }
-                if (!NeedsZip(text)) { _bundle = false; return v; }
+                if (!NeedsZip(text)) { _bundle = false; _bundleOf = null; return v; }
 #if !NET48
                 _bundle = true;   // downloaded and staged by the mod, moved in by the loader at the next start
+                _bundleOf = v;
                 return v;
 #else
                 if (_zipSaid == v) return null;
@@ -382,7 +385,7 @@ namespace RDR2Coop.Mod
                 try
                 {
 #if !NET48
-                    if (_bundle) { InstallBundle(v, what); return; }
+                    if (v == _bundleOf) { InstallBundle(v, what); return; }   // per version: a switch is never a bundle
 #endif
                     byte[] dll = Get($"{Releases}/download/v{v}/{Asset}"), sig = Get($"{Releases}/download/v{v}/{Asset}.sig");
                     if (!UpdateCheck.Verify(dll, sig, UpdateCheck.ReleaseKey))
@@ -452,7 +455,7 @@ namespace RDR2Coop.Mod
                     CoopScript.Log($"update: {v} refused, signature doesn't match the release key");
                     return;
                 }
-                BundleStage.Stage(zip, game, v);
+                BundleStage.Stage(zip, game, v, BuildInfo.Version);
                 try   // no way back across an Api change: the old dll could not run on the new one
                 {
                     File.Delete(PrevPath);
@@ -460,11 +463,15 @@ namespace RDR2Coop.Mod
                 }
                 catch (Exception e) { CoopScript.Log("update: couldn't drop the old copy kept for going back: " + e.Message); }
                 if (!BundleStage.SwapLoader(game, DateTime.UtcNow.Ticks))
-                    CoopScript.Log($"update: the new loader isn't in place yet ({PendingDir} is written); the next start tries again");
+                {
+                    CoopScript.Log($"update: the new loader isn't in place yet ({BundleStage.PendingDir} is written); the next start tries again");
+                    _note = $"Co-op {v} downloaded: restart the game, and once more if it still shows {BuildInfo.Version}";
+                }
+                else
+                    _note = $"Co-op {v} downloaded: restart the game to finish the update";
                 _installed = v;
                 _installedKind = what;
                 _done = true;
-                _note = $"Co-op {v} downloaded: restart the game to finish the update";
                 CoopScript.Log($"{what}: staged {v} in {PendingDir} ({zip.Length} bytes, signature good)");
             }
             catch (Exception e)

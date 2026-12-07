@@ -30,7 +30,8 @@ namespace RDR2Coop.Net
         }
 
         // Deletes an older staging, extracts every entry StagedPath accepts, then writes "ready" last.
-        public static void Stage(byte[] zip, string gameDir, string version)
+        // fromVersion: the mod build this was staged on, so the loader can drop it when a newer install landed since.
+        public static void Stage(byte[] zip, string gameDir, string version, string fromVersion)
         {
             string pending = Path.Combine(Path.GetFullPath(gameDir), PendingDir);
             if (Directory.Exists(pending)) Directory.Delete(pending, true);
@@ -48,7 +49,8 @@ namespace RDR2Coop.Net
                 }
                 if (!asi) throw new IOException("no RDR2Coop.asi in the zip");
             }
-            File.WriteAllText(Path.Combine(pending, ReadyFile), version);
+            File.WriteAllText(Path.Combine(pending, "from"), fromVersion ?? "");
+            File.WriteAllText(Path.Combine(pending, ReadyFile), version);   // last: nothing counts as staged before this
         }
 
         static void Extract(ZipArchiveEntry e, string root, string rel)

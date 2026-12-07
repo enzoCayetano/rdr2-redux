@@ -2342,18 +2342,19 @@ static partial class NetTests
             System.IO.Directory.CreateDirectory(pending);
             System.IO.File.WriteAllText(System.IO.Path.Combine(pending, "left-behind.dll"), "old");
 
-            BundleStage.Stage(zip, g, "0.10.0-beta.99");
+            BundleStage.Stage(zip, g, "0.10.0-beta.99", "0.10.0-beta.98");
             Check(System.IO.File.ReadAllText(System.IO.Path.Combine(pending, "RDR2Coop", "RDR2Coop.Core.dll")) == "core", "the Core dll is staged");
             Check(System.IO.File.ReadAllText(System.IO.Path.Combine(pending, "RDR2Coop", "runtime", "9.0.0", "libcoreclr.so")) == "runtime", "the runtime is staged");
             Check(System.IO.File.ReadAllText(System.IO.Path.Combine(pending, "RDR2Coop.asi")) == "asi-new", "the loader is staged");
             Check(BundleStage.Ready(g) == "0.10.0-beta.99", "ready holds the version");
+            Check(System.IO.File.ReadAllText(System.IO.Path.Combine(pending, "from")).Trim() == "0.10.0-beta.98", "the build it was staged over is kept, so a newer install drops it");
             Check(!System.IO.File.Exists(System.IO.Path.Combine(pending, "scripts", "RDR2Coop.ini")), "the ini is not staged");
             Check(!System.IO.File.Exists(System.IO.Path.Combine(pending, "left-behind.dll")), "an older staging is gone");
 
             string noAsi = System.IO.Path.Combine(g, "noasi");
             System.IO.Directory.CreateDirectory(noAsi);
             bool threw = false;
-            try { BundleStage.Stage(MakeZip(new[] { "RDR2Redux/RDR2Coop/RDR2Coop.Core.dll" }, new[] { "core" }), noAsi, "0.10.0-beta.100"); }
+            try { BundleStage.Stage(MakeZip(new[] { "RDR2Redux/RDR2Coop/RDR2Coop.Core.dll" }, new[] { "core" }), noAsi, "0.10.0-beta.100", "0.10.0-beta.99"); }
             catch (System.IO.IOException) { threw = true; }
             Check(threw, "a zip without the loader is refused");
             Check(BundleStage.Ready(noAsi) == null, "nothing is ready after a refused zip");

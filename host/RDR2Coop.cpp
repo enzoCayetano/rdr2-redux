@@ -172,15 +172,52 @@ void PruneTree(const std::wstring& dir)
     RemoveDirectoryW(dir.c_str());
 }
 
+// Deletes from `live` everything `incoming` doesn't have: the new runtime replaces the old one whole (an older
+// version folder must not pile up), but nothing the new set still needs is deleted first, so a retry after a
+// failed move can't wipe files that already landed.
+void PruneMissing(const std::wstring& live, const std::wstring& incoming)
+{
+    WIN32_FIND_DATAW fd;
+    HANDLE h = FindFirstFileW((live + L"*").c_str(), &fd);
+    if (h == INVALID_HANDLE_VALUE) return;
+    do {
+        if (!wcscmp(fd.cFileName, L".") || !wcscmp(fd.cFileName, L"..")) continue;
+        std::wstring p = live + fd.cFileName, q = incoming + fd.cFileName;
+        bool there = GetFileAttributesW(q.c_str()) != INVALID_FILE_ATTRIBUTES;
+        if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) { if (there) PruneMissing(p + L"\\", q + L"\\"); else DeleteTree(p + L"\\"); }
+        else if (!there) DeleteFileW(p.c_str());
+    } while (FindNextFileW(h, &fd));
+    FindClose(h);
+}
+
+// The first line of a small text file (UTF-8, ASCII in practice), or false when it isn't there.
+bool ReadLineA(const std::wstring& path, std::string& out)
+{
+    FILE* f = _wfopen(path.c_str(), L"r");
+    if (!f) return false;
+    char buf[128];
+    out.clear();
+    if (fgets(buf, sizeof buf, f)) out = buf;
+    fclose(f);
+    while (!out.empty() && (out.back() == '\r' || out.back() == '\n' || out.back() == ' ')) out.pop_back();
+    return !out.empty();
+}
+
 bool g_updateFailed;
 
 bool ApplyPending()
 {
-    std::wstring pending = g_base + L"RDR2Coop.pending\\", ready = pending + L"ready";
-    if (GetFileAttributesW(ready.c_str()) == INVALID_FILE_ATTRIBUTES) return true;
-    char v[64] = "";
-    if (FILE* f = _wfopen(ready.c_str(), L"r")) { if (!fgets(v, sizeof v, f)) v[0] = 0; fclose(f); }
-    for (char* p = v; *p; p++) if (*p == '\r' || *p == '\n') { *p = 0; break; }
+    std::wstring pending = g_base + L"RDR2Coop.pending\\", readyPath = pending + L"ready";
+    std::string v, from, installed;
+    if (!ReadLineA(readyPath, v)) return true;   // nothing staged, or half-written (ready goes last)
+    // Staged by the mod against a certain installed build: if the install changed since (a newer setup or zip
+    // unpacked over it), this update is older than what is there and must not be applied.
+    if (ReadLineA(pending + L"from", from) && ReadLineA(g_base + L"RDR2Coop\\RDR2Coop.dll.version", installed) && from != installed)
+    {
+        Log("update: dropped %s, staged over %s but %s is installed now", v.c_str(), from.c_str(), installed.c_str());
+        DeleteTree(pending);
+        return true;
+    }
     // The new loader goes in first: when the mod couldn't swap it in last session (a lock, a crash), the rest
     // must not run on the old loader.
     std::wstring stagedAsi = pending + L"RDR2Coop.asi", loadedAsi = g_base + L"RDR2Coop.asi";
@@ -195,12 +232,12 @@ bool ApplyPending()
             return false;
         }
     }
-    // The runtime is replaced whole: a clean copy, so older versions don't pile up beside the new one (setup.py's rule).
-    if (GetFileAttributesW((pending + L"RDR2Coop\\runtime\\").c_str()) != INVALID_FILE_ATTRIBUTES) DeleteTree(g_base + L"RDR2Coop\\runtime\\");
+    std::wstring newRuntime = pending + L"RDR2Coop\\runtime\\", liveRuntime = g_base + L"RDR2Coop\\runtime\\";
+    if (GetFileAttributesW(newRuntime.c_str()) != INVALID_FILE_ATTRIBUTES) PruneMissing(liveRuntime, newRuntime);
     if (!MoveTree(pending + L"RDR2Coop\\", g_base + L"RDR2Coop\\")) return false;
-    DeleteFileW(ready.c_str());
+    DeleteFileW(readyPath.c_str());
     PruneTree(pending);
-    Log("update: applied %s", v);
+    Log("update: applied %s", v.c_str());
     return true;
 }
 
