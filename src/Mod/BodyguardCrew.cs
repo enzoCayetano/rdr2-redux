@@ -238,6 +238,15 @@ namespace RDR2Coop.Mod
             CheckSlots(0);
         }
 
+        /// <summary>Testing only (the dev bridge): hire a man the way the menu row does, and let him go again.</summary>
+        public void DevHire(long now) => Hire(now);
+
+        /// <summary>Testing only (the dev bridge): drop every man without saving anything to the fallen list.</summary>
+        public void DevLetGo()
+        {
+            foreach (var m in _men) m.WantsRelease = true;
+        }
+
         int SpawnCap() => GuardRules.SpawnCap(EnrageCompanions.CampCompanions());
 
         public void Draw(bool menusOpen) => _men.ForEach(m => m.Draw(menusOpen, EnrageCompanions.PatchHere));

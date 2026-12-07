@@ -107,6 +107,13 @@ namespace RDR2Coop.Mod
                         int n = Looks.LogComponents(PLAYER.PLAYER_PED_ID());
                         return Done("pieces", n);
                     }
+                case "/bodyguard/hire":   // testing aid: hire a man, or let them all go
+                    {
+                        if (q.Q("letgo", "0") == "1") { _crew.DevLetGo(); Log("dev bridge: bodyguard let go"); return Done("letgo", 1); }
+                        _crew.DevHire(_clock.ElapsedMilliseconds);
+                        Log("dev bridge: bodyguard hired");
+                        return Done("hired", 1);
+                    }
                 case "/world/hide-standins":   // test aid: hide every partner's stand-in as a cutscene could (ShowStandIn brings them back)
                     {
                         int n = 0;

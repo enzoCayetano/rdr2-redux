@@ -21,9 +21,10 @@ namespace RDR2Coop.Net
         public static bool WantsWinter(bool wearingWinter, float celsius) =>
             celsius <= ColdCelsius || wearingWinter && celsius <= WarmCelsius;
 
-        // Outer winter articles copied from the player's own outfit (the meta component categories the game
-        // hands back for them): coat, hat and gloves, and a vest or poncho over the coat.
-        public static readonly uint[] WinterArticles = { 0x7E5AFAFFu, 0xEB79D1D6u, 0x9D9EF5BCu, 0x1DB84511u, 0x4C0BE70Fu };
+        // Outer winter articles copied from the player's own outfit, read off the game's own categories while
+        // wearing a winter coat in the cold: the coat and the gloves. A hat is not listed because the game hands
+        // that category back as a hash this build has not named yet.
+        public static readonly uint[] WinterArticles = { 0x3EDBFBFDu, 0xFA59D35Eu };
 
         public static bool IsWinterArticle(uint category)
         {
