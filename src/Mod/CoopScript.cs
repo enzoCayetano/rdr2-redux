@@ -937,7 +937,7 @@ namespace RDR2Coop.Mod
                 if (_lastSessionCrashed)
                 {
                     _lastSessionCrashed = false;   // once, on the first tick: the feed is ready here, not in the constructor
-                    Say("Co-op: the game didn't close normally last time. If it crashed, press F10 twice > More > Save logs to the Desktop and attach the zip to an issue.", standing: true);
+                    Say("Co-op: the game didn't close normally last time. If it crashed, press F10 twice > Misc > Save logs to the Desktop and attach the zip to an issue.", standing: true);
                 }
                 PosseHud.BeginFrame();
                 PartyList.BeginFrame();

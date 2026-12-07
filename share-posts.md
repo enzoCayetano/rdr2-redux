@@ -210,7 +210,7 @@ Run the installer again and compare the password with the host. Hosting requires
 Have that guest load their own save from [b]Chapter 2 or later[/b], then rejoin.
 
 [b]Still stuck?[/b]
-Press [b]F10 twice -> More -> Save logs to the Desktop[/b]. Open [url=https://github.com/enzoCayetano/rdr2-redux/issues]an issue for this fork[/url] and attach the resulting log ZIP. Include your release version, whether you are hosting or joining, which connection method you used, and what happened. Do not post your room password or private invitation links.
+Press [b]F10 twice -> Misc -> Save logs to the Desktop[/b]. Open [url=https://github.com/enzoCayetano/rdr2-redux/issues]an issue for this fork[/url] and attach the resulting log ZIP. Include your release version, whether you are hosting or joining, which connection method you used, and what happened. Do not post your room password or private invitation links.
 ```
 
 ### 8. Updates, removal and credits
@@ -272,7 +272,7 @@ Latest release: https://github.com/enzoCayetano/rdr2-redux/releases
 Source: https://github.com/enzoCayetano/rdr2-redux
 Report a problem: https://github.com/enzoCayetano/rdr2-redux/issues
 
-For a bug report, include your mod version, mission or activity, whether you hosted or joined, and whether you used Playit or Tailscale. F10 twice > More > Save logs to the Desktop collects the logs.
+For a bug report, include your mod version, mission or activity, whether you hosted or joined, and whether you used Playit or Tailscale. F10 twice > Misc > Save logs to the Desktop collects the logs.
 
 #RDR2 #RedDeadRedemption2 #Coop
 ```
@@ -284,7 +284,7 @@ https://github.com/enzoCayetano/rdr2-redux/blob/main/INSTALL-GUIDE.md
 
 Download and follow the host/friend setup steps above.
 
-This is RDR2 Redux, based on Erekle's fork of BigCheeseThe3st's RDR2 Co-op. Early beta: please report this fork's bugs at https://github.com/enzoCayetano/rdr2-redux/issues and include your version and logs. F10 twice > More > Save logs to the Desktop collects them.
+This is RDR2 Redux, based on Erekle's fork of BigCheeseThe3st's RDR2 Co-op. Early beta: please report this fork's bugs at https://github.com/enzoCayetano/rdr2-redux/issues and include your version and logs. F10 twice > Misc > Save logs to the Desktop collects them.
 ```
 
 ### Tags
@@ -391,7 +391,7 @@ Tailscale: everyone installs it and signs in to their own account. The host shar
 [url=https://github.com/enzoCayetano/rdr2-redux/blob/main/INSTALL-GUIDE.md]Detailed host/friend instructions, Linux/Proton steps and troubleshooting[/url]
 
 [b]Support and source[/b]
-[url=https://github.com/enzoCayetano/rdr2-redux/issues]Report this fork's bugs here[/url]. Include your version, mission/activity, host or guest role, connection method and logs. F10 twice > More > Save logs to the Desktop collects them.
+[url=https://github.com/enzoCayetano/rdr2-redux/issues]Report this fork's bugs here[/url]. Include your version, mission/activity, host or guest role, connection method and logs. F10 twice > Misc > Save logs to the Desktop collects them.
 
 [url=https://github.com/enzoCayetano/rdr2-redux]Source code and release details[/url] - GPL-3.0.
 Requires ScriptHookRDR2 by Alexander Blade; the installer sets it up if missing.
