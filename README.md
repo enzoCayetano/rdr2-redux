@@ -13,7 +13,7 @@ Unofficial mod, early beta, built on ScriptHookRDR2, so it runs alongside other 
 
 ## Requirements
 
-**Required:** ScriptHookRDR2 (https://www.dev-c.com/rdr2/scripthookrdr2/). The setup downloads it if
+**Required:** [ScriptHookRDR2](https://www.dev-c.com/rdr2/scripthookrdr2/). The setup downloads it if
 it's missing. The mod brings its own .NET and script host, so install nothing else for it; the setup
 switches ScriptHookRDR2DotNet off if it finds it.
 
