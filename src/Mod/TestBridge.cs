@@ -222,6 +222,19 @@ namespace RDR2Coop.Mod
                 CoopScript.Log("poster: probe removed");
                 return;
             }
+            // poster at <x> <y> <z> <heading>: the paper by hand, to find the wall offset before the spot is fixed
+            if (what == "at" && parts.Length >= 6
+                && float.TryParse(parts[2], NumberStyles.Float, CultureInfo.InvariantCulture, out float ax)
+                && float.TryParse(parts[3], NumberStyles.Float, CultureInfo.InvariantCulture, out float ay)
+                && float.TryParse(parts[4], NumberStyles.Float, CultureInfo.InvariantCulture, out float az)
+                && float.TryParse(parts[5], NumberStyles.Float, CultureInfo.InvariantCulture, out float ah))
+            {
+                if (_probePoster == 0 || !ENTITY.DOES_ENTITY_EXIST(_probePoster)) { CoopScript.Log("poster: no model yet; poster <model> first"); return; }
+                ENTITY.SET_ENTITY_COORDS(_probePoster, ax, ay, az, false, false, false, false);
+                ENTITY.SET_ENTITY_HEADING(_probePoster, ah);
+                CoopScript.Log($"poster at: {ax:0.00} {ay:0.00} {az:0.00} heading {ah:0.0}");
+                return;
+            }
             var me = Game.Player.Character;
             if (me == null || !me.Exists()) return;
             if (what == "here")
