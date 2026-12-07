@@ -18,7 +18,7 @@ RDR2 Redux - installing on Windows
      (downloaded from dev-c.com and checksum-checked), installs the co-op
      mod with its own .NET, opens Windows Firewall for hosts, removes any
      older scripts\RDR2Coop.dll, and disables ScriptHookRDRDotNet.asi (.off).
-4. Start the game and load a story save (guests: Chapter 2 or later).
+4. Start the game and load a story save (any chapter, guests too).
    F10 shows the co-op status and menu.
 
 Run RDR2ReduxSetup.exe again to change your settings, update, or click

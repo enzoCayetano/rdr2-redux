@@ -722,7 +722,7 @@ static class Setup
             };
             _guestRadio = new RadioButton
             {
-                Text = "I am JOINING a friend  (guest — load a save past Chapter 1)",
+                Text = "I am JOINING a friend  (guest - any save works)",
                 Dock = DockStyle.Top,
                 Height = 25,
                 Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
@@ -1178,7 +1178,7 @@ static class Setup
                             : "Installation complete!\n\n" +
                               "Next steps (Friend):\n" +
                               "1. Wait for the host to load into Story Mode.\n" +
-                              "2. Launch RDR2 and load a Story Mode save PAST Chapter 1 (Chapter 2+).\n" +
+                              "2. Launch RDR2 and load any Story Mode save (Chapter 1 works too).\n" +
                               "3. You will connect automatically if you entered their address, or press F10 twice -> F in game to type it.";
                         MessageBox.Show(this, nextSteps, "RDR2 Redux Installed", MessageBoxButtons.OK, MessageBoxIcon.Information);
                     }));
