@@ -11,8 +11,6 @@ Unofficial mod, early beta, built on ScriptHookRDR2, so it runs alongside other 
 [![Licence: GPL-3.0](https://img.shields.io/badge/licence-GPL--3.0-555)](LICENSE)
 [![Website](https://img.shields.io/badge/website-enzocayetano.github.io%2Frdr2--redux-555)](https://enzocayetano.github.io/rdr2-redux/)
 
-![Two players at a camp, with the partner's name over them](art/screenshots/coop-partner.jpg)
-
 ## Requirements
 
 **Required:** ScriptHookRDR2 (https://www.dev-c.com/rdr2/scripthookrdr2/). The setup downloads it if
