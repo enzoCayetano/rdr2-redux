@@ -43,6 +43,7 @@ static partial class NetTests
         Run("HUD motion: reveal, glide, angle, stack shift, line fade", () => MotionTests.Run(Check));
         Run("partner visuals: reloads play once, drunkenness is sent and lapses", () => PartnerVisualTests.Run(Check));
         Run("mission card: won, failed, retried, replayed, message and timing", () => MissionCardTests.Run(Check));
+        Run("mission titles: script name to in-game title", () => MissionTitlesTests.Run(Check));
         Run("downed panel: timer, revive, getting up, nearest partner", () => DownedPanelTests.Run(Check));
         Run("dev bridge: game actions accept named commands and bounded arguments", () => DevActionTests.Run(Check));
         Run("cheats: who may, hours, cash steps, spawn presets and the spawn cap", () => CheatRulesTests.Run(Check));
