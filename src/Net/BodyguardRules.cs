@@ -13,6 +13,25 @@ namespace RDR2Coop.Net
         public const int WalkAwayMs = 15000;         // deleted after this even if still nearby
         public const float GoneDistance = 60f;       // deleted once this far from the player and off screen
 
+        public const float ColdCelsius = 0f;         // the spot this cold and he wants winter clothes
+        public const float WarmCelsius = 3f;         // and this warm before he takes them off again
+
+        /// <summary>Winter clothes on below 0 °C and off above 3 °C; in between he keeps what he has, so riding
+        /// along the snow line does not have him changing clothes every few seconds.</summary>
+        public static bool WantsWinter(bool wearingWinter, float celsius) =>
+            celsius <= ColdCelsius || wearingWinter && celsius <= WarmCelsius;
+
+        // Outer winter articles copied from the player's own outfit (the meta component categories the game
+        // hands back for them): coat, hat and gloves, and a vest or poncho over the coat.
+        public static readonly uint[] WinterArticles = { 0x7E5AFAFFu, 0xEB79D1D6u, 0x9D9EF5BCu, 0x1DB84511u, 0x4C0BE70Fu };
+
+        public static bool IsWinterArticle(uint category)
+        {
+            for (int i = 0; i < WinterArticles.Length; i++)
+                if (WinterArticles[i] == category) return true;
+            return false;
+        }
+
         // Alone: nobody else is in our game, and we are not a guest in someone else's. No link at all (solo or a
         // failed connection) counts, and so does hosting with an empty roster. The bodyguard exists for this only.
         public static bool Alone(bool linked, bool connected, bool host, int rosterCount) =>

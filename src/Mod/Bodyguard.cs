@@ -64,6 +64,10 @@ namespace RDR2Coop.Mod
         bool _masked;            // his bandana is up, mirroring the player's
         bool _maskTold;          // the no-mask-piece log is once a mask, not every half second
         long _lastMask = -1000;
+        bool _winter;                                   // it is freezing where the player stands
+        readonly List<MetaTag> _winterKit = new List<MetaTag>();   // the player's own coat, hat and gloves
+        bool _wantWinterKit;     // freeze seen while his saved look was still being captured: copy the kit after
+        long _lastWinter = -1000;
         bool _confirmLetGo;
         HoldFire _hold = new HoldFire();
 
@@ -146,13 +150,15 @@ namespace RDR2Coop.Mod
             _rideInUntil = 0; _lastRideIn = -10000;
             _horseDeadAt = -1;
             _captureAt = _applyAt = _reviveAt = _reviveLeftAt = -1;
+            _winterKit.Clear(); _wantWinterKit = false;
             if (Record.Look.Tags == null || Record.Look.Tags.Count == 0)
             {
                 // The meta outfit hash comes back 0 for these travellers, and a ped spawned this frame has no
                 // components to read yet, so his whole look is captured a second later (Tick).
                 _captureAt = now + 1000;
+                _wantWinterKit = _winter;   // freezing on arrival: his frost kit follows once his own look is saved
             }
-            else { Looks.Apply(ped, Record.Look); _applyAt = now + 1000; }   // again after the game has dressed him
+            else { Dress(); _applyAt = now + 1000; }   // again after the game has dressed him
             SetUp();
             _blip = MAP.BLIP_ADD_FOR_ENTITY(MISC.GET_HASH_KEY("BLIP_STYLE_FRIENDLY"), ped);
             if (_blip != 0) { MAP._SET_BLIP_NAME(_blip, $"{Name} (bodyguard)"); Blips.Note(_blip); }
@@ -202,6 +208,7 @@ namespace RDR2Coop.Mod
             _mountingUntil = _dismountUntil = 0; _order = BodyguardOrder.Follow;
             _lastMinute = -1;   // the gap while he was away is not time rode with you
             _captureAt = _applyAt = _reviveAt = _reviveLeftAt = -1;
+            _winterKit.Clear(); _wantWinterKit = false;
         }
 
         /// <summary>Dead: the body stays with the game, but his blip and horse are ours to clean up.</summary>
@@ -271,13 +278,14 @@ namespace RDR2Coop.Mod
 
             int aimed = AimedAt();
             if (aimed != 0) { _lastAim = aimed; _lastAimMs = now; }
-            if (_applyAt >= 0 && now >= _applyAt) { Looks.Apply(_ped, Record.Look); _applyAt = -1; }
+            if (_applyAt >= 0 && now >= _applyAt) { Dress(); _applyAt = -1; }
             if (_captureAt >= 0 && now >= _captureAt && !_masked)
             {
                 var look = Looks.Capture(_ped);
                 if (look.Tags != null && look.Tags.Count > 0) { Record.Look = look; Dirty = true; _captureAt = -1; }
                 else _captureAt = now + 1000;   // not streamed in yet: ask again in a second
             }
+            TickWinter(now);
             TickVehicle(now);
             TickFriendlyFire();
             TickMask(now);
@@ -644,6 +652,43 @@ namespace RDR2Coop.Mod
 
         // Masks mirror the player's (asked for, 5 Dec): bandana up when his is up, his own saved look back when it
         // comes down. The mask is never captured into Record.Look, so hiring him while masked cannot save it.
+        // Wears his own clothes, with the player's coat, hat and gloves over them in freezing weather (asked
+        // for: winter clothes and the same face). The saved look keeps only the man himself, never the winter kit.
+        void Dress()
+        {
+            if (_ped == 0) return;
+            var tags = new List<MetaTag>((Record.Look.Tags) ?? new List<MetaTag>());
+            // Winter pieces go last: a piece of the same category replaces what he had on under it.
+            if (_winter) tags.AddRange(_winterKit);
+            Looks.Apply(_ped, new Appearance { Tags = tags });
+        }
+
+        // Freezing where the player stands, not where he stands: the whole crew dresses together. Checked every few
+        // seconds; a new coat the player puts on in the cold is taken once his own is on.
+        void TickWinter(long now)
+        {
+            if (now - _lastWinter < 5000) return;
+            _lastWinter = now;
+            int myPed = PLAYER.PLAYER_PED_ID();
+            if (myPed == 0) return;
+            var at = Peds.Position(myPed);
+            float celsius = MISC._GET_TEMPERATURE_AT_COORDS(at.X, at.Y, at.Z);
+            bool want = BodyguardRules.WantsWinter(_winter, celsius);
+            if (!want) { if (_winter) { _winter = false; Dress(); CoopScript.Log("bodyguard: winter clothes off"); } return; }
+
+            if (_captureAt >= 0) { _wantWinterKit = true; return; }   // his own look is saved in a second; the kit after it
+            var fresh = Looks.WinterPieces(myPed);
+            if (!fresh.Any()) { _wantWinterKit = false; return; }       // nothing warm on the player to copy (yet)
+            bool haveLook = Record.Look.Tags != null && Record.Look.Tags.Count > 0;
+            if (!haveLook) { _wantWinterKit = true; return; }           // never dress the kit over a man not captured yet
+
+            _winterKit.Clear(); _winterKit.AddRange(fresh);             // cold this long: the player's coat is taken again if it changed
+            _wantWinterKit = false;
+            if (!_winter) { _winter = true; CoopScript.Log($"bodyguard: winter clothes on: {fresh.Count} piece(s) from {myPed}"); }
+            Dress();
+            if (_masked) ApplyMask();
+        }
+
         void TickMask(long now)
         {
             if (now - _lastMask < 500) return;
@@ -660,7 +705,7 @@ namespace RDR2Coop.Mod
             }
             _masked = false;
             _maskTold = false;
-            if (Record.Look.Tags != null && Record.Look.Tags.Count > 0) Looks.Apply(_ped, Record.Look);
+            if (Record.Look.Tags != null && Record.Look.Tags.Count > 0) Dress();
             else RemoveMask();
             CoopScript.Log("bodyguard: bandana down");
         }

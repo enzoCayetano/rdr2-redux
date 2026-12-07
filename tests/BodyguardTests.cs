@@ -10,6 +10,14 @@ static class BodyguardTests
         check(!BodyguardRules.Alone(true, true, false, 1), "a guest is never alone, even as the only one in the session");
         check(!BodyguardRules.Alone(true, true, true, 2), "a second player in the roster is not alone");
 
+        // Winter clothes: on in the cold, off once it warms up, and no flicker in between.
+        check(BodyguardRules.WantsWinter(false, -10f), "freezing puts his winter clothes on");
+        check(!BodyguardRules.WantsWinter(false, 10f), "warm weather leaves them off");
+        check(!BodyguardRules.WantsWinter(false, 1.5f), "between the marks they stay off if they were off");
+        check(BodyguardRules.WantsWinter(true, 1.5f), "between the marks they stay on if they were on");
+        check(!BodyguardRules.WantsWinter(true, 3.1f), "above the warm mark they come off");
+        check(BodyguardRules.WantsWinter(false, 0f), "exactly 0 °C is cold enough");
+
         check(!BodyguardRules.MayTarget(MissionRole.Ally, false, false), "never targets a mapped ally");
         check(!BodyguardRules.MayTarget(MissionRole.None, true, false), "a guessed ally is not a target");
         check(BodyguardRules.MayTarget(MissionRole.Enemy, false, false), "targets a mapped enemy");

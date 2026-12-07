@@ -102,6 +102,11 @@ namespace RDR2Coop.Mod
                         Log($"dev bridge: bodyguard record {fights} fights, {days} days");
                         return Done("fights", fights);
                     }
+                case "/bodyguard/looks":   // testing aid: what the player is wearing, category by category
+                    {
+                        int n = Looks.LogComponents(PLAYER.PLAYER_PED_ID());
+                        return Done("pieces", n);
+                    }
                 case "/world/hide-standins":   // test aid: hide every partner's stand-in as a cutscene could (ShowStandIn brings them back)
                     {
                         int n = 0;
