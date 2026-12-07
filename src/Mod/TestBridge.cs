@@ -226,6 +226,31 @@ namespace RDR2Coop.Mod
         {
             if (parts.Length < 2) parts = new[] { parts[0], "here" };
             string what = parts[1].ToLowerInvariant();
+            // poster record [height]: hang the paper where the player is looking: 0.75 m ahead of their feet,
+            // `height` above them (1.35 m by default). Logs the table line to paste into WantedPosterSites.
+            if (what == "record")
+            {
+                if (_probePoster == 0 || !ENTITY.DOES_ENTITY_EXIST(_probePoster))
+                {
+                    uint recModel = MISC.GET_HASH_KEY(WantedPosterSites.Model);
+                    if (!STREAMING.HAS_MODEL_LOADED(recModel)) { STREAMING.REQUEST_MODEL(recModel, false); for (int i = 0; i < 20 && !STREAMING.HAS_MODEL_LOADED(recModel); i++) Script.Yield(); }
+                    _probePoster = OBJECT.CREATE_OBJECT(recModel, Game.Player.Character.Position, false, false, true, false, true);
+                    if (_probePoster == 0) { CoopScript.Log("poster record: the poster prop won't spawn"); return; }
+                    ENTITY.FREEZE_ENTITY_POSITION(_probePoster, true);
+                }
+                int who = PLAYER.PLAYER_PED_ID();
+                float up = 1.35f;
+                if (parts.Length >= 3) float.TryParse(parts[2], NumberStyles.Float, CultureInfo.InvariantCulture, out up);
+                float h = ENTITY.GET_ENTITY_HEADING(who);
+                float rad = h * (float)Math.PI / 180f;
+                var p = ENTITY.GET_ENTITY_COORDS(who, true, true);
+                var spot = new Vector3(p.X + (float)Math.Sin(rad) * 0.75f, p.Y + (float)Math.Cos(rad) * 0.75f, p.Z + up);
+                ENTITY.SET_ENTITY_COORDS(_probePoster, spot.X, spot.Y, spot.Z, false, false, false, false);
+                ENTITY.SET_ENTITY_HEADING(_probePoster, h + 180f);
+                string town = PosseJobSites.Drop(CoopScript.ToNet(p)).Name;
+                CoopScript.Log($"poster record: new Spot(\"{town}\", {spot.X:0.00}f, {spot.Y:0.00}f, {spot.Z:0.00}f, {h + 180f:0.0}f),");
+                return;
+            }
             // poster look: stand 3 m in front of the probe paper, facing it, so a screenshot frames it and its wall
             if (what == "look")
             {
