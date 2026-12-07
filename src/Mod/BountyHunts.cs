@@ -255,6 +255,8 @@ namespace RDR2Coop.Mod
             Give(ped);
             TASK.TASK_COMBAT_PED(ped, target, 0, 16);
             Blips.Sync(ref man.Blip, ped, true, "BLIP_STYLE_ENEMY");
+            if (_hunt.Men.Count == _hunt.Riders)
+                CoopScript.Log($"hunt {_hunt.Id}: riders present at {at.X:0},{at.Y:0},{at.Z:0}, handles {string.Join(",", _hunt.Men.ConvertAll(m => m.Ped))}");
         }
 
         // Why no rider yet, once per hunt rather than every 30 ms.
