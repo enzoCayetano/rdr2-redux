@@ -139,10 +139,10 @@ IN GAME
   Everyone plays their own save, and the host's story is the one you share
   (as a guest your own story missions don't start; the host's do):
   the player whose story you want to play hosts, and the others come along
-  (their own saves don't change). A save still in Chapter 1 keeps you in the
-  snowy mountains with the map locked, so to join someone, be past Chapter 1
-  (finish it, or load a save from the start of Chapter 2). A host in Chapter 1
-  is fine: the mission party (F10 twice) brings friends to them.
+  (their own saves don't change). Any save can join, even one in Chapter 1 or
+  a new game: a guest's own story mission (all of Chapter 1 is one) is ended
+  once they're in the host's story and comes back when they leave. A host in
+  Chapter 1 is fine too: the mission party (F10 twice) brings friends to them.
   The mission party is on by default: as soon as someone else is on the
   server, everyone follows the host into missions. Members are faded out
   while the host is in a cutscene and put next to the host afterwards, or when
