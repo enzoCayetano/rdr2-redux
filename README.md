@@ -3,9 +3,10 @@
 # RDR2 Redux
 
 Play Red Dead Redemption 2's story mode with up to 3 friends: ride, fight and revive each other.
-Unofficial mod, early beta, built on ScriptHookRDR2, so it runs alongside other script mods.
+Forked from Erekle's fork of BigCheese's [rdr2-coop mod](https://github.com/BigCheeseThe3st/rdr2-coop), RDR2 Redux adds many 
+more features and fixes as well as a patch for the latest enRAGE mod.
 
-**[Website: features, screenshots and the setup guide](https://enzocayetano.github.io/rdr2-redux/)**
+**[W.I.P. website here](https://enzocayetano.github.io/rdr2-redux/)**
 
 [![Latest release](https://img.shields.io/github/v/release/enzoCayetano/rdr2-redux?include_prereleases&label=release&color=555)](https://github.com/enzoCayetano/rdr2-redux/releases/latest)
 [![Licence: GPL-3.0](https://img.shields.io/badge/licence-GPL--3.0-555)](LICENSE)
@@ -14,18 +15,13 @@ Unofficial mod, early beta, built on ScriptHookRDR2, so it runs alongside other 
 ## Requirements
 
 **Required:** [ScriptHookRDR2](https://www.dev-c.com/rdr2/scripthookrdr2/). The setup downloads it if
-it's missing. The mod brings its own .NET and script host, so install nothing else for it; the setup
-switches ScriptHookRDR2DotNet off if it finds it.
+it's missing. The mod brings its own .NET and script host.
 
 **Highly recommended:** [enRage 0.9.7.1](https://www.nexusmods.com/reddeadredemption2/mods/10967). The mod ships a co-op patch
-for it and applies it in memory at each start. With enRage your bodyguards get pages in its Van der
-Linde gang, name cards, health bars and a written history. Other enRage versions may not match the
-patch; the game says so on screen.
+for it and extends it with many features.
 
-**Optional:** Lenny's Mod Loader and Crime and Law Rebalance, for the tuned law system. Install them
-on every player's machine; links and folders are under
-[law overhaul](INSTALL-GUIDE.md#law-overhaul-requirements-optional-for-the-tuned-law-system) in the
-guide. Co-op works without them, but the game says the law overhaul is off.
+**Optional:** [Lenny's Mod Loader](https://www.rdr2mods.com/downloads/rdr2/tools/76-lennys-mod-loader-rdr/) and [Crime and Law Rebalance](https://www.nexusmods.com/reddeadredemption2/mods/569).
+Must be installed in every player's game. The mods are optional, they only add a slightly adjusted law system.
 
 ## Install
 
@@ -58,23 +54,24 @@ what happened.
 
 ## Is it safe?
 
-Built from the source here (GPL-3.0), so nothing to trust beyond it. No update check, no automatic
-install, no log upload: the mod contacts no release or log server. Besides the games you join or host,
+Built from the source here (GPL-3.0). Besides the games you join or host,
 your router (UPnP) and any `ListServer=` you set, it talks to public STUN (`stun.l.google.com`,
 `stun.cloudflare.com`) and a hashed `ntfy.sh` topic for CGNAT hole punching (`HolePunch=No` turns
 both off). Logs stay on your PC unless you share them.
 
 ## For developers
 
-[BUILDING.md](BUILDING.md) builds it, [FEATURES.md](FEATURES.md) is the full feature list,
-[CHANGELOG.md](CHANGELOG.md) every change, [FORK.md](FORK.md) where this project goes its own way, and
-[server/README-SERVER.md](server/README-SERVER.md) 24/7 hosting.
+[BUILDING.md](BUILDING.md) for building. 
+[FEATURES.md](FEATURES.md) is the full feature list.
+[CHANGELOG.md](CHANGELOG.md) for the changelog. 
+[FORK.md](FORK.md) for the differences of this fork from upstream.
+[server/README-SERVER.md](server/README-SERVER.md) for 24/7 hosting.
 
 ## Credits and licence
 
 RDR2 Redux grew out of [Erekle's fork](https://github.com/Erekle2909/rdr2-coop) of
 [BigCheeseThe3st/rdr2-coop](https://github.com/BigCheeseThe3st/rdr2-coop), and keeps their history
-and credit. All credit to the original authors; report this project's problems on its own tracker.
+and credit. All credit to the original authors; report this project's problems in our own [issue's page](https://github.com/enzoCayetano/rdr2-redux/issues).
 
 - **[RAZORRZR0](https://github.com/RAZORRZR0)**: CGNAT UDP hole punching (`src/Net/Punch.cs`),
   `:`-free addresses, password-box address guards and the 20-second no-answer check.
