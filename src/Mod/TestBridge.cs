@@ -158,8 +158,16 @@ namespace RDR2Coop.Mod
                 case "vehicle":   // vehicle <model>: one parked 7 m ahead of us (a wagon for the partner bot's "driver" mode)
                     if (parts.Length >= 2) SpawnVehicle(parts[1]);
                     break;
-                case "poster":   // poster [<model>|here|off]: a wanted-poster prop a metre ahead, to find the model and a wall spot
+                case "poster":   // poster [<model>|here|at|scn|off]: a wanted-poster prop, to find the model and a wall spot
                     Poster(parts);
+                    break;
+                case "face":   // face <heading>: turn our player on the spot, so a screenshot shows what is in front
+                    if (parts.Length >= 2 && float.TryParse(parts[1], NumberStyles.Float, CultureInfo.InvariantCulture, out float face))
+                    {
+                        int meH = PLAYER.PLAYER_PED_ID();
+                        if (ENTITY.DOES_ENTITY_EXIST(meH)) ENTITY.SET_ENTITY_HEADING(meH, face);
+                        CoopScript.Log($"test bridge: face {face:0.0} (heading now {ENTITY.GET_ENTITY_HEADING(meH):0.0})");
+                    }
                     break;
                 case "down":   // down: our player goes down (a partner can revive; up when no fight is near for 10 s)
                     CoopScript.Log("test bridge: down");
