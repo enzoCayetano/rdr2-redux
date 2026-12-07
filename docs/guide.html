@@ -13,7 +13,7 @@
   <link rel="preload" as="font" type="font/ttf" href="assets/Oswald.ttf" crossorigin>
   <link rel="stylesheet" href="styles.css?v=4">
 </head>
-<body class="guide-page">
+<body>
   <a class="skip" href="#install">Skip to the steps</a>
 
   <header class="bar">
@@ -37,7 +37,7 @@
         <div>
           <p class="kicker">Setup guide</p>
           <h1 class="guide-title">From zip to <em>saddle</em>.</h1>
-          <p class="lede">Everyone installs once. Only the host needs a way for friends to reach them, and most hosts need nothing extra.</p>
+          <p class="lede">Everyone installs once. Only the host needs a way for friends to reach them, and often that needs nothing extra.</p>
         </div>
         <div class="guide-get">
           <a id="download-btn" class="btn btn-solid" href="https://github.com/enzoCayetano/rdr2-redux/releases/latest">Download for Windows</a>
@@ -76,7 +76,7 @@
               </video>
             </div>
             <figcaption class="video-caption">
-              <span>The whole install in about a minute. Recorded under the mod&rsquo;s old name; the steps haven&rsquo;t changed.</span>
+              <span>The whole install in 90 seconds. Recorded under the mod&rsquo;s old name, so file names differ; the steps are the same.</span>
               <a href="assets/setup-guide.mp4" download>Download the video</a>
             </figcaption>
           </figure>
@@ -166,7 +166,7 @@
             <div>
               <h2>Connect</h2>
               <p>
-                Try it with nothing extra first. Redux punches through most home routers by itself (thanks to <a href="https://github.com/RAZORRZR0" target="_blank" rel="noopener">@RAZORRZR0</a>): if the host&rsquo;s <kbd>F10</kbd> panel shows <code>direct (no Playit needed): ip:port</code>, send friends that address and the password.
+                Try it with nothing extra first. Redux often gets through home routers and CGNAT by itself (thanks to <a href="https://github.com/RAZORRZR0" target="_blank" rel="noopener">@RAZORRZR0</a>): if the host&rsquo;s <kbd>F10</kbd> panel shows <code>direct (no Playit needed): ip:port</code>, send friends that address and the password.
                 If friends still time out after 20&nbsp;s, your provider is strict. Pick one of these free tools.
               </p>
             </div>
@@ -244,7 +244,7 @@
                   <li><strong>Friends:</strong> open your invite while signed in and click <strong>Accept</strong>.</li>
                   <li>Check that the Tailscale tray icon says <strong>Connected</strong> on every PC.</li>
                 </ol>
-                <p class="note">Tailscale connects directly when it can and relays when it can&rsquo;t, so ping varies. Keep invite links and passwords private.</p>
+                <p class="note">Tailscale connects directly when it can and relays when it can&rsquo;t, so ping varies. Keep invite links and account passwords private.</p>
               </article>
 
               <article class="panel">
@@ -399,6 +399,6 @@
   </footer>
 
   <div id="copy-status" class="sr-only" aria-live="polite"></div>
-  <script src="app.js"></script>
+  <script src="app.js?v=2"></script>
 </body>
 </html>

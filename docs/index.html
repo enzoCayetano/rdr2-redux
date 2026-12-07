@@ -91,12 +91,12 @@
         <div class="split-text">
           <p class="eyebrow">New in Redux</p>
           <h2>Hire a gun. <em>He&rsquo;ll remember you.</em></h2>
-          <p class="section-lede">A bodyguard isn&rsquo;t a throwaway spawn. Each man keeps his face, clothes, guns, horse and record between sessions, and rides back with you every time you play.</p>
+          <p class="section-lede">A bodyguard isn&rsquo;t a throwaway spawn. Each man keeps his name, look, clothes, guns, horse and record between sessions, and rides back with you every time you play.</p>
 
           <dl class="ledger">
             <div>
               <dt>He arrives</dt>
-              <dd>Riding in from down the road, then following about six metres back. Take a wagon and he rides behind it on his own horse.</dd>
+              <dd>Riding in from down the road (indoors or in a story mission, right beside you), then following about six metres back. Take a wagon and he rides behind it on his own horse.</dd>
             </div>
             <div>
               <dt>He fights</dt>
@@ -104,11 +104,11 @@
             </div>
             <div>
               <dt>He behaves</dt>
-              <dd>In a story mission he holds fire until you start it and never turns on a mission ally. Pull your mask up and he pulls his bandana up too.</dd>
+              <dd>In a story mission he holds fire until you start it and never targets a known mission ally. Pull your mask up and he pulls his bandana up too.</dd>
             </div>
             <div>
               <dt>He can fall</dt>
-              <dd>A lethal hit puts him down for you to revive. A headshot ends him, and his name goes on your Fallen with the date and who killed him.</dd>
+              <dd>A lethal hit puts him down for you to revive. Leave him bleeding, or let him take a headshot, and his name goes on your Fallen with the date and who killed him.</dd>
             </div>
             <div>
               <dt>He earns rank</dt>
@@ -172,7 +172,7 @@
           <li><strong>Name tags</strong> in the game&rsquo;s title face, tinted by honor, fading in when you hold the HUD reveal.</li>
           <li><strong>Edge arrows</strong> point to a partner off screen, with their name and distance.</li>
           <li><strong>Co-op notes</strong> slide in as the game&rsquo;s own right-side notifications.</li>
-          <li><strong>A mission card</strong> at the end of each story mission: time, pay, posse kills, headshots and which way the host&rsquo;s honor went.</li>
+          <li><strong>A mission card</strong> at the end of each main story mission: time, pay, posse kills, headshots and which way the host&rsquo;s honor went.</li>
         </ul>
       </div>
     </section>
@@ -228,8 +228,8 @@
         </div>
         <ul class="ticks ticks-tight">
           <li>Joining someone&rsquo;s story doesn&rsquo;t advance yours. If you arrive with your own mission running, it&rsquo;s ended and your save is left alone. Cash, items and your horse can still change.</li>
-          <li>No update check, no automatic installs, no log uploads and no online room list. Redux doesn&rsquo;t phone home.</li>
-          <li>Everything is built from the public source, under GPL-3.0.</li>
+          <li>No update check, no automatic installs, no log uploads and no online room list. To get friends through strict routers it asks public STUN servers and ntfy.sh for help; <code>HolePunch=No</code> turns that off.</li>
+          <li>The mod&rsquo;s own code is public under GPL-3.0.</li>
         </ul>
       </div>
     </section>
@@ -266,7 +266,7 @@
         </ol>
 
         <div class="start-cta">
-          <a class="btn btn-solid" href="https://github.com/enzoCayetano/rdr2-redux/releases/latest">Download for Windows</a>
+          <a class="btn btn-solid" data-download href="https://github.com/enzoCayetano/rdr2-redux/releases/latest">Download for Windows</a>
           <a class="btn btn-ghost" href="guide.html">Full guide: Playit, Tailscale, Linux, fixes <span aria-hidden="true">&rarr;</span></a>
         </div>
       </div>
@@ -295,6 +295,6 @@
     </div>
   </footer>
 
-  <script src="app.js"></script>
+  <script src="app.js?v=2"></script>
 </body>
 </html>

@@ -44,6 +44,7 @@
         }
         if (mainZip && mainZip.browser_download_url) {
           btn.href = mainZip.browser_download_url;
+          document.querySelectorAll("[data-download]").forEach(function (a) { a.href = mainZip.browser_download_url; });
           var parts = [];
           if (rel.tag_name) parts.push(rel.tag_name);
           var size = formatMb(mainZip.size);
@@ -141,6 +142,10 @@
       tabActivators.playit();
       var sec2 = document.getElementById("connect");
       if (sec2) sec2.scrollIntoView();
+    } else if (hash === "#lan" && tabActivators.lan) {
+      tabActivators.lan();
+      var sec3 = document.getElementById("connect");
+      if (sec3) sec3.scrollIntoView();
     } else if (hash === "#host" && tabActivators.host) {
       tabActivators.host();
     } else if (hash === "#guest" && tabActivators.guest) {

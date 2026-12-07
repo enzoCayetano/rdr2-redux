@@ -1485,7 +1485,26 @@ details > ol li + li {
   }
 
   .toc {
+    position: static;
+    padding-top: 2rem;
+  }
+
+  .toc-title {
     display: none;
+  }
+
+  .toc ol {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    border-left: 0;
+  }
+
+  .toc a {
+    margin-left: 0;
+    padding: 0.4rem 0.8rem;
+    border: 1px solid var(--line-strong);
+    border-radius: 2px;
   }
 
   .panel {
