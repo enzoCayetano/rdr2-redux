@@ -46,12 +46,16 @@ namespace RDR2Coop.Mod
         // Process-wide, so it outlives the script reload: the version an auto-update last hot-loaded. If the reloaded mod
         // still says it's older (a release whose dll doesn't match its latest.txt), it isn't fetched and reloaded again.
         const string AutoLoadedKey = "rdr2coop.autoLoadedTo";
-        string _zipSaid, _refused;   // a zip-only or bad-signature release: acted on once
+#if NET48
+        string _zipSaid;   // the zip-only release already said (this build can't take one)
+#endif
+        string _refused;   // a release refused for its signature or build: acted on once
         readonly string _dll;
         readonly bool _autoUpdate;
         volatile string _available, _note;
         volatile string _other;   // the other channel's version (stable on a beta, the beta on stable), for the menu's switch
         volatile bool _busy, _done;
+        volatile bool _bundle;   // the offer needs the release zip (a newer Api, loader new enough, Core, runtime), not just the dll
         volatile string _installed, _installedKind;   // what the last download put in place (an update or a switch)
 #if !NET48
         volatile bool _reloadPending, _forceReload, _reloadTriggered;
@@ -117,6 +121,29 @@ namespace RDR2Coop.Mod
             _autoUpdate = autoUpdate;
             try { File.Delete(_dll + ".new"); } catch (Exception) { }   // left by an update that stopped half way
             CheckNotPutBack();
+#if !NET48
+            // A full update staged last session and not applied (the loader swap failed, or the game never restarted).
+            try
+            {
+                string game = Path.GetDirectoryName(Path.GetDirectoryName(Path.GetFullPath(_dll)));
+                string ready = BundleStage.Ready(game);
+                if (ready != null && UpdateCheck.Newer(ready, BuildInfo.Version))
+                {
+                    if (!BundleStage.SwapLoader(game, DateTime.UtcNow.Ticks))
+                        CoopScript.Log($"update: {ready} is staged but the new loader isn't in place yet; trying again next start");
+                    _available = _installed = ready;
+                    _installedKind = "bundle";
+                    _bundle = _done = true;   // nothing to download again this session
+                    _note = $"Co-op {ready} downloaded: restart the game to finish the update";
+                }
+                else if (ready != null)
+                {
+                    Directory.Delete(Path.Combine(game, BundleStage.PendingDir), true);   // stale: this build is newer
+                    CoopScript.Log($"update: dropped the staged {ready}: {BuildInfo.Version} is already newer");
+                }
+            }
+            catch (Exception e) { CoopScript.Log("update: couldn't apply the staged update: " + e.Message); }
+#endif
             try
             {
                 string pv = File.Exists(PrevPath) && File.Exists(PrevPath + ".version") ? File.ReadAllText(PrevPath + ".version").Trim() : null;
@@ -138,7 +165,8 @@ namespace RDR2Coop.Mod
 #if !NET48
             _reloadPending && !_reloadTriggered && _installed != null ? $"{_installed} ready (loads after session, or F10 twice)" :
 #endif
-            Available != null ? $"{Available} is out: F10 twice > Update" : null;
+            _done && _bundle && _installed != null ? $"Co-op {_installed} ready: restart the game" :
+            Available != null ? ( _bundle ? $"{Available} is out: F10 twice > Update (then restart the game)" : $"{Available} is out: F10 twice > Update" ) : null;
 
         // The co-op menu's row, or null when there's nothing to offer.
         public string MenuLabel => _available == null ? null
@@ -146,10 +174,15 @@ namespace RDR2Coop.Mod
 #if NET48
                 ? $"Updated to {_available}: press Insert to load it"
 #else
-                ? (_reloadTriggered ? $"Loading Co-op {_available}..." : $"Load updated Co-op {_available} now (Enter)")
+                ? _bundle ? $"Co-op {_available} ready: restart the game" : (_reloadTriggered ? $"Loading Co-op {_available}..." : $"Load updated Co-op {_available} now (Enter)")
 #endif
                 : null)
-            : _busy ? $"Updating to {_available}..." : $"Update to {_available} (Enter)";
+            : _busy ? $"Updating to {_available}..."
+#if NET48
+            : $"Update to {_available} (Enter)";
+#else
+            : _bundle ? $"Update to {_available}: restart the game (Enter)" : $"Update to {_available} (Enter)";
+#endif
 
         // The More tab's switch between stable and the beta (the author, 29 Oct: "easier to switch between stable and beta
         // from the in game F10 menu instead of having to swap out files manually"). The mod file only, like an update;
@@ -233,11 +266,16 @@ namespace RDR2Coop.Mod
                 string text = Encoding.UTF8.GetString(Get(Releases + path));
                 if (!UpdateCheck.Parse(text, out string v, out _, out _)) { CoopScript.Log($"update check: {path} not understood"); return null; }
                 if (!UpdateCheck.Newer(v, BuildInfo.Version)) { if (!_quiet) CoopScript.Log($"update check: {v} is the newest ({path}); this is {BuildInfo.Version}"); return null; }
-                if (!NeedsZip(text)) return v;
+                if (!NeedsZip(text)) { _bundle = false; return v; }
+#if !NET48
+                _bundle = true;   // downloaded and staged by the mod, moved in by the loader at the next start
+                return v;
+#else
                 if (_zipSaid == v) return null;
                 _zipSaid = v;
                 _note = $"Co-op {v} is out: it needs the new download (zip) from {Releases}";
                 CoopScript.Log($"update check: {v} needs a newer RDR2Coop.Api than the installed one: download the zip");
+#endif
             }
             catch (Exception e) { Failed("update check", path, e); }
             return null;
@@ -343,6 +381,9 @@ namespace RDR2Coop.Mod
             {
                 try
                 {
+#if !NET48
+                    if (_bundle) { InstallBundle(v, what); return; }
+#endif
                     byte[] dll = Get($"{Releases}/download/v{v}/{Asset}"), sig = Get($"{Releases}/download/v{v}/{Asset}.sig");
                     if (!UpdateCheck.Verify(dll, sig, UpdateCheck.ReleaseKey))
                     {
@@ -392,6 +433,50 @@ namespace RDR2Coop.Mod
                 finally { lock (_gate) _busy = false; }
             }) { IsBackground = true, Name = "RDR2Coop.Update" }.Start();
         }
+
+#if !NET48
+        // A full update: the signed release zip is staged beside the game, the loader goes in now (the running
+        // one can be renamed but not overwritten) and the rest is moved in by it at the next start. No hot
+        // reload: the dll, Core and Api all change together.
+        void InstallBundle(string v, string what)
+        {
+            try
+            {
+                string game = Path.GetDirectoryName(Path.GetDirectoryName(Path.GetFullPath(_dll)));
+                string url = $"{Releases}/download/v{v}/RDR2Redux-{v}.zip";
+                byte[] zip = Get(url, MaxZipBytes), sig = Get(url + ".sig");
+                if (!UpdateCheck.Verify(zip, sig, UpdateCheck.ReleaseKey))
+                {
+                    _refused = v;
+                    _note = "Co-op update refused: the download isn't signed with the mod's release key";
+                    CoopScript.Log($"update: {v} refused, signature doesn't match the release key");
+                    return;
+                }
+                BundleStage.Stage(zip, game, v);
+                try   // no way back across an Api change: the old dll could not run on the new one
+                {
+                    File.Delete(PrevPath);
+                    File.Delete(PrevPath + ".version");
+                }
+                catch (Exception e) { CoopScript.Log("update: couldn't drop the old copy kept for going back: " + e.Message); }
+                if (!BundleStage.SwapLoader(game, DateTime.UtcNow.Ticks))
+                    CoopScript.Log($"update: the new loader isn't in place yet ({PendingDir} is written); the next start tries again");
+                _installed = v;
+                _installedKind = what;
+                _done = true;
+                _note = $"Co-op {v} downloaded: restart the game to finish the update";
+                CoopScript.Log($"{what}: staged {v} in {PendingDir} ({zip.Length} bytes, signature good)");
+            }
+            catch (Exception e)
+            {
+                if (what != "auto-update") _note = $"Co-op {what} failed: " + e.Message;
+                CoopScript.Log($"{what} failed: " + e);
+            }
+            finally { lock (_gate) _busy = false; }
+        }
+
+        static string PendingDir => BundleStage.PendingDir;
+#endif
 
 #if !NET48
         // The More tab's way back: the version kept by the last update, put back and loaded. That version isn't then
