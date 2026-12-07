@@ -198,6 +198,7 @@ def install_coop(game, settings):
         clear_keeping_backup(game / "RDR2Coop")   # a clean copy, so an older runtime doesn't pile up beside the new one
         shutil.copytree(HERE / "RDR2Coop", game / "RDR2Coop", dirs_exist_ok=True)
         shutil.copy2(HERE / "RDR2Coop.asi", game / "RDR2Coop.asi")
+        shutil.rmtree(game / "RDR2Coop.pending", ignore_errors=True)   # an update the mod staged: this install replaces it
     old = game / "scripts/RDR2Coop.dll"
     if old.is_file():   # the ScriptHookRDR2DotNet version: two copies would both join the room and fight
         old.unlink()
@@ -314,6 +315,7 @@ def uninstall(game):
     scripts = game / "scripts"
     (game / "RDR2Coop.asi").unlink(missing_ok=True)
     shutil.rmtree(game / "RDR2Coop", ignore_errors=True)
+    shutil.rmtree(game / "RDR2Coop.pending", ignore_errors=True)
     for f in ("RDR2Coop.dll", "RDR2Coop.ini", "RDR2Coop.log", "RDR2Coop.Host.log", "RDR2Coop.Core.log"):
         (scripts / f).unlink(missing_ok=True)
     off = scripts / "NemesisMod.dll.off-for-coop"

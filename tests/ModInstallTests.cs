@@ -23,8 +23,12 @@ static class ModInstallTests
             File.WriteAllText(Path.Combine(game, "RDR2Coop", "backup", "own-world.bin"), "my save");
             File.WriteAllText(Path.Combine(game, "RDR2Coop", "RDR2Coop.dll"), "old dll");
             File.WriteAllText(Path.Combine(game, "RDR2Coop.asi"), "old asi");
+            string pending = Path.Combine(game, "RDR2Coop.pending");
+            Directory.CreateDirectory(pending);
+            File.WriteAllText(Path.Combine(pending, "ready"), "0.10.0-beta.10");
 
             ModInstall.Install(src, Path.Combine(pkg, "RDR2Coop.asi"), game, "0.10.0-beta.11");
+            check(!Directory.Exists(pending), "a fresh install drops the update the mod had staged for the next launch");
             check(File.ReadAllText(Path.Combine(game, "RDR2Coop", "backup", "own-world.bin")) == "my save",
                   "the player's checkpoint survives the update");
             check(File.ReadAllText(Path.Combine(game, "RDR2Coop", "RDR2Coop.dll")) == "new dll"
@@ -51,7 +55,10 @@ static class ModInstallTests
                   && File.ReadAllText(Path.Combine(game, "RDR2Coop", "RDR2Coop.dll.version")) == "0.10.0-beta.11",
                   "a failed install leaves the previous tree and marker untouched");
 
+            Directory.CreateDirectory(pending);
+            File.WriteAllText(Path.Combine(pending, "ready"), "0.10.0-beta.12");
             ModInstall.Uninstall(game);
+            check(!Directory.Exists(pending), "uninstall removes a staged update too");
             check(File.ReadAllText(Path.Combine(game, "RDR2Coop", "backup", "own-world.bin")) == "my save",
                   "uninstall keeps the checkpoint");
             check(!File.Exists(Path.Combine(game, "RDR2Coop", "RDR2Coop.dll")) && !File.Exists(Path.Combine(game, "RDR2Coop.asi")),

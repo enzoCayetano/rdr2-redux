@@ -34,6 +34,8 @@ namespace RDR2Coop.Net
                 if (Directory.Exists(dest)) { Directory.Move(dest, old); swapped = true; }
                 Directory.Move(staging, dest);
                 if (File.Exists(asi)) File.Replace(asiNew, asi, null); else File.Move(asiNew, asi);
+                // An update the mod staged for the next launch: this install is newer, or the player chose it.
+                DeleteDir(Path.Combine(gameDir, BundleStage.PendingDir));
                 File.WriteAllText(Path.Combine(dest, "RDR2Coop.dll.version"), version);
                 DeleteDir(old);
             }
@@ -67,6 +69,7 @@ namespace RDR2Coop.Net
             }
             string asi = Path.Combine(gameDir, "RDR2Coop.asi");
             if (File.Exists(asi)) File.Delete(asi);
+            if (Directory.Exists(Path.Combine(gameDir, BundleStage.PendingDir))) Directory.Delete(Path.Combine(gameDir, BundleStage.PendingDir), true);
         }
 
         static void CopySkipping(string from, string to)
