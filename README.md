@@ -35,15 +35,16 @@ runs enRage and the co-op link is off.
 1. Download `RDR2Redux-<version>.zip` from [Releases](https://github.com/enzoCayetano/rdr2-redux/releases)
    (not `Source code`) and extract it outside the game folder.
 2. Run `RDR2ReduxSetup.exe` and follow it. Every player installs; the one whose story you play hosts.
-3. Load a story save (past Chapter 1 to join someone). Friends join via the saved address, or press
+3. Load a story save (any chapter, also to join someone). Friends join via the saved address, or press
    `F10` twice -> `F` and type the host's address.
 
 The [website](https://enzocayetano.github.io/rdr2-redux/) has the same steps with pictures and
 [INSTALL-GUIDE.md](INSTALL-GUIDE.md) every option by hand. Building: [BUILDING.md](BUILDING.md).
 
 Everyone loads their own save and shares the host's story; joining does not advance a guest's own
-campaign, but their cash and items may still be saved. Guests should be past Chapter 1, or the save
-keeps them in the snow (a Chapter 1 host is fine: the mission party brings friends along).
+campaign, but their cash and items may still be saved. Any save can join, Chapter 1 or none at all: a
+guest's own story mission (all of Chapter 1 is one) is ended once they're in the host's story, and
+comes back when they leave.
 
 For the tuned law system, install Lenny's Mod Loader and Crime and Law Rebalance first; links and
 folders are under [law overhaul](INSTALL-GUIDE.md#law-overhaul-requirements-optional-for-the-tuned-law-system)
