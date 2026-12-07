@@ -75,11 +75,13 @@ def sign(path, pub):
 
 def check_private(path):
     # Nothing we ship may carry the build machine's paths (a debug path names the home folder).
+    # The folder's name alone is no good: the release URLs carry enzoCayetano, which contains it.
+    user = os.path.basename(os.path.expanduser("~")).lower()
     data = open(path, "rb").read().lower()
-    needle = os.path.basename(os.path.expanduser("~")).lower()
-    for enc in ("ascii", "utf-16-le"):
-        if needle and needle.encode(enc) in data:
-            sys.exit(f"privacy: {path} contains the home folder's name, not releasing")
+    for needle in (user + "\\", user + "/"):
+        for enc in ("ascii", "utf-16-le"):
+            if needle.encode(enc) in data:
+                sys.exit(f"privacy: {path} contains the home folder's path, not releasing")
 
 
 def zipdir(root, out, executable=()):
