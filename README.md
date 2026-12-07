@@ -21,7 +21,7 @@ it's missing. The mod brings its own .NET and script host.
 for it and extends it with many features.
 
 **Optional:** [Lenny's Mod Loader](https://www.rdr2mods.com/downloads/rdr2/tools/76-lennys-mod-loader-rdr/) and [Crime and Law Rebalance](https://www.nexusmods.com/reddeadredemption2/mods/569).
-Must be installed in every player's game. The mods are optional, they only add a slightly adjusted law system.
+**Only the host should run enRAGE**. The mods are optional, they only add a slightly adjusted law system.
 
 ## Install
 
