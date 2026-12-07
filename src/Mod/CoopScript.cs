@@ -1144,7 +1144,13 @@ namespace RDR2Coop.Mod
             NoSlowMo.Tick();   // every frame: with shared slow motion on it only keeps the weapon wheel at normal speed
             // The comfort switches are our own game's business only, so they run connected or not.
             var comfortMe = Game.Player.Character;
-            if (comfortMe != null && comfortMe.Exists()) CombatRoll.Tick(comfortMe, now, Peds.Gate.Open);
+            if (comfortMe != null && comfortMe.Exists())
+            {
+                CombatRoll.Tick(comfortMe, now, Peds.Gate.Open);
+                FastLoot.Tick(comfortMe, Peds.Gate.Open);
+                HorseCall.Tick(comfortMe, now, Peds.Gate.Open);
+                WeaponWear.Tick(now, Peds.Gate.Open);
+            }
 #if !NET48
             EnrageGuest.Tick(_link.State == LinkState.Connected && !_link.IAmHost && _link.Roster.Count > 1, now);
 #endif

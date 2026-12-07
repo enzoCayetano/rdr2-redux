@@ -1,0 +1,42 @@
+// The horse hears a whistle from far ([Comfort] HorseWhistleRange). Past about 120 m the game's whistle leaves your
+// horse walking from wherever it was left, and behind a hill it never comes. So on your own whistle, a horse that far
+// out is set down 60 m behind you, on the ground, and the game's own whistle (already issued this frame) brings it in.
+// Nobody else's horse: a partner's is a stand-in, and their game owns it. Never while riding, down, in a scene, at a
+// table or while the world is being rebuilt, and no more than once every 20 s.
+using RDR2;
+using RDR2.Native;
+
+namespace RDR2Coop.Mod
+{
+    static class HorseCall
+    {
+        const float From = 120f;   // closer than this the game's own whistle is enough
+        const float At = 60f;      // where it comes to: behind us, out of the camera's view
+        const int CooldownMs = 20000;
+        static long _calledMs;
+
+        public static void Tick(Ped me, long now, bool worldOpen)
+        {
+            if (!Comfort.HorseWhistle || !worldOpen || me.IsOnMount || DownState.MeDown) return;
+            if (!PAD.IS_CONTROL_JUST_PRESSED(0, (uint)eInputType.Whistle) || now - _calledMs < CooldownMs) return;
+            if (Cutscenes.Playing || SceneQuiet.Now || TableGames.Busy) return;
+            var horse = Game.Player.ActiveHorse;
+            if (horse == null || !horse.Exists() || horse.IsDead || PED._GET_RIDER_OF_MOUNT(horse.Handle, true) != 0) return;
+            float dist = horse.Position.DistanceTo(me.Position);
+            if (dist <= From) return;
+            var back = me.Position - me.ForwardVector * At;
+            // shortcut: the ground under it decides the height; no road or navmesh check, so a horse set down on a
+            // cliff face falls to the bottom rather than staying put (upgrade if anyone reports it)
+            unsafe
+            {
+                float z = 0f;
+                if (!MISC.GET_GROUND_Z_FOR_3D_COORD(back.X, back.Y, back.Z + 40f, &z, false)) return;
+                back.Z = z + 0.2f;
+            }
+            ENTITY.SET_ENTITY_COORDS(horse.Handle, back, false, false, false, false);
+            ENTITY.PLACE_ENTITY_ON_GROUND_PROPERLY(horse.Handle, true);
+            _calledMs = now;
+            CoopScript.Log($"comfort: horse called from {dist:0} m to {At:0} m behind us");
+        }
+    }
+}
