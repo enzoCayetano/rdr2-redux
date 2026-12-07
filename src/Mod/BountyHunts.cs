@@ -58,6 +58,8 @@ namespace RDR2Coop.Mod
         static readonly string[] Weapons = { "WEAPON_REPEATER_CARBINE", "WEAPON_REVOLVER_CATTLEMAN", "WEAPON_REPEATER_CARBINE", "WEAPON_SHOTGUN_DOUBLEBARREL" };
 
         readonly HuntPressure _pressure = new HuntPressure();
+        readonly Disguise _disguise;
+        public BountyHunts(Disguise disguise) { _disguise = disguise; }
         readonly Dictionary<byte, long> _lastNearMs = new Dictionary<byte, long>();
         // Board lines are live for 90 s: a partner who turns hunts off stops sending and drops out.
         Dictionary<byte, BoardMsg> _boards = new Dictionary<byte, BoardMsg>();
@@ -98,6 +100,10 @@ namespace RDR2Coop.Mod
         public void Tick(ServerLink link, byte myId, byte owner, bool blocked,
                          IDictionary<byte, Puppet> followers, Func<byte, PlayerState?> peer, long now)
         {
+            // A masked crime's heat and a witnessed unmask, read before the gates: with hunts off the
+            // pile must not wait for them to come back.
+            long masked = _disguise.TakeMasked();
+            long revealed = _disguise.TakeRevealed();
             if (!Sync.Hunts || !Sync.Law || link == null || link.State != LinkState.Connected)
             {
                 if (_hunt != null) Despawn();
@@ -121,7 +127,7 @@ namespace RDR2Coop.Mod
                 var saved = HuntsSave.Load();
                 if (saved != null)
                 {
-                    _pressure.Restore(saved.Pressure, saved.BountyCents, now + saved.QuietRemainingMs, saved.FirstHuntDone, now);
+                    _pressure.Restore(saved.Pressure, saved.BountyCents, saved.MaskedCents, now + saved.QuietRemainingMs, saved.FirstHuntDone, now);
                     // The torn-poster day is saved as what is left of it, so a relaunch cannot tear twice.
                     _tornAtMs = saved.TornRemainingMs > 0 ? now - (DayMs - saved.TornRemainingMs) : long.MinValue;
                 }
@@ -132,10 +138,14 @@ namespace RDR2Coop.Mod
                 HuntsSave.Save(new HuntSave
                 {
                     Version = HuntFile.CurrentVersion, Pressure = _pressure.Value, BountyCents = _pressure.BountyCents,
+                    MaskedCents = _pressure.MaskedCents,
                     QuietRemainingMs = Math.Max(0, _pressure.QuietUntilMs - now), TornRemainingMs = Math.Max(0, DayMs - (now - _tornAtMs)),
                     FirstHuntDone = _pressure.FirstHuntDone,
                 });
             }
+
+            if (revealed > 0) _pressure.Reveal(revealed, now);
+            if (masked > 0) _pressure.ObserveMasked(masked, now);
 
             // The bounty, once a second: a rise is what builds pressure.
             if (now - _lastPollMs >= 1000)
@@ -169,7 +179,7 @@ namespace RDR2Coop.Mod
             if (_hunt == null && !blocked && !InTown(mine) && _pressure.WantsHunt(now) && now >= _retryMs)
             {
                 if (FightGoingOn(me)) { _retryMs = now + 120000; return; }
-                int riders = HuntRules.Riders(_pressure.BountyCents);
+                int riders = HuntRules.Riders(_pressure.HeatCents);
                 int id = (_nextId++ << 8) | myId;   // unique per game, so another game's ids never collide
                 var targets = HuntRules.Targets(myId, mine, peers, now);
                 _pressure.BeginHunt(now);
@@ -203,13 +213,13 @@ namespace RDR2Coop.Mod
         // Our own game runs the area: the hunt starts here and so do the riders.
         void BeginHere(ServerLink link, byte myId, List<HuntPeer> peers, long now)
         {
-            int riders = HuntRules.Riders(_pressure.BountyCents);
+            int riders = HuntRules.Riders(_pressure.HeatCents);
             int id = (_nextId++ << 8) | myId;
             var targets = HuntRules.Targets(myId, CoopScript.ToNet(Peds.Position(PLAYER.PLAYER_PED_ID())), peers, now);
             _pressure.BeginHunt(now);
             _hunt = new Hunt { Id = id, Wanted = myId, Owner = myId, Riders = riders, SinceMs = now };
             _hunt.Targets.AddRange(targets);
-            CoopScript.Log($"hunt {id}: {riders} riders for a ${_pressure.BountyCents / 100} bounty, targets {string.Join(",", targets)}");
+            CoopScript.Log($"hunt {id}: {riders} riders for a ${_pressure.HeatCents / 100} bounty, targets {string.Join(",", targets)}");
         }
 
         // The owner's answer to a partner's request.
@@ -515,7 +525,7 @@ namespace RDR2Coop.Mod
             var req = new HuntRequestMsg
             {
                 HuntId = _queuedTip.HuntId,
-                Riders = HuntRules.Riders(_pressure.BountyCents) + 1,
+                Riders = HuntRules.Riders(_pressure.HeatCents) + 1,
                 Targets = new[] { myId },
                 Tip = _queuedTip.Betrayer,
                 PayCents = _queuedTip.PayCents,

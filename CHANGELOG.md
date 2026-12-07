@@ -6,6 +6,7 @@ the server's relay.py together with the mod.
 ## Unreleased
 - Bounty hunters now answer a player's bounty themselves: the bounty builds pressure, riders come for it, and more of them for a bigger one. Killing them buys quiet time; running away does not (`[Gameplay] Hunts`, needs the law overhaul). The installer switches off the base game's own bounty hunters so the two never spawn at once: run RDR2ReduxSetup.exe again.
 - Bounty hunters come for the whole posse: when a wanted player rides with partners, everyone near them is in the hunt.
+- A crime done in a mask still draws bounty hunters, at half the heat and under an "unknown masked rider" poster; a witness seeing the mask come off makes it a named bounty after all.
 - A partner can sell another out at a sheriff's office for a quarter of their bounty, and they are not told until the riders reach them.
 - A wanted board at each sheriff's office lists the posse's rewards and what witnesses saw, with a portrait of the wanted rider. Tearing your own poster down throws the hunters off your trail for a while (`[Gameplay] WantedBoards`).
 - Insert and save loads leak less: the mod's JSON cache and its hole-punching listener no longer keep the old copy of the mod and enRage alive, and the loader waits up to 3 s for it to go. enRage still warns "1 other copy" for a few seconds after each reload; the last holder isn't found yet.

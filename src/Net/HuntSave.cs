@@ -11,6 +11,7 @@ namespace RDR2Coop.Net
         public int Version;
         public double Pressure;
         public long BountyCents;
+        public long MaskedCents;       // heat with no name on it, from crimes done in a mask
         public long QuietRemainingMs;
         public long TornRemainingMs;   // how much of the torn-poster day is left
         public bool FirstHuntDone;
@@ -26,6 +27,7 @@ namespace RDR2Coop.Net
             b.Append("hunts v").Append(CurrentVersion.ToString(CultureInfo.InvariantCulture)).Append('\n');
             b.Append("pressure=").Append(s.Pressure.ToString("0.###", CultureInfo.InvariantCulture)).Append('\n');
             b.Append("bounty=").Append(s.BountyCents.ToString(CultureInfo.InvariantCulture)).Append('\n');
+            b.Append("masked=").Append(s.MaskedCents.ToString(CultureInfo.InvariantCulture)).Append('\n');
             b.Append("quiet=").Append(s.QuietRemainingMs.ToString(CultureInfo.InvariantCulture)).Append('\n');
             b.Append("torn=").Append(s.TornRemainingMs.ToString(CultureInfo.InvariantCulture)).Append('\n');
             b.Append("first=").Append(s.FirstHuntDone ? '1' : '0').Append('\n');
@@ -55,6 +57,9 @@ namespace RDR2Coop.Net
                     case "bounty":
                         if (!long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out s.BountyCents)) return false;
                         sawBounty = true;
+                        break;
+                    case "masked":
+                        if (!long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out s.MaskedCents)) return false;
                         break;
                     case "quiet":
                         if (!long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out s.QuietRemainingMs)) return false;

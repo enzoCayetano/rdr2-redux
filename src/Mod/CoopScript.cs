@@ -150,7 +150,7 @@ namespace RDR2Coop.Mod
         readonly Waypoints _waypoints = new Waypoints();
         readonly Explosions _explosions = new Explosions();
         readonly Disguise _disguise = new Disguise();
-        readonly BountyHunts _hunts = new BountyHunts();
+        readonly BountyHunts _hunts;
         readonly WantedBoards _boards = new WantedBoards();
         readonly LawSync _law;
         readonly LawSpawn _lawSpawn = new LawSpawn();
@@ -176,6 +176,7 @@ namespace RDR2Coop.Mod
         public CoopScript()
         {
             _law = new LawSync(_disguise);
+            _hunts = new BountyHunts(_disguise);
             Interval = 0;
             Tick += OnTick;
             KeyDown += OnKeyDown;

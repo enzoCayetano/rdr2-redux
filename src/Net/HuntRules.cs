@@ -9,7 +9,7 @@ namespace RDR2Coop.Net
     static class HuntRules
     {
         public const int StartThreshold = 20, MaxPressure = 100;
-        public const double PerDollar = 0.5, PerMinute = 0.5;
+        public const double PerDollar = 0.5, PerMinute = 0.5, MaskedShare = 0.5;
         public const int PerKill = 15;
         // A clean state line is not a clean name: only a pay-off, the cheat, or this long with no
         // bounty anywhere ends a hunt (spec Part 0).

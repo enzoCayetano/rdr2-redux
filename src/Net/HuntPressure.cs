@@ -9,6 +9,9 @@ namespace RDR2Coop.Net
     {
         public double Value { get; private set; }
         public long BountyCents { get; private set; }
+        // The colour of money the law has not put a name to: a crime done in a mask, at half weight.
+        public long MaskedCents { get; private set; }
+        public long HeatCents => BountyCents + MaskedCents / 2;
         public long QuietUntilMs { get; private set; }
         public bool FirstHuntDone { get; private set; }
         public bool Active { get; private set; }
@@ -27,7 +30,7 @@ namespace RDR2Coop.Net
                 if (Value > HuntRules.MaxPressure) Value = HuntRules.MaxPressure;
                 _cleanSinceMs = -1;
                 // The first hunt after a name goes up waits a few minutes, not just the plain timer.
-                if (BountyCents == 0) QuietUntilMs = now + HuntRules.FirstQuietMs;
+                if (BountyCents == 0 && MaskedCents == 0) QuietUntilMs = now + HuntRules.FirstQuietMs;
             }
             BountyCents = bountyCents;
             _lastMs = now;
@@ -42,8 +45,34 @@ namespace RDR2Coop.Net
         {
             Value = 0;
             BountyCents = bountyCents;
+            MaskedCents = 0;
             Active = false;
             _cleanSinceMs = bountyCents == 0 ? now : -1;
+            _lastMs = now;
+        }
+
+        // A crime done in a mask: no name goes up, but the trail is still hot, at half the rate.
+        public void ObserveMasked(long cents, long now)
+        {
+            if (cents <= 0) return;
+            bool empty = BountyCents == 0 && MaskedCents == 0;
+            MaskedCents += cents;
+            Value += cents * HuntRules.PerDollar / 100.0 * HuntRules.MaskedShare;
+            if (Value > HuntRules.MaxPressure) Value = HuntRules.MaxPressure;
+            _cleanSinceMs = -1;
+            if (empty) QuietUntilMs = now + HuntRules.FirstQuietMs;
+            _lastMs = now;
+        }
+
+        // A witness saw the mask come off: the unnamed heat becomes a named bounty, so its half-rate
+        // pressure comes out first and the named rise that follows adds the full rate. Never 1.5x.
+        public void Reveal(long cents, long now)
+        {
+            if (cents <= 0) return;
+            long shown = cents > MaskedCents ? MaskedCents : cents;
+            MaskedCents -= shown;
+            Value -= shown * HuntRules.PerDollar / 100.0 * HuntRules.MaskedShare;
+            if (Value < 0) Value = 0;
             _lastMs = now;
         }
 
@@ -78,7 +107,7 @@ namespace RDR2Coop.Net
         }
 
         public bool WantsHunt(long now) =>
-            !Active && Value >= HuntRules.StartThreshold && BountyCents > 0 && now >= QuietUntilMs;
+            !Active && Value >= HuntRules.StartThreshold && (BountyCents > 0 || MaskedCents > 0) && now >= QuietUntilMs;
 
         public void BeginHunt(long now)
         {
@@ -95,10 +124,11 @@ namespace RDR2Coop.Net
         }
 
         // Back from disk (src/Net/HuntSave.cs).
-        public void Restore(double value, long bountyCents, long quietUntilMs, bool firstHuntDone, long now)
+        public void Restore(double value, long bountyCents, long maskedCents, long quietUntilMs, bool firstHuntDone, long now)
         {
             Value = value < 0 ? 0 : value > HuntRules.MaxPressure ? HuntRules.MaxPressure : value;
             BountyCents = bountyCents;
+            MaskedCents = maskedCents < 0 ? 0 : maskedCents;
             QuietUntilMs = quietUntilMs;
             FirstHuntDone = firstHuntDone;
             Active = false;

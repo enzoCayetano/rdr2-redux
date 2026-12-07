@@ -53,6 +53,15 @@ namespace RDR2Coop.Mod
                     Masked = Disguise.Masked(me), Outfit = sig, LookSig = sig,
                 });
             }
+            else if (hunts.Pressure.MaskedCents > 0)
+            {
+                // Heat with no name on it: masked crimes the law booked but never pinned on us.
+                list.Add(new BoardEntry
+                {
+                    Id = myId, Name = link?.NameOf(myId) ?? "You", BountyCents = hunts.Pressure.MaskedCents,
+                    Masked = true, Outfit = Looks.Capture(me).Signature(),
+                });
+            }
             foreach (var (id, name, bounty) in hunts.Sellable(link, myId, now))
             {
                 var b = hunts.Board(id, now);
