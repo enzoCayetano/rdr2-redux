@@ -316,8 +316,11 @@ namespace RDR2Coop.Mod
                 case Keys.Right: case Keys.E: case Keys.Tab: SwitchTab(1); SidePanel.Play(SidePanel.Sound.TabRight); return true;
                 case Keys.R: Refresh(); return true;
                 case Keys.F:
+                    // F is the Games tab's key (find a game) and the Settings tab's (find a setting); the other tabs say
+                    // nothing about it in the footer, so F there does nothing instead of jumping to the Games tab.
+                    _searchSettings = TabNow == MenuModel.Settings;
+                    if (!_searchSettings && TabNow != Games) return true;
                     _mode = Mode.Search;
-                    _searchSettings = TabNow == MenuModel.Settings;   // F finds a setting here, a game on the other tabs
                     _keyboardSince = Environment.TickCount;
                     // The settings search starts from what's already typed, so it can be narrowed; a game search starts empty.
                     MISC.DISPLAY_ONSCREEN_KEYBOARD(KeyboardText, "", "", _searchSettings ? _settingsSearch ?? "" : "", "", "", "", SearchChars + 1);   // + 1 like ScriptHookRDR2DotNet's GetUserInput
