@@ -21,7 +21,7 @@
 #ifndef RDR2COOP_SRC
 #define RDR2COOP_SRC "dev"
 #endif
-const char rdr2coop_src[] = "RDR2COOP_SRC=" RDR2COOP_SRC;   // kept in the binary: nothing reads it at run time
+__attribute__((used)) const char rdr2coop_src[] = "RDR2COOP_SRC=" RDR2COOP_SRC;   // kept in the binary: nothing reads it at run time
 
 namespace {
 
