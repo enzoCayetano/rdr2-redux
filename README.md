@@ -75,8 +75,6 @@ These build and load, but haven't been played through enough to call them proven
 
 - **Running into a partner** no longer knocks their stand-in down in your game only; when they
   really fall you still see it (from BigCheese's 0.9.1-beta.8). Not tried in game yet.
-- **The `[Comfort]` switches** (dodge rolls shrugging off hits, faster looting, the 120 m horse
-  whistle, slower gun wear) are new this release and have only been checked outside the game.
 - **Playing as a companion** (`[Gameplay] CompanionAppearance`) stays off by default until it has a
   two-PC check.
 
