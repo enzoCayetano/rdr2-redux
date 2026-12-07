@@ -166,6 +166,8 @@ namespace RDR2Coop.Mod
                     {
                         int meH = PLAYER.PLAYER_PED_ID();
                         if (ENTITY.DOES_ENTITY_EXIST(meH)) ENTITY.SET_ENTITY_HEADING(meH, face);
+                        CAM.SET_GAMEPLAY_CAM_RELATIVE_HEADING(0f, 2f);
+                        CAM.SET_GAMEPLAY_CAM_RELATIVE_PITCH(-6f, 2f);
                         CoopScript.Log($"test bridge: face {face:0.0} (heading now {ENTITY.GET_ENTITY_HEADING(meH):0.0})");
                     }
                     break;
