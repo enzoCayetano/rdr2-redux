@@ -192,7 +192,7 @@ IN GAME
   and AutoUpdate=No in RDR2Coop.ini): get a new build the same way you got
   this one, and keep everyone in the group on the same version.
   Co-op logs: this fork doesn't upload them. They stay in the game's scripts
-  folder; F10 twice > More > Save logs to the Desktop puts them in a zip to
+  folder; F10 twice > Misc > Save logs to the Desktop puts them in a zip to
   attach to a report. Nothing leaves your PC unless you send it.
   While you fish, play a mini-game (poker, blackjack, dominoes, five finger
   fillet), take a bath, sit in the barber's chair or watch a show, co-op leaves
@@ -308,7 +308,7 @@ IF F10 DOES NOTHING
 
 HELP
   Questions, ideas and bugs: https://github.com/enzoCayetano/rdr2-redux/issues
-       (F10 > More > "Save logs to the Desktop" and attach that zip)
+       (F10 twice > Misc > "Save logs to the Desktop" and attach that zip)
 
 Credits: ScriptHookRDR2 by Alexander Blade (not included; link above). The
 mod's script API is a port of ScriptHookRDR2DotNet V2 by crosire and Halen84

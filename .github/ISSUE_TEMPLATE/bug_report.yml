@@ -6,7 +6,7 @@ body:
     attributes:
       value: |
         Thanks for reporting! Every report is read, usually within a day.
-        The quickest way to a fix: in game press **F10 > More > "Save logs to the Desktop"** and attach that zip below
+        The quickest way to a fix: in game press **F10 twice > Misc > "Save logs to the Desktop"** and attach that zip below
         (addresses, folders and passwords are removed from it).
   - type: input
     id: version
@@ -39,7 +39,7 @@ body:
     id: logs
     attributes:
       label: Logs
-      description: Drop the zip from F10 > More > "Save logs to the Desktop" here, or scripts/RDR2Coop.log from the game folder.
+      description: Drop the zip from F10 twice > Misc > "Save logs to the Desktop" here, or scripts/RDR2Coop.log from the game folder.
   - type: input
     id: setup
     attributes:
