@@ -21,6 +21,7 @@ static partial class NetTests
         Run("party: moves wait until our own mission has ended", () => OwnMissionHoldTests.Run(Check));
         Run("posse combat: living participants, guarded difficulty and fair quad targets", () => PosseDifficultyTests.Run(Check));
         Run("nearby posse loot, capped grants and duplicate suppression", () => PosseLootTests.Run(Check));
+        Run("comfort: when a roll may grant immunity, and how long it lasts", () => RollRulesTests.Run(Check));
         Run("witnessed crimes and opt-in posse law", () => PosseLawTests.Run(Check));
         Run("bounty hunts: rider count and quiet time", () => HuntRulesTests.Run(Check));
         Run("bounty hunts: pressure rises, falls and clears", () => HuntPressureTests.Run(Check));
@@ -2645,7 +2646,7 @@ static partial class NetTests
             perCategory.TryGetValue(t.Category, out int n);
             perCategory[t.Category] = n + 1;
         }
-        Check(SettingsCatalog.Toggles.Length == 57, "57 switches: " + SettingsCatalog.Toggles.Length);
+        Check(SettingsCatalog.Toggles.Length == 61, "61 switches: " + SettingsCatalog.Toggles.Length);
         Check(Array.Find(SettingsCatalog.Toggles, t => t.Key == "Chat") == null, "text chat stays out");
         Check(SettingsCatalog.Find("Masks").Category == SettingsCatalog.Law, "Masks sits under Law");
         Check(SettingsCatalog.Find("Bodyguard").Category == SettingsCatalog.BodyguardTab, "the bodyguard switch is the Bodyguards tab's");

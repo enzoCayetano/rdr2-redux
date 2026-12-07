@@ -4,6 +4,7 @@ Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
 ## Unreleased
+- New `[Comfort]` switches, on by default: a dodge roll shrugs off bullets for a moment and spoils the aim of whoever is shooting at you, no more than once every 1.2 s (`CombatRolls`).
 - The co-op menu uses one look for on/off settings: a tick box that changes it where it sits, on every tab. Friendly fire no longer closes the menu when switched from Session.
 - Bodyguards have their own tab: the setting, one row for each man with his orders and record, the crew's orders and the men who fell. The bodyguard key opens it.
 - The Games tab shows only when there is something to list: the online list, a game on your network, or a search.

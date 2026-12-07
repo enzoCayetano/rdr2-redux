@@ -142,6 +142,24 @@ namespace RDR2Coop.Mod
         static bool On(Ini ini, string key) => !ini.Get("Convenience", key, "Yes").StartsWith("n", StringComparison.OrdinalIgnoreCase);
     }
 
+    // Comfort (Dec 2026), each part with its own switch in RDR2Coop.ini [Comfort]. Local: what they do is only
+    // ever our own game's business, so nothing here goes over the network or needs a partner to have it.
+    static class Comfort
+    {
+        public static bool Rolls = true;          // a roll shrugs off hits and spoils the aim of whoever shoots us (src/Mod/CombatRoll.cs)
+        public static bool FastLoot = true;       // looting and skinning play faster (src/Mod/FastLoot.cs)
+        public static bool HorseWhistle = true;   // the whistle brings our horse from further away (src/Mod/HorseCall.cs)
+        public static bool SlowWeaponWear = true; // guns lose condition more slowly (src/Mod/WeaponWear.cs)
+
+        public static void Load(Ini ini)
+        {
+            Rolls = On(ini, "CombatRolls"); FastLoot = On(ini, "FastLoot");
+            HorseWhistle = On(ini, "HorseWhistleRange"); SlowWeaponWear = On(ini, "SlowWeaponWear");
+        }
+
+        static bool On(Ini ini, string key) => !ini.Get("Comfort", key, "Yes").StartsWith("n", StringComparison.OrdinalIgnoreCase);
+    }
+
     // Playing together (0.9.0): the mod's own table games and contests, each with its own switch in RDR2Coop.ini [Games].
     static class Games
     {

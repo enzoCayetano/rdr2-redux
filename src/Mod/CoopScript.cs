@@ -397,6 +397,7 @@ namespace RDR2Coop.Mod
                 Visuals.Load(fresh);
                 Sync.Load(fresh);
                 Extras.Load(fresh);
+                Comfort.Load(fresh);
                 PadInput.Enabled = SettingsTab.IsOn(fresh.Get("Convenience", "Controller", ""), true);
                 _pad.SetMenuCombo(fresh.Get("Convenience", "ControllerMenu", "RB+Y"));
                 Games.Load(fresh);
@@ -428,6 +429,7 @@ namespace RDR2Coop.Mod
             Visuals.Load(ini);
             Sync.Load(ini);
             Extras.Load(ini);
+            Comfort.Load(ini);
             PadInput.Enabled = SettingsTab.IsOn(ini.Get("Convenience", "Controller", ""), true);
             _pad.SetMenuCombo(ini.Get("Convenience", "ControllerMenu", "RB+Y"));
             Games.Load(ini);
