@@ -269,7 +269,7 @@ namespace RDR2Coop.Mod
                 if (_probePoster == 0 || !ENTITY.DOES_ENTITY_EXIST(_probePoster)) { CoopScript.Log("poster: no model yet; poster <model> first"); return; }
                 ENTITY.SET_ENTITY_COORDS(_probePoster, ax, ay, az, false, false, false, false);
                 ENTITY.SET_ENTITY_HEADING(_probePoster, ah);
-                CoopScript.Log($"poster at: {ax:0.00} {ay:0.00} {az:0.00} heading {ah:0.0}");
+                CoopScript.Log($"poster at: {ax:0.00} {ay:0.00} {az:0.00} heading {ah:0.0} {Where(_probePoster)}");
                 return;
             }
             var me = Game.Player.Character;
@@ -313,6 +313,20 @@ namespace RDR2Coop.Mod
             ENTITY.FREEZE_ENTITY_POSITION(obj, true);
             _probePoster = obj;
             CoopScript.Log($"poster: {parts[1]} spawned as {obj} ahead of us");
+        }
+
+        // Where the probe paper sits on screen: on-screen or not, its screen point (0-1) and the distance
+        // from our eye, so a spot can be checked without guessing from a dark screenshot.
+        static string Where(int obj)
+        {
+            if (!ENTITY.DOES_ENTITY_EXIST(obj)) return "(gone)";
+            var me = PLAYER.PLAYER_PED_ID();
+            var p = ENTITY.GET_ENTITY_COORDS(obj, true, true);
+            float d = me != 0 ? p.DistanceTo(ENTITY.GET_ENTITY_COORDS(me, true, true)) : -1f;
+            float sx = 0f, sy = 0f;
+            bool on = false;
+            if (me != 0) unsafe { on = GRAPHICS.GET_SCREEN_COORD_FROM_WORLD_COORD(p.X, p.Y, p.Z, &sx, &sy); }
+            return $"onscreen {on} at {sx:0.00} {sy:0.00}, {d:0.0} m away, heading {ENTITY.GET_ENTITY_HEADING(obj):0}";
         }
 
         static void DeleteProbe()
