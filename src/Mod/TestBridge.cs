@@ -224,6 +224,20 @@ namespace RDR2Coop.Mod
         {
             if (parts.Length < 2) parts = new[] { parts[0], "here" };
             string what = parts[1].ToLowerInvariant();
+            // poster look: stand 3 m in front of the probe paper, facing it, so a screenshot frames it and its wall
+            if (what == "look")
+            {
+                if (_probePoster == 0 || !ENTITY.DOES_ENTITY_EXIST(_probePoster)) { CoopScript.Log("poster: nothing to look at"); return; }
+                var pp = ENTITY.GET_ENTITY_COORDS(_probePoster, true, true);
+                float ph = ENTITY.GET_ENTITY_HEADING(_probePoster);
+                float rad = ph * (float)Math.PI / 180f;
+                var eye = new Vector3(pp.X + (float)Math.Sin(rad) * 3f, pp.Y + (float)Math.Cos(rad) * 3f, pp.Z + 0.2f);
+                int who = PLAYER.PLAYER_PED_ID();
+                ENTITY.SET_ENTITY_COORDS(who, eye.X, eye.Y, eye.Z, false, false, false, false);
+                ENTITY.SET_ENTITY_HEADING(who, ph + 180f);
+                CoopScript.Log($"poster look: from {eye.X:0.00} {eye.Y:0.00} {eye.Z:0.00} facing {ph + 180f:0.0} at paper {pp.X:0.00} {pp.Y:0.00} {pp.Z:0.00} heading {ph:0.0}");
+                return;
+            }
             // poster scn <x> <y> <z> <heading>: the game's own poster scenario point (its PrimaryItem is the
             // paper), to see where a town really hangs a poster without guessing a wall offset.
             if (what == "scn" && parts.Length >= 6
