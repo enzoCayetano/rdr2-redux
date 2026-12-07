@@ -50,6 +50,7 @@ namespace RDR2Coop.Mod
             foreach (int h in EntityScan.Peds(new[] { at }, 60f))
             {
                 if (h == me.Handle || _aim.ContainsKey(h) || !Peds.Exists(h) || PED.IS_PED_DEAD_OR_DYING(h, true)) continue;
+                if (Peds.Position(h).DistanceTo(at) > 60f) continue;   // only the men on top of us
                 if (!PED.IS_PED_IN_COMBAT(h, me.Handle)) continue;   // only the men actually shooting at us
                 int accuracy = PED.GET_PED_ACCURACY(h);
                 if (accuracy <= RollRules.AimAfter(accuracy)) continue;
