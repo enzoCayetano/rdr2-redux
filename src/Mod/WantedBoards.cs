@@ -140,6 +140,8 @@ namespace RDR2Coop.Mod
         public void Draw()
         {
             if (!Showing || _shown == null) return;
+            // The game's own overlays win: no poster text over a cutscene or the pause menu.
+            if (HUD.IS_PAUSE_MENU_ACTIVE() || Cutscenes.Playing || MissionProbe.InMissionScene) return;
             var t = HuntBoardRules.PosterLines(_shown);
             float y = 92f;
             Ui.Centered(true);

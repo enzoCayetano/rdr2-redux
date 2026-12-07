@@ -39,5 +39,9 @@ static class WantedPosterTests
 
         var masked = new BoardEntry { Name = "Arthur Morgan", BountyCents = 1250, Masked = true };
         check(HuntBoardRules.PosterLines(masked).Name == "unknown masked rider", "a masked rider's poster has no name on it");
+        bool leaked = false;
+        foreach (string line in HuntBoardRules.PosterLines(masked).Details)
+            if (line.IndexOf("Arthur", StringComparison.Ordinal) >= 0) leaked = true;
+        check(!leaked, "and the small print gives no name away either");
     }
 }

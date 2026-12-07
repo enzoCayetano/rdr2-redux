@@ -17,10 +17,9 @@ namespace RDR2Coop.Mod
 
         readonly NativePrompt _read = new NativePrompt((uint)eInputType.FrontendAccept, 500);
         readonly NativePrompt _tear = new NativePrompt((uint)eInputType.FrontendY, 1000);
-        readonly List<BoardEntry> _none = new List<BoardEntry>();
 
         List<BoardEntry> _entries = new List<BoardEntry>();
-        long _entriesAtMs = long.MinValue;
+        long _entriesAtMs;
         int _prop;
         uint _hash;
         string _propAt;
@@ -30,8 +29,8 @@ namespace RDR2Coop.Mod
             DeleteProp();
             _read.Hide();
             _tear.Hide();
-            _entries = _none;
-            _entriesAtMs = long.MinValue;
+            _entries.Clear();
+            _entriesAtMs = 0;
         }
 
         public void Tick(WantedBoards boards, BountyHunts hunts, ServerLink link, byte myId,
@@ -45,22 +44,31 @@ namespace RDR2Coop.Mod
             var me = Game.Player.Character;
             if (me == null || !me.Exists() || me.IsDead) { Clear(); return; }
 
-            if (now - _entriesAtMs >= EntriesEveryMs || _entries == _none)
+            var here = CoopScript.ToNet(me.Position);
+            var spot = WantedPosterSites.Nearest(here);
+            float dist = Vec3.Distance(spot.At, here);
+
+            // Only an office's worth of walking asks who is wanted: the entries cost a bounty read and a
+            // look capture, and a posse member 500 m away cannot see this poster anyway.
+            if (!PosterRules.InRange(_prop != 0, dist))
+            {
+                _read.Hide();
+                _tear.Hide();
+                return;
+            }
+            if (now - _entriesAtMs >= EntriesEveryMs)
             {
                 _entries = boards.Entries(hunts, link, myId, now);
                 _entriesAtMs = now;
             }
 
-            var here = CoopScript.ToNet(me.Position);
-            var spot = WantedPosterSites.Nearest(here);
-            float dist = Vec3.Distance(spot.At, here);
             bool torn = !hunts.CanTear(now);
             bool up = PosterRules.Wanted(_prop != 0, dist, _entries.Count, torn);
             if (up) EnsureProp(spot);
             else DeleteProp();
 
             // Nothing of ours over a cutscene, the pause menu, our own menus, or a body being carried.
-            if (blocked || boards.Showing) { _read.Hide(); _tear.Hide(); return; }
+            if (blocked || boards.Showing || !up) { _read.Hide(); _tear.Hide(); return; }
 
             if (PosterRules.CanRead(dist) && _read.Show("Read wanted poster"))
                 boards.Open(hunts, link, myId, puppetOf, now);
@@ -91,6 +99,7 @@ namespace RDR2Coop.Mod
             }
             var at = CoopScript.ToGame(spot.At);
             int obj = OBJECT.CREATE_OBJECT(_hash, at, false, false, true, false, true);
+            STREAMING.SET_MODEL_AS_NO_LONGER_NEEDED(_hash);
             if (obj == 0) return;
             ENTITY.SET_ENTITY_AS_MISSION_ENTITY(obj, false, true);
             ENTITY.SET_ENTITY_HEADING(obj, spot.Heading);

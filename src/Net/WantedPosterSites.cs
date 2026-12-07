@@ -22,6 +22,7 @@ namespace RDR2Coop.Net
         {
             // Valentine: the game's own bounty board object sits at -276.93 804.75 119.18, facing -55.
             new Spot("Valentine sheriff", -276.93f, 804.75f, 119.18f, -55f),
+            // The rest are provisional until each is recorded in game with `poster here` (plans/2026-12-06-wanted-posters).
             new Spot("Rhodes sheriff", 1359.58f, -1302.45f, 77.77f, 0f),
             new Spot("Saint Denis police", 2520.44f, -1309.52f, 48.98f, 0f),
             new Spot("Strawberry sheriff", -1810.93f, -349.49f, 164.66f, 0f),
@@ -56,7 +57,10 @@ namespace RDR2Coop.Net
         // than it appears, so walking across the threshold does not make it flicker. A torn poster is gone
         // for the rest of the in-game day.
         public static bool Wanted(bool shownNow, float dist, int entries, bool tornToday) =>
-            entries > 0 && !tornToday && dist <= (shownNow ? DespawnMetres : SpawnMetres);
+            entries > 0 && !tornToday && InRange(shownNow, dist);
+
+        // Close enough for this office at all: the poster's own range, then not a step further.
+        public static bool InRange(bool shownNow, float dist) => dist <= (shownNow ? DespawnMetres : SpawnMetres);
 
         // NaN counts as far away: a position half-loaded is not a reason to put a poster up.
         public static bool CanRead(float dist) => dist <= ReadMetres;
