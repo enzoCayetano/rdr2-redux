@@ -5,7 +5,8 @@
 // ours that leaves while we lock on to or free-aim at the other's stand-in is our shot (before DRAW: too soon);
 // their stand-in can be locked on to while we duel (it can't otherwise). Cues are subtitles ("Holster and face
 // <name>", "DRAW!" with the shop's short sound, the verdict); the panel is the framework's, top right under the
-// party list: "DUEL vs <name>: ...". Losing to a shot knocks us over for 3 s (a ragdoll; not on a horse or in a
+// party list: "DUEL vs <name>: ...". Losing to a shot knocks us over for 3 s (the game's own knocked-out
+// fall, as in beat_duel_winner; a ragdoll if that doesn't take on a player ped; not on a horse or in a
 // vehicle). Nothing runs in a story mission or cutscene or at a table. CoopScript hands us the stand-ins.
 using System;
 using System.Collections.Generic;
@@ -26,6 +27,7 @@ namespace RDR2Coop.Mod
         static int _standIn;   // the other's stand-in, made targetable while we duel (0: none)
         static long _lookedMs = -LookMs;
         static bool _wasShooting, _logged;
+        static long _fallAt;   // when the knocked-out fall was given (0: not given)
 
         public static void Setup(Action<string> done, ServerLink link, Func<byte, int> standIn)
         {
@@ -53,7 +55,23 @@ namespace RDR2Coop.Mod
             if (cue != null) { Screen.DisplaySubtitle(new string(cue.Where(c => c != '~' && c != '<' && c != '>').ToArray())); if (cue == Duel.DrawCue) AUDIO.PLAY_SOUND_FRONTEND("INFO", "HUD_SHOP_SOUNDSET", true, 0); }   // names come from strangers: no ~ < >
             var me = Game.Player.Character;
             if (me == null || !me.Exists()) return;
-            if (fall && !me.IsOnMount && !PED.IS_PED_IN_ANY_VEHICLE(me.Handle, false)) PED.SET_PED_TO_RAGDOLL(me.Handle, 3000, 3000, 0, false, false, null);
+            if (fall && !me.IsOnMount && !PED.IS_PED_IN_ANY_VEHICLE(me.Handle, false))
+            {
+                // The game's own duel fall and get-up (beat_duel_winner drops its loser this way) rather
+                // than a raw ragdoll. Three seconds, like the ragdoll it replaces; not permanent.
+                TASK.TASK_KNOCKED_OUT(me.Handle, 3f, false);
+                _fallAt = now;
+            }
+            if (_fallAt != 0 && now - _fallAt > 1000)
+            {
+                _fallAt = 0;
+                // A player ped may not take the task: the ragdoll this used to be, once.
+                if (!PED.IS_PED_RAGDOLL(me.Handle) && TASK.GET_SCRIPT_TASK_STATUS(me.Handle, MISC.GET_HASH_KEY("SCRIPT_TASK_KNOCKED_OUT"), true) > 1)
+                {
+                    CoopScript.Log("duel: the knocked-out fall didn't take on our player: ragdoll instead");
+                    PED.SET_PED_TO_RAGDOLL(me.Handle, 3000, 3000, 0, false, false, null);
+                }
+            }
             if (!duel.Dueling) { Release(); return; }
             if (!duel.Drawn(now)) foreach (uint input in Guns) PAD.DISABLE_CONTROL_ACTION(0, input, false);
             if (now - _lookedMs >= LookMs)
@@ -80,6 +98,7 @@ namespace RDR2Coop.Mod
             if (Peds.Exists(_standIn)) PED.SET_PED_CAN_BE_TARGETTED(_standIn, false);   // as Puppet.Spawn leaves it
             _standIn = 0;
             _wasShooting = false;
+            _fallAt = 0;
         }
     }
 }

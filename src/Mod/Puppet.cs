@@ -161,6 +161,8 @@ namespace RDR2Coop.Mod
         }
 
         long _lastRagdollMs, _grappleHoldUntil;
+        long _koAt;      // when the downed stand-in was given the knocked-out pose (0: it isn't down)
+        bool _koOk = true, _koLogged;   // the pose took; the fallback has been logged
         readonly RopeThrow _rope = new RopeThrow();
         PhysicsTether _tether;
         long _nextLassoEquip;
@@ -305,15 +307,45 @@ namespace RDR2Coop.Mod
             ShowShots(s, now);
             if ((s.Flags & StateFlags.Downed) != 0)
             {
-                // Down in their game: lie where they are.
+                // Down in their game: lie where they are, in the game's own knocked-out pose (the way
+                // beat_duel_winner drops the loser). One order holds for the whole downed spell; a
+                // ragdoll re-issued every 1.5 s stood them up and flopped them over again.
                 if (Position.DistanceTo(CoopScript.ToGame(s.Position)) > 3f)
+                {
                     ENTITY.SET_ENTITY_COORDS(_ped, CoopScript.ToGame(s.Position), false, false, false, false);
-                if (now - _lastRagdollMs > 1500)
+                    _koAt = 0;   // moved: give the pose again there
+                }
+                if (_koAt == 0)
+                {
+                    _koAt = now;
+                    _koOk = true;
+                    _koLogged = false;
+                    TASK.TASK_KNOCKED_OUT(_ped, 60f, true);
+                }
+                else if (_koOk && now - _koAt > 1000 && !PED.IS_PED_RAGDOLL(_ped))
+                {
+                    // Only when the ped isn't lying down at all: a knocked-out ped ought to read as a
+                    // ragdoll, so this is the task's own status as a last word.
+                    // shortcut: one check a second after the order, not a live status: a pose the game
+                    // ends by itself later is not caught and is given again on the next downed spell.
+                    _koOk = TASK.GET_SCRIPT_TASK_STATUS(_ped, MISC.GET_HASH_KEY("SCRIPT_TASK_KNOCKED_OUT"), true) <= 1;
+                    if (!_koOk && !_koLogged) { _koLogged = true; CoopScript.Log("downed stand-in: the knocked-out task didn't take: ragdoll instead"); }
+                }
+                if (!_koOk && now - _lastRagdollMs > 1500)
                 {
                     _lastRagdollMs = now;
                     PED.SET_PED_TO_RAGDOLL(_ped, 2000, 2000, 0, false, false, null);
                 }
                 return;
+            }
+            if (_koAt != 0)
+            {
+                // Up again in their game: off the ground and following as usual. Immediate: a knocked-out
+                // task that only got cleared would leave them lying, and Follow skips a ragdoll.
+                _koAt = 0;
+                _koOk = true;
+                TASK.CLEAR_PED_TASKS_IMMEDIATELY(_ped, false, true);
+                _lastTaskMs = 0;
             }
             if (vehicle != 0)
             {

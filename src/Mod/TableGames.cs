@@ -33,6 +33,8 @@ namespace RDR2Coop.Mod
         readonly uint[] _scripts = { MISC.GET_HASH_KEY("poker_sp"), MISC.GET_HASH_KEY("bjack_sp"), MISC.GET_HASH_KEY("dominoes_sp"), MISC.GET_HASH_KEY("fillet_sp") };
         readonly TablePlayers _players = new TablePlayers();
         readonly Dictionary<byte, int> _sitting = new Dictionary<byte, int>();   // player -> their stand-in we sat down
+        readonly HashSet<byte> _pokered = new HashSet<byte>();   // ...whose poker seated idle is playing
+        readonly HashSet<string> _asked = new HashSet<string>();   // anim dicts we streamed (removed with Clear)
         string _game, _sent;
         long _checkMs = -CheckMs, _sentMs, _busyUntil;
 
@@ -89,23 +91,44 @@ namespace RDR2Coop.Mod
             var at = CoopScript.ToGame(s.Position);
             bool free = !s.Mounted && s.VehicleId == 0 && (s.Flags & (StateFlags.Downed | StateFlags.Dead)) == 0;
             bool sit = TableRules.Sits(atTable, free, s.Velocity.Length, p.Position.DistanceTo(at), was);
-            if (sit == was) return sit;
+            if (sit == was) { if (sit) PokerIdle(id, p.Handle, now); return sit; }
             if (sit)
             {
                 if (_chair == 0) _chair = MISC.GET_HASH_KEY("PROP_HUMAN_SEAT_CHAIR");
                 // Placed exactly where they are, then seated there (as MirrorWorld seats copies), without the sitting-down
-                // move: they sat down a moment ago. shortcut: a plain chair pose, not the card games' own; check it in game.
+                // move: they sat down a moment ago. shortcut: the games' own seated upper-body idles are played on top
+                // for poker (PokerIdle); the other games get the plain chair pose, check it in game.
                 ENTITY._SET_ENTITY_COORDS_AND_HEADING(p.Handle, at, s.Heading, false, false, false);
                 TASK.TASK_START_SCENARIO_IN_PLACE_HASH(p.Handle, _chair, -1, false, 0, s.Heading, false);
                 _sitting[id] = p.Handle;
+                PokerIdle(id, p.Handle, now);
             }
             else
             {
                 TASK.CLEAR_PED_TASKS(p.Handle, false, false);   // stand up
                 _sitting.Remove(id);
+                _pokered.Remove(id);
             }
             return sit;
         }
+
+        // A partner at a poker table plays the game's own seated idles (poker_sp's mini_games@poker_mg@base,
+        // the clips poker_sp.c:51386 checks), as an upper-body task over the chair pose so the legs stay seated.
+        // Looping: one order holds until they get up. The other games' idles need move networks: plain chair.
+        void PokerIdle(byte id, int ped, long now)
+        {
+            if (_pokered.Contains(id) || !Peds.Exists(ped) || _players.Of(id, now) != "poker") return;
+            if (!STREAMING.DOES_ANIM_DICT_EXIST(PokerDict)) return;   // not in this game: the chair pose stays
+            if (!STREAMING.HAS_ANIM_DICT_LOADED(PokerDict))
+            {
+                STREAMING.REQUEST_ANIM_DICT(PokerDict);
+                _asked.Add(PokerDict);
+                return;
+            }
+            TASK.TASK_PLAY_ANIM(ped, PokerDict, "no_cards_idle_a", 8f, -8f, -1, EmoteList.Flags | 1, 0f, false, 0, false, "", false);
+            _pokered.Add(id);
+        }
+        const string PokerDict = "mini_games@poker_mg@base";
 
         // One of a card table's own players (the table launchers put them in this group).
         public static bool CardPlayer(int ped)
@@ -127,6 +150,9 @@ namespace RDR2Coop.Mod
         {
             _players.Clear();
             _sitting.Clear();
+            foreach (var d in _asked) STREAMING.REMOVE_ANIM_DICT(d);
+            _asked.Clear();
+            _pokered.Clear();
             _sent = null;
         }
     }
