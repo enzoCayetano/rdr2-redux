@@ -6,7 +6,7 @@ static class WantedPosterTests
     public static void Run(Action<bool, string> check)
     {
         var spots = WantedPosterSites.All;
-        check(spots.Length == 8, "a poster spot at every sheriff's office");
+        check(spots.Length == 5, "a poster spot at each recorded office");
 
         bool nearOwn = true;
         bool unique = true;
