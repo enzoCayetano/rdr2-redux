@@ -9,7 +9,7 @@ the server's relay.py together with the mod.
 - A downed partner's stand-in lies still in the game's own knocked-out pose instead of being knocked over again every second, and gets up with them; a duel loser falls and gets up the way the story's duels do; a partner at a poker table plays the game's own seated idles.
 - With enRage patch 0.7.9, a name card says how hurt its man is (Grazed, Wounded, Badly hurt, or Bleeding out for a downed bodyguard) instead of a health bar, a knocked-out man gets an "Out cold" card instead of the skull, and F10 > Settings > enRage sets who gets those words and how long a dead nemesis's or bodyguard's card stays up (Off to 120 s).
 - F10 names the story mission you're playing by its in-game title ("mission: Americans at Rest"), and RDR2Coop.log adds the title next to the script name when a mission starts or ends ("story mission running: mudtown2 (Americans at Rest)").
-- A bodyguard puts on the player's coat, hat and gloves in freezing weather and takes them off again when it warms up; the man himself stays the same.
+- A bodyguard wears the player's own coat and gloves in freezing weather and takes them off again when it warms up; the man himself stays the same.
 
 ## 0.10.0-beta.20 (beta, 6 Dec 2026) - protocol 14
 - New `[Comfort]` switches, on by default: a dodge roll shrugs off bullets for a moment and spoils the aim of whoever is shooting at you, no more than once every 1.2 s (`CombatRolls`); searching a body and skinning play at nearly twice the speed (`FastLoot`); a whistle brings your horse from up to 120 m away instead of leaving it to walk from wherever it was (`HorseWhistleRange`); guns lose condition a quarter as fast (`SlowWeaponWear`).
