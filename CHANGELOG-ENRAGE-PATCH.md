@@ -3,6 +3,16 @@
 For enRage 0.9.7.1 (Nexus mod 10967). Needs RDR2 Co-op; host only. For enRage 0.9.6, use patch 0.5.0;
 for 0.9.5.2, patch 0.4.3; for 0.9.5.1, patch 0.4.1.
 
+## 0.7.9 (6 Dec 2026) - for enRage 0.9.7.1; needs RDR2 Co-op 0.10.0-beta.19.5 or newer
+- A name card says how hurt its man is instead of showing a health bar: Grazed, Wounded, or Badly hurt
+  (the name takes a touch of red), and a downed bodyguard's card says Bleeding out. Off, bodyguards
+  only, or everyone, as before (HealthBars).
+- A knocked-out man keeps his own card, greyed, with "Out cold" and the game's dazed mark instead of
+  the dead man's skull. If he really dies, the skull card comes as usual.
+- How long a dead nemesis's or bodyguard's card stays up is now a setting (FallenCardSeconds): Off,
+  5, 15, 30, 60 or 120 seconds. Off leaves no skull card, and the death line says he died.
+- Both settings show on the co-op mod's F10 > Settings > enRage page, next to enRage's own menu.
+
 ## 0.7.8 (6 Dec 2026) - for enRage 0.9.7.1; needs RDR2 Co-op 0.10.0-beta.19.5 or newer
 - A name card puts the man's name on the game's prompt (bottom right) as soon as the card shows it,
   instead of after he introduces himself.
