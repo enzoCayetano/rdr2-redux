@@ -71,7 +71,7 @@ namespace RDR2Coop.Mod
                 if (to.Id != 0) link.SendNotice(to.Id, kind, n[1]);
             }
             _far.Tick(link, downed, now);
-            if (_panel != null && now < _panelUntil && !Chat.Typing) Draw(_panel);   // chat types in the same place
+            if (_panel != null && now < _panelUntil) Draw(_panel);
         }
 
         public void OnNotice(byte from, NoticeMsg m, ServerLink link, long now)

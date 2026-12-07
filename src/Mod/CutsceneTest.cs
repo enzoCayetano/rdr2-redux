@@ -40,6 +40,12 @@ namespace RDR2Coop.Mod
         public bool OnKey(Keys k, long now)
         {
             if (Key == Keys.None || k != Key) return false;
+            return Play(now);
+        }
+
+        /// <summary>Plays the one cutscene [Testing] CutsceneLabel names, on its own (the menu's Debug row too).</summary>
+        public bool Play(long now)
+        {
             if (_step != 0) { Stop("stopped by the key"); return true; }
             string dict = "cutscene@" + _label;
             _scene = ANIMSCENE._CREATE_ANIM_SCENE(dict, 256 | 2048, _list, false, true);

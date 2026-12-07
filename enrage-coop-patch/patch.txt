@@ -1,5 +1,5 @@
-patch_version=0.7.7
+patch_version=0.7.8
 needs_coop=0.10.0-beta.19.5
 enrage_version=0.9.7.1
 base_sha256=2379c0d7f61b4857295e592b1c1df553b358f33551d4b279bf4eabd6f25e11c1
-patched_sha256=a5475124a5eccd2de7138f94e86bc5d73988650ecda7dcff43b0b45128707fd1
+patched_sha256=3c424056772a10084386feac99bf4dce3c10f5af71b3bebd98ddfcc933f8ec3f

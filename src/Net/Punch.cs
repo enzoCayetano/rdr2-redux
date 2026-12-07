@@ -20,7 +20,7 @@ namespace RDR2Coop.Net
     public static class Punch
     {
         static readonly string[] StunServers = { "stun.l.google.com:19302", "stun.cloudflare.com:3478" };
-        const string Ntfy = "https://ntfy.sh/";
+        internal static string NtfyUrl = "https://ntfy.sh/";   // a field so a test can point it at a local server
         static readonly byte[] Cookie = { 0x21, 0x12, 0xA4, 0x42 };
         public static readonly byte[] Packet = { (byte)'R', (byte)'D', (byte)'C', (byte)'P' };   // not Protocol's magic: Read() ignores it
         public static Action<string> Log = _ => { };   // the mod's log (set by CoopScript); called from background threads
@@ -208,7 +208,7 @@ namespace RDR2Coop.Net
             try
             {
                 ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
-                var req = (HttpWebRequest)WebRequest.Create(Ntfy + topic);
+                var req = (HttpWebRequest)WebRequest.Create(NtfyUrl + topic);
                 req.Method = "POST";
                 req.Timeout = 5000;
                 var body = Encoding.ASCII.GetBytes(me.ToString());
@@ -232,17 +232,25 @@ namespace RDR2Coop.Net
                 if (t == null) { stop.WaitOne(2000); continue; }
                 HttpWebRequest req = null;
                 RegisteredWaitHandle abortReg = null;
+                var open = new WebResponse[1];   // the answer once it has headers: Abort() can't reach a read that is already waiting
                 try
                 {
                     ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
-                    req = (HttpWebRequest)WebRequest.Create(Ntfy + t + "/raw");
+                    req = (HttpWebRequest)WebRequest.Create(NtfyUrl + t + "/raw");
                     req.Timeout = 15000;
                     req.ReadWriteTimeout = 70000;   // ntfy sends a keepalive line every 45 s
-                    abortReg = ThreadPool.RegisterWaitForSingleObject(
-                        stop, (s, _) => { try { ((HttpWebRequest)s).Abort(); } catch (Exception) { } }, req, -1, true);
+                    abortReg = ThreadPool.RegisterWaitForSingleObject(stop, (s, _) =>
+                    {
+                        try { req.Abort(); } catch (Exception) { }
+                        // Closing the answer makes the blocked ReadLine throw, so the thread ends now and not at ntfy's next
+                        // keepalive: a reload waits for this thread, which runs the mod's code and keeps it in memory.
+                        try { Volatile.Read(ref open[0])?.Close(); } catch (Exception) { }
+                    }, null, -1, true);
                     using (var resp = req.GetResponse())
                     using (var r = new StreamReader(resp.GetResponseStream()))
                     {
+                        Volatile.Write(ref open[0], resp);
+                        if (stop.WaitOne(0)) break;   // stopped while the answer was arriving
                         string line;
                         while ((line = r.ReadLine()) != null && !stop.WaitOne(0) && Enabled && topic() == t)
                         {

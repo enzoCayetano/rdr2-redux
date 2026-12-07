@@ -49,7 +49,6 @@
 // law: as host, 15 s after you appear and every 45 s after, tells your game you were
 //   seen killing someone / attacking a lawman / killing a lawman where you stand: you
 //   should get the wanted level and bounty in your own game.
-//   mono build/FakePlayer.exe <server> <port> <password> partner chat      (talks in the co-op chat, see ChatMode)
 //   mono build/FakePlayer.exe <server> <port> <password> partner contest [race|duel|hunting|shooting]   (joins the contest you start and plays a bot: tools/ContestBots.cs)
 //   mono build/FakePlayer.exe <server> <port> <password> partner ping|money   (pings near you every 5 s | gives you $1 every 10 s and takes your gifts: tools/PingMoneyMode.cs)
 //   mono build/FakePlayer.exe <server> <port> <password> partner table <game>   (highcard, poker, blackjack, dice or dominoes: sits at the mod table you open and plays a bot: tools/TableBots.cs)
@@ -1519,7 +1518,6 @@ static class FakePlayer
                         Console.WriteLine($"shot NPC {target.Id} ({Vec3.Distance(target.Position, centre):0} m away, health {target.HealthPct}%)");
                     }
                 }
-                if (!owner && mode == "chat" && otherState != null) ChatMode(link, now);
                 if (!owner && mode == "contest") ContestMode.Tick(link, now);
                 if (!owner && (mode == "ping" || mode == "money")) PingMoneyMode.Tick(link, mode, other, otherState?.Position, now);
                 if (!owner && mode == "tables") TableMode.Tick(link, now);
@@ -1544,45 +1542,6 @@ static class FakePlayer
         { ("dry and clean", 0, 0), ("soaked", 255, 0), ("soaked and filthy", 255, 255), ("bathed: clean, drying by itself", 0, 0) };
     static readonly string[] EmoteSteps =
         { "WORLD_HUMAN_SMOKE", "WORLD_HUMAN_DRINKING", "WORLD_HUMAN_LEAN_BACK_WALL", "WORLD_PLAYER_CAMP_FIRE_SIT", "WORLD_PLAYER_SLEEP_GROUND" };
-
-    // partner chat: answers what you say in the co-op chat (T in game, type, Enter), and every 20 s says the
-    // next of these, each a test of what your game should show: a hello; a long line (wraps, cut at 200
-    // characters); one full of ~codes~ with a line break and a tab (shown plain, on one line); a burst of 5 at
-    // once (only the first 3 show: a flood is capped). Then round again.
-    static readonly string[][] ChatTests =
-    {
-        new[] { "Hello! Press T, type something and press Enter, and I'll answer." },
-        new[] { "A long line to show wrapping: " + string.Concat(Enumerable.Repeat("the quick brown fox jumps over the lazy dog, ", 6)) },
-        new[] { "~COLOR_RED~Not red~s~, and\nthis line break\tand tab are plain spaces." },
-        Enumerable.Range(1, 5).Select(i => $"Burst {i} of 5 (only 1 to 3 show)").ToArray(),
-    };
-    static string _heard;
-    static long _lastChat;
-    static int _chatStep = -1;
-
-    static void ChatMode(ServerLink link, long now)
-    {
-        if (_chatStep < 0)
-        {
-            _chatStep = 0;
-            _lastChat = now - 17000;   // the hello in 3 s
-            link.NoticeReceived += (from, n) => { if (n.Kind == NoticeKind.Chat) _heard = n.Text; };
-        }
-        if (_heard != null && now - _lastChat >= 1000)
-        {
-            link.SendNotice(Protocol.Broadcast, NoticeKind.Chat, "You said: " + _heard);
-            Console.WriteLine($"{DateTime.Now:HH:mm:ss} chat: answered '{_heard}'");
-            _heard = null;
-            _lastChat = now;
-        }
-        else if (now - _lastChat >= 20000)
-        {
-            foreach (var line in ChatTests[_chatStep % ChatTests.Length]) link.SendNotice(Protocol.Broadcast, NoticeKind.Chat, line);
-            Console.WriteLine($"{DateTime.Now:HH:mm:ss} chat: sent test {_chatStep % ChatTests.Length + 1} of {ChatTests.Length}");
-            _chatStep++;
-            _lastChat = now;
-        }
-    }
 
     // doors: the real game's latest door list (partner), and the door being shown or opened.
     static List<DoorLine> _doorsHeard = new List<DoorLine>();

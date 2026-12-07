@@ -168,7 +168,6 @@ If the host does not appear in the list, use [b]F[/b] inside the co-op menu and 
 [*][b]F10:[/b] co-op status and the host's share address.
 [*][b]F10 twice:[/b] co-op menu / server browser.
 [*][b]F inside that menu:[/b] search or join by address.
-[*][b]T:[/b] in-game text chat.
 [*][b]F7:[/b] revive a nearby downed partner.
 [/list]
 

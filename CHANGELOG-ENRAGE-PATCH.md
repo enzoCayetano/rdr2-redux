@@ -3,6 +3,15 @@
 For enRage 0.9.7.1 (Nexus mod 10967). Needs RDR2 Co-op; host only. For enRage 0.9.6, use patch 0.5.0;
 for 0.9.5.2, patch 0.4.3; for 0.9.5.1, patch 0.4.1.
 
+## 0.7.8 (6 Dec 2026) - for enRage 0.9.7.1; needs RDR2 Co-op 0.10.0-beta.19.5 or newer
+- A name card puts the man's name on the game's prompt (bottom right) as soon as the card shows it,
+  instead of after he introduces himself.
+- A man's card who dies in front of you stays up, greyed, with a skull: half a minute for a nemesis
+  or a bodyguard, a second for anyone else. The "is dead." line is left out (you saw it happen); a
+  death out of sight still posts its line.
+- A card shows a thin health bar while its man is hurt: off, bodyguards only, or everyone, in the
+  settings (HealthBars). A downed bodyguard's bar blinks empty until he is revived or dies.
+
 ## 0.7.7 (5 Dec 2026) - for enRage 0.9.7.1; needs RDR2 Co-op 0.10.0-beta.19.5 or newer
 
 First release of the fork's patch line: everything below is new since BigCheeseThe3st's 0.5.0.

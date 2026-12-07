@@ -48,6 +48,8 @@ namespace CoreTests
 			Run("a swallowed abort still ends the script thread", SwallowedAbort);
 			Run("a script's own dependency in scripts\\ loads into the scripts' collectible context", ScriptDependency);
 			Run("Unload clears TypeDescriptor's caches, so a described script type doesn't keep the scripts alive", TypeDescriptorCache);
+			Run("Unload clears the JSON data contract cache, so a serialized script type doesn't keep the scripts alive", DataContractCache);
+			Run("WaitCollected outwaits a script thread that is still unwinding", SlowUnwind);
 
 			Console.WriteLine($"{_passed} passed, {_failed} failed");
 			try { Directory.Delete(_tmp, true); } catch { }
@@ -390,6 +392,47 @@ namespace CoreTests
 			EmitDll(Path.Combine(_tmp, "scripts"), "CacheDep");
 			Check(ScriptDomain.WaitCollected(LoadDescribeUnload()),
 				  "TypeDescriptor's static caches kept a script type, and with it every unloaded copy of both mods");
+		}
+
+		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+		static WeakReference LoadSerializeUnload()
+		{
+			var d = NewDomain();
+			var type = d.ResolveForScripts(new System.Reflection.AssemblyName("ContractDep")).GetType("ContractDep.Marker");
+			var list = typeof(System.Collections.Generic.List<>).MakeGenericType(type);   // the mod's saves and room lists are collections of its own types
+			new System.Runtime.Serialization.Json.DataContractJsonSerializer(list)
+				.WriteObject(new MemoryStream(), Activator.CreateInstance(list));
+			return ScriptDomain.Unload(d);
+		}
+
+		static void DataContractCache()
+		{
+			EmitDll(Path.Combine(_tmp, "scripts"), "ContractDep");
+			Check(ScriptDomain.WaitCollected(LoadSerializeUnload()),
+				  "DataContractJsonSerializer's static caches kept a script type, and with it every unloaded copy of both mods");
+			// A second round: a new context may reuse the old one's type pointers, and the runtime's own types must still serialize.
+			Check(ScriptDomain.WaitCollected(LoadSerializeUnload()), "the second unload left the scripts in memory");
+			var ms = new MemoryStream();
+			new System.Runtime.Serialization.Json.DataContractJsonSerializer(typeof(System.Collections.Generic.List<string>))
+				.WriteObject(ms, new System.Collections.Generic.List<string> { "a", "b" });
+			Check(System.Text.Encoding.UTF8.GetString(ms.ToArray()) == "[\"a\",\"b\"]", "serializing a runtime type after the caches were emptied");
+		}
+
+		[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+		static WeakReference UnloadWhileThreadHolds()
+		{
+			var d = NewDomain();
+			var type = d.ResolveForScripts(new System.Reflection.AssemblyName("SlowDep")).GetType("SlowDep.Marker");
+			// An old script thread: aborted but still unwinding (a save load aborts every script and does not join them).
+			new Thread(() => { var held = type; Thread.Sleep(1500); GC.KeepAlive(held); }) { IsBackground = true }.Start();
+			return ScriptDomain.Unload(d);
+		}
+
+		static void SlowUnwind()
+		{
+			EmitDll(Path.Combine(_tmp, "scripts"), "SlowDep");
+			Check(ScriptDomain.WaitCollected(UnloadWhileThreadHolds()),
+				  "WaitCollected gave up while an old script thread still held the scripts: after a save load enRage sees the old copy");
 		}
 
 		static void Unload()

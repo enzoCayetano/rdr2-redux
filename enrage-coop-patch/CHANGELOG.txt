@@ -3,47 +3,45 @@
 For enRage 0.9.7.1 (Nexus mod 10967). Needs RDR2 Co-op; host only. For enRage 0.9.6, use patch 0.5.0;
 for 0.9.5.2, patch 0.4.3; for 0.9.5.1, patch 0.4.1.
 
+## 0.7.8 (6 Dec 2026) - for enRage 0.9.7.1; needs RDR2 Co-op 0.10.0-beta.19.5 or newer
+- A name card puts the man's name on the game's prompt (bottom right) as soon as the card shows it,
+  instead of after he introduces himself.
+- A man's card who dies in front of you stays up, greyed, with a skull: half a minute for a nemesis
+  or a bodyguard, a second for anyone else. The "is dead." line is left out (you saw it happen); a
+  death out of sight still posts its line.
+- A card shows a thin health bar while its man is hurt: off, bodyguards only, or everyone, in the
+  settings (HealthBars). A downed bodyguard's bar blinks empty until he is revived or dies.
+
 ## 0.7.7 (5 Dec 2026) - for enRage 0.9.7.1; needs RDR2 Co-op 0.10.0-beta.19.5 or newer
-- A bodyguard's record now counts the nemeses he helped kill and the ambushes he came through, told to the co-op mod as he earns them.
 
-## 0.7.6 (5 Dec 2026) - for enRage 0.9.7.1; needs RDR2 Co-op 0.10.0-beta.19.4 or newer
-- A bodyguard's page says he rides with you, instead of drifting with no captain.
+First release of the fork's patch line: everything below is new since BigCheeseThe3st's 0.5.0.
 
-## 0.7.5 (5 Dec 2026) - for enRage 0.9.7.1; needs RDR2 Co-op 0.10.0-beta.19.3 or newer
-- Fixed: a bodyguard in the Van der Linde roster carries no gang hate and shows his nature and past on his page instead of reading as a nemesis who hunts you.
-
-## 0.7.4 (5 Dec 2026) - for enRage 0.9.7.1; needs RDR2 Co-op 0.10.0-beta.19.2 or newer
-- Fixed: the Van der Linde page lists the co-op bodyguards as well as the story cast, so a hired man has his own entry and page.
-
-## 0.7.3 (5 Dec 2026) - for enRage 0.9.7.1; needs RDR2 Co-op 0.10.0-beta.19.1 or newer
-- Fixed: the bodyguard's card subtitle now shows (hired gun - days rode - kills), and his Van der Linde page is made on every session, not only for a man with no saved past.
-
-## 0.7.2 (5 Dec 2026) - for enRage 0.9.7.1; needs RDR2 Co-op 0.10.0-beta.19 or newer
-- Your bodyguards have their own page in the Van der Linde gang: their name, past, rank and whether they are alive or dead, kept between sessions.
-- Their name card gets a line under the name: hired gun, days rode with you and kills.
-
-## 0.7.1 (5 Dec 2026) - for enRage 0.9.7.1; needs RDR2 Co-op 0.10.0-beta.18 or newer
-- enRage's name cards can stay on all the time: the co-op mod's new Name tags always on setting turns the HUD reveal off for them too.
-
-## 0.7.0 (5 Dec 2026) - for enRage 0.9.7.1; needs RDR2 Co-op 0.10.0-beta.17 or newer
-- Works with the co-op mod's bodyguards: enRage shows each man's real name on its name cards,
-  writes his past from the same life stories as everyone else, and counts his kills and damage as
-  yours (grudges, news and nemeses follow your man's work).
+**Bodyguards**
+- Works with the co-op mod's bodyguards: enRage shows each man's real name on its name cards, writes
+  his past from the same life stories as everyone else, and counts his kills and damage as yours
+  (grudges, news and nemeses follow your man's work).
+- Each bodyguard has his own page in the Van der Linde gang, next to the story cast: his name, past,
+  rank and whether he is alive or dead, kept between sessions. He carries no gang hate and reads as a
+  man who rides with you, not a nemesis who hunts you.
+- His name card gets a subtitle (hired gun - days rode - kills), and his record counts the nemeses he
+  helped kill and the ambushes he came through.
 - When a bodyguard dies, enRage says so and its name cards show the killer's name.
-- enRage's own name cards now appear only while you hold the HUD reveal (Alt / D-pad down), the same
-  way the game's honor and money do, and disappear a few seconds after a tap.
-- Everything patch 0.6.0 did is carried over.
 
-## 0.6.0 (5 Dec 2026) - for enRage 0.9.7.1; needs RDR2 Co-op 0.10.0-beta.12 or newer
-- Works with enRage 0.9.7.1 (Background file saving, PDOR support, Brazilian Portuguese, the
-  combat and town fixes). Everything patch 0.5.0 did for 0.9.6 is carried over: your partners'
-  kills and damage count as yours, grudges are per player, news and grudge notices reach the
-  right player, ambushes plan for a far partner, and partners and the copies of the host's
-  people are never named or turned into nemeses.
-- enRage 0.9.7.1 writes its files in the background: pressing Insert still ends that writer
-  cleanly once its queue is empty, so no thread is left behind.
-- enRage's built-in English text stays in (the upstream 0.9.6 patch lost it when it was rebuilt;
-  this one keeps every embedded resource byte-for-byte).
+**Name cards**
+- They appear only while you hold the HUD reveal (Alt / D-pad down), the way the game's honor and
+  money do, and disappear a few seconds after a tap.
+- With the co-op mod's Name tags always on setting, they stay on all the time.
+
+**For enRage 0.9.7.1**
+- Works with enRage 0.9.7.1 (background file saving, PDOR support, Brazilian Portuguese, the combat
+  and town fixes).
+- enRage writes its files in the background: pressing Insert still ends that writer cleanly once its
+  queue is empty, so no thread is left behind.
+- enRage's built-in English text stays in (the upstream 0.9.6 patch lost it when it was rebuilt; this
+  one keeps every embedded resource byte-for-byte).
+- Everything patch 0.5.0 did is carried over: your partners' kills and damage count as yours, grudges
+  are per player, news and grudge notices reach the right player, ambushes plan for a far partner, and
+  partners and the copies of the host's people are never named or turned into nemeses.
 
 ## 0.5.0 (30 Oct 2026) - for enRage 0.9.6; needs RDR2 Co-op 0.7.66-rc.2 or 0.9.0-beta.8.4.3 or newer
 - Works with enRage 0.9.6 (life stories, townsfolk you can talk to,

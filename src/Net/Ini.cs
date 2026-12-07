@@ -10,6 +10,7 @@ namespace RDR2Coop.Net
     public sealed class Ini
     {
         readonly Dictionary<string, string> _values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        readonly Dictionary<string, List<KeyValuePair<string, string>>> _sections = new Dictionary<string, List<KeyValuePair<string, string>>>(StringComparer.OrdinalIgnoreCase);
 
         public static Ini Load(string path) => Parse(File.Exists(path) ? File.ReadAllText(path) : "");
 
@@ -24,7 +25,10 @@ namespace RDR2Coop.Net
                 if (line[0] == '[' && line.EndsWith("]")) { section = line.Substring(1, line.Length - 2).Trim(); continue; }
                 int eq = line.IndexOf('=');
                 if (eq <= 0) continue;
-                ini._values[section + "." + line.Substring(0, eq).Trim()] = line.Substring(eq + 1).Trim();
+                string key = line.Substring(0, eq).Trim(), value = line.Substring(eq + 1).Trim();
+                ini._values[section + "." + key] = value;
+                if (!ini._sections.TryGetValue(section, out var list)) ini._sections[section] = list = new List<KeyValuePair<string, string>>();
+                list.Add(new KeyValuePair<string, string>(key, value));
             }
             return ini;
         }
@@ -34,6 +38,11 @@ namespace RDR2Coop.Net
 
         public int Get(string section, string key, int fallback) =>
             int.TryParse(Get(section, key, ""), out int v) ? v : fallback;
+
+        /// <summary>A section's keys and values as the file lists them (an empty value kept as ""), for showing the
+        /// player what their ini says.</summary>
+        public IList<KeyValuePair<string, string>> Section(string section) =>
+            _sections.TryGetValue(section, out var list) ? list : new List<KeyValuePair<string, string>>();
 
         // Sets [Coop] key=value lines in the file, keeping its comments and other
         // settings (the same rules as the installers).

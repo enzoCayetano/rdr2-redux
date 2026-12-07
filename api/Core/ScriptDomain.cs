@@ -190,6 +190,7 @@ namespace RDR2DN
 			domain.Dispose();
 			ClearShared();
 			ClearTypeDescriptorCaches();
+			ClearDataContractCaches();
 
 			try
 			{
@@ -255,11 +256,70 @@ namespace RDR2DN
 			}
 		}
 
-		// Removes the keys that are types from collectible assemblies (at unload, only the unloaded scripts make those).
+		// DataContractJsonSerializer (the mod's saves, room lists and world files) keeps what it learns about a type in statics
+		// of the .NET runtime for the life of the process, and three of them hold a script type strongly: the JSON contract
+		// array, the core contract index, and the built-in contract table (it files List<ScriptType> under CoreLib's own
+		// assembly, so it takes it for a type that never unloads). A heap dump after a save load showed these as the only
+		// roots of the old scripts. The two type-handle indexes keep raw type pointers a new context could reuse, so they
+		// go with the arrays. Emptying them is safe: the next serializer rebuilds what it needs, and the built-in table only
+		// loses entries for unloaded types. Private fields of the .NET 9 runtime the mod ships, so a missing one is logged.
+		static void ClearDataContractCaches()
+		{
+			const BindingFlags Static = BindingFlags.NonPublic | BindingFlags.Static, Instance = BindingFlags.NonPublic | BindingFlags.Instance;
+			try
+			{
+				var asm = typeof(System.Runtime.Serialization.Json.DataContractJsonSerializer).Assembly;
+				var json = asm.GetType("System.Runtime.Serialization.Json.JsonDataContract+JsonDataContractCriticalHelper");
+				var core = asm.GetType("System.Runtime.Serialization.DataContracts.DataContract+DataContractCriticalHelper");
+
+				var jsonLock = json?.GetField("s_cacheLock", Static)?.GetValue(null);
+				var jsonContracts = json?.GetField("s_dataContractCache", Static)?.GetValue(null) as Array;
+				var jsonIds = json?.GetField("s_typeToIDCache", Static)?.GetValue(null) as System.Collections.IDictionary;
+				var jsonNextId = json?.GetField("s_dataContractID", Static);
+
+				var coreLock = core?.GetField("s_cacheLock", Static)?.GetValue(null);
+				var index = core?.GetField("s_dataContractCache", Static)?.GetValue(null);
+				var coreContracts = index?.GetType().GetField("_contracts", Instance)?.GetValue(index) as Array;
+				var coreKeepAlive = index?.GetType().GetField("_keepAlive", Instance)?.GetValue(index);
+				var coreIds = core?.GetField("s_typeToIDCache", Static)?.GetValue(null) as System.Collections.IDictionary;
+				var coreNextId = core?.GetField("s_dataContractID", Static);
+				var builtIn = core?.GetField("s_typeToBuiltInContract", Static)?.GetValue(null);
+				var builtInStrong = builtIn?.GetType().GetField("_fastDictionary", Instance)?.GetValue(builtIn) as System.Collections.IDictionary;
+
+				if (jsonLock == null || jsonContracts == null || jsonIds == null || jsonNextId == null || coreLock == null || coreContracts == null
+					|| coreKeepAlive == null || coreIds == null || coreNextId == null || builtInStrong == null)
+				{
+					Log.Message(Log.Level.Warning, "DataContractJsonSerializer's caches aren't where they were in .NET 9: unloaded scripts may stay in memory");
+					return;
+				}
+				lock (jsonLock)
+				{
+					Array.Clear(jsonContracts, 0, jsonContracts.Length);
+					jsonIds.Clear();
+					jsonNextId.SetValue(null, 0);
+				}
+				lock (coreLock)
+				{
+					Array.Clear(coreContracts, 0, coreContracts.Length);
+					coreKeepAlive.GetType().GetMethod("Clear")?.Invoke(coreKeepAlive, null);
+					coreIds.Clear();
+					coreNextId.SetValue(null, 0);
+				}
+				int dropped = DropScriptTypes(builtInStrong);
+				Log.Message(Log.Level.Debug, "DataContractJsonSerializer's caches emptied, ", dropped.ToString(), " unloaded script type(s) dropped from its built-in table");
+			}
+			catch (Exception ex)
+			{
+				Log.Message(Log.Level.Warning, "Couldn't clear DataContractJsonSerializer's caches: ", ex.Message);
+			}
+		}
+
+		// Removes the keys that are collectible types (at unload, only the unloaded scripts make those). Type.IsCollectible, not
+		// Assembly.IsCollectible: List<ScriptType> sits in CoreLib but still holds the scripts.
 		static int DropScriptTypes(object cache)
 		{
 			if (!(cache is System.Collections.IDictionary dict)) return 0;
-			var keys = dict.Keys.OfType<Type>().Where(t => t.Assembly.IsCollectible).ToList();
+			var keys = dict.Keys.OfType<Type>().Where(t => t.IsCollectible).ToList();
 			foreach (var key in keys) dict.Remove(key);
 			return keys.Count;
 		}
@@ -268,17 +328,22 @@ namespace RDR2DN
 		/// Collects until the unloaded scripts are really gone from the process (a collectible context only goes at a
 		/// garbage collection). Without it the next load sees the old assemblies still listed: enRage takes its own last
 		/// copy for a second install and warns "two copies of enRage" after Insert. True when they went.
+		/// Abort does not join the script threads, so an old thread can still be unwinding (and holding the scripts) when this
+		/// starts, and nothing collects again for a long while after it gives up: it keeps trying until timeoutMs.
 		/// </summary>
-		public static bool WaitCollected(WeakReference old, int tries = 10)
+		public static bool WaitCollected(WeakReference old, int timeoutMs = 3000)
 		{
-			for (int i = 0; i < tries && old.IsAlive; i++)
+			var clock = System.Diagnostics.Stopwatch.StartNew();
+			while (true)
 			{
 				GC.Collect();
 				GC.WaitForPendingFinalizers();
+				if (!old.IsAlive || clock.ElapsedMilliseconds >= timeoutMs) break;
+				Thread.Sleep(20);
 			}
 			Log.Message(old.IsAlive ? Log.Level.Warning : Log.Level.Debug, old.IsAlive
-				? "The unloaded scripts are still in memory (something holds on to them): enRage may see its old copy"
-				: "The unloaded scripts are gone from memory");
+				? "The unloaded scripts are still in memory after " + clock.ElapsedMilliseconds + " ms (something holds on to them): enRage may see its old copy"
+				: "The unloaded scripts are gone from memory after " + clock.ElapsedMilliseconds + " ms");
 			return !old.IsAlive;
 		}
 
