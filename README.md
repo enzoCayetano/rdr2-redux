@@ -86,6 +86,8 @@ These build and load, but haven't been played through enough to call them proven
   really fall you still see it (from BigCheese's 0.9.1-beta.8). Not tried in game yet.
 - **Playing as a companion** (`[Gameplay] CompanionAppearance`) stays off by default until it has a
   two-PC check.
+- **A partner at a poker table** plays the game's own seated idles. Seen only through a bot, which
+  walks off the chair, so the real look at a table with another person is still to check.
 
 ## Is it safe?
 
