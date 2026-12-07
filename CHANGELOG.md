@@ -4,6 +4,7 @@ Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
 ## Unreleased
+- F10 > Settings: press F (X on a controller) to search every setting by name or description, from every page at once; the row's details say which page it lives on.
 - A downed partner's stand-in lies still in the game's own knocked-out pose instead of being knocked over again every second, and gets up with them; a duel loser falls and gets up the way the story's duels do; a partner at a poker table plays the game's own seated idles.
 
 ## 0.10.0-beta.20 (beta, 6 Dec 2026) - protocol 14

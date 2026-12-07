@@ -2601,6 +2601,32 @@ static partial class NetTests
               && !MenuModel.RowOnPage("Hosting", false, "Law"), "a setting shows on its page only");
         Check(!MenuModel.RowOnPage(null, false, null), "a setting with no page shows nowhere");
 
+        // Searching the settings: every word in the name, what it does or its page, any case, any order.
+        Check(MenuModel.SettingMatches("law", "Shared law", "Answer as an accomplice.", "Law"), "a word in the name");
+        Check(MenuModel.SettingMatches("LAW", "Shared law", null, "Gameplay"), "any case");
+        Check(MenuModel.SettingMatches("router", "Ask my router to open the port", null, "Hosting"), "a word in the name only");
+        Check(MenuModel.SettingMatches("router", "Hole punching", "Asks your router to open the way.", "Hosting"), "a word in the help only");
+        Check(MenuModel.SettingMatches("shared trains", "Shared trains", null, null), "two words");
+        Check(MenuModel.SettingMatches("doors", "Shared doors", null, "Advanced: shared world"), "a word in the page");
+        Check(!MenuModel.SettingMatches("shared xyz", "Shared doors", null, "Advanced: shared world"), "every word must match");
+        Check(!MenuModel.SettingMatches("", "Shared doors", "Door things.", "Gameplay")
+              && !MenuModel.SettingMatches("   ", "Shared doors", null, null), "nothing typed matches nothing");
+        Check(MenuModel.SettingMatches("door", "Shared doors", null, null), "part of a word");
+        Check(!MenuModel.SettingMatches("doors", null, null, null), "no name, no help, no page: no match");
+        Check(MenuModel.RowOnSearch("Law", false, true) && !MenuModel.RowOnSearch("Law", false, false)
+              && !MenuModel.RowOnSearch("Law", true, true) && !MenuModel.RowOnSearch(null, false, true),
+              "a matching setting shows; a page row and a row with no page never do");
+
+        // The real table: a word players would try finds its rows, not none and not everything.
+        int shared = 0, law = 0;
+        foreach (var u in SettingsCatalog.Toggles)
+        {
+            if (MenuModel.SettingMatches("shared", u.Label, u.Help, u.Category)) shared++;
+            if (MenuModel.SettingMatches("law", u.Label, u.Help, u.Category)) law++;
+        }
+        Check(shared > 3 && shared < SettingsCatalog.Toggles.Length, "shared finds some of the settings: " + shared);
+        Check(law > 3 && law < SettingsCatalog.Toggles.Length, "law finds some of the settings: " + law);
+
         // The hold: 1 s on the same row, a key let go cancels whatever the time.
         var hold = new HoldState();
         hold.Begin("a", 0);

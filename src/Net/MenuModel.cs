@@ -83,6 +83,21 @@ namespace RDR2Coop.Net
         public static bool RowOnPage(string category, bool isPageRow, string openPage) =>
             isPageRow ? openPage == null : category != null && category == openPage;
 
+        /// <summary>Whether a Settings row shows in the search page: a setting, in a page, whose name or help
+        /// matches. The page rows themselves and rows with no page never show.</summary>
+        public static bool RowOnSearch(string category, bool isPageRow, bool matches) => !isPageRow && category != null && matches;
+
+        /// <summary>A setting matches a search when every word typed appears in its name, what it does, or its page's
+        /// name, in any order and any case. Nothing typed matches nothing.</summary>
+        public static bool SettingMatches(string query, string label, string help, string page)
+        {
+            if (string.IsNullOrWhiteSpace(query)) return false;
+            string all = (label ?? "") + "\n" + (help ?? "") + "\n" + (page ?? "");
+            foreach (var word in query.Split((char[])null, StringSplitOptions.RemoveEmptyEntries))   // null: any whitespace
+                if (all.IndexOf(word, StringComparison.OrdinalIgnoreCase) < 0) return false;
+            return true;
+        }
+
         /// <summary>How often a held Up/Down scrolls, in ms, after being held heldMs.</summary>
         public static int RepeatEveryMs(long heldMs) => heldMs >= RepeatFastAfterMs ? RepeatFastEveryMs : PadMap.RepeatEveryMs;
     }
