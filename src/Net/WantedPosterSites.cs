@@ -24,7 +24,7 @@ namespace RDR2Coop.Net
             new Spot("Valentine sheriff", -274.33f, 802.69f, 119.90f, 186.9f),
             new Spot("Rhodes sheriff", 1353.80f, -1303.90f, 77.37f, 140f),
             new Spot("Saint Denis police", 2513.32f, -1304.58f, 49.70f, -177.9f),
-            new Spot("Strawberry sheriff", -1810.93f, -349.49f, 164.66f, 0f),
+            new Spot("Strawberry sheriff", -1809.21f, -353.53f, 165.45f, -17f),
             new Spot("Blackwater police", -762.40f, -1269.26f, 44.07f, 0f),
             new Spot("Tumbleweed sheriff", -5527.66f, -2953.76f, -0.70f, 0f),
             new Spot("Armadillo sheriff", -3621.78f, -2604.33f, -13.29f, 0f),
