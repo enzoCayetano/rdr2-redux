@@ -322,14 +322,16 @@ namespace RDR2Coop.Mod
                     _koLogged = false;
                     TASK.TASK_KNOCKED_OUT(_ped, 60f, true);
                 }
-                else if (_koOk && now - _koAt > 1000 && !PED.IS_PED_RAGDOLL(_ped))
+                else if (!_koLogged && now - _koAt > 1000)
                 {
-                    // Only when the ped isn't lying down at all: a knocked-out ped ought to read as a
-                    // ragdoll, so this is the task's own status as a last word.
-                    // shortcut: one check a second after the order, not a live status: a pose the game
+                    // One line per downed spell: whether the pose took, for the log's readers.
+                    // shortcut: a single check a second after the order, not a live status: a pose the game
                     // ends by itself later is not caught and is given again on the next downed spell.
-                    _koOk = TASK.GET_SCRIPT_TASK_STATUS(_ped, MISC.GET_HASH_KEY("SCRIPT_TASK_KNOCKED_OUT"), true) <= 1;
-                    if (!_koOk && !_koLogged) { _koLogged = true; CoopScript.Log("downed stand-in: the knocked-out task didn't take: ragdoll instead"); }
+                    int status = TASK.GET_SCRIPT_TASK_STATUS(_ped, MISC.GET_HASH_KEY("SCRIPT_TASK_KNOCKED_OUT"), true);
+                    bool ragdoll = PED.IS_PED_RAGDOLL(_ped);
+                    _koLogged = true;
+                    _koOk = ragdoll || status <= 1;
+                    CoopScript.Log($"downed stand-in: knocked-out pose {(ragdoll ? "held" : status <= 1 ? "running" : "didn't take")} (task {status}, ragdoll {ragdoll})");
                 }
                 if (!_koOk && now - _lastRagdollMs > 1500)
                 {
