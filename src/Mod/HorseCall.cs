@@ -4,6 +4,7 @@
 // Nobody else's horse: a partner's is a stand-in, and their game owns it. Never while riding, down, in a scene, at a
 // table or while the world is being rebuilt, and no more than once every 20 s.
 using RDR2;
+using RDR2.Math;
 using RDR2.Native;
 
 namespace RDR2Coop.Mod
@@ -24,19 +25,28 @@ namespace RDR2Coop.Mod
             if (horse == null || !horse.Exists() || horse.IsDead || PED._GET_RIDER_OF_MOUNT(horse.Handle, true) != 0) return;
             float dist = horse.Position.DistanceTo(me.Position);
             if (dist <= From) return;
-            var back = me.Position - me.ForwardVector * At;
+            var back = me.Position - Behind(me) * At;
             // shortcut: the ground under it decides the height; no road or navmesh check, so a horse set down on a
             // cliff face falls to the bottom rather than staying put (upgrade if anyone reports it)
             unsafe
             {
                 float z = 0f;
                 if (!MISC.GET_GROUND_Z_FOR_3D_COORD(back.X, back.Y, back.Z + 40f, &z, false)) return;
+                if (System.Math.Abs(z - me.Position.Z) > 3f) return;   // a roof or a bridge over us: not where a horse goes
                 back.Z = z + 0.2f;
             }
             ENTITY.SET_ENTITY_COORDS(horse.Handle, back, false, false, false, false);
             ENTITY.PLACE_ENTITY_ON_GROUND_PROPERLY(horse.Handle, true);
             _calledMs = now;
             CoopScript.Log($"comfort: horse called from {dist:0} m to {At:0} m behind us");
+        }
+
+        /// <summary>Behind the camera, not behind the body: standing still, the camera can face the player.</summary>
+        static Vector3 Behind(Ped me)
+        {
+            var dir = GameplayCamera.ForwardVector;
+            dir.Z = 0f;
+            return dir.Length() > 0.05f ? dir : me.ForwardVector;
         }
     }
 }

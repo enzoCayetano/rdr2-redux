@@ -993,8 +993,20 @@ namespace RDR2Coop.Mod
         string _lastError = "";
         long _lastErrorMs;
 
+        /// <summary>The comfort switches ([Comfort]): our own game's business only, so they run joined or not.</summary>
+        void ComfortTick(long now)
+        {
+            var me = Game.Player.Character;
+            if (me == null || !me.Exists()) return;
+            CombatRoll.Tick(me, now, Peds.Gate.Open);
+            FastLoot.Tick(me, Peds.Gate.Open);
+            HorseCall.Tick(me, now, Peds.Gate.Open);
+            WeaponWear.Tick(now, Peds.Gate.Open);
+        }
+
         void TickFailed(Exception ex)
         {
+            CombatRoll.Reset();   // a tick that throws leaves no half-on immunity behind
             long now = _clock.ElapsedMilliseconds;
             string key = ex.GetType().Name + ": " + ex.Message;
             TickErrors++;
@@ -1022,6 +1034,7 @@ namespace RDR2Coop.Mod
             {
                 // Start failed: nothing of the session runs, but the bodyguard is for exactly this kind of game.
                 Peds.Gate.Update(_clock.ElapsedMilliseconds, HostWorld.Swapping || DLC.GET_IS_LOADING_SCREEN_ACTIVE());
+                ComfortTick(_clock.ElapsedMilliseconds);   // no session to run, but these are our own game's business
                 _crew.Tick(true, Peds.Gate.Open, _down.IsDown, _clock.ElapsedMilliseconds);
                 _crew.Draw(_browser.IsOpen || PickList.IsOpen);
                 HidePadPrompts();
@@ -1142,15 +1155,7 @@ namespace RDR2Coop.Mod
             PauseAll.Tick(_link, now);   // first: a partner's pause holds the time scale at 0, and nothing after it sets one
             SlowMo.Tick(_link, now);
             NoSlowMo.Tick();   // every frame: with shared slow motion on it only keeps the weapon wheel at normal speed
-            // The comfort switches are our own game's business only, so they run connected or not.
-            var comfortMe = Game.Player.Character;
-            if (comfortMe != null && comfortMe.Exists())
-            {
-                CombatRoll.Tick(comfortMe, now, Peds.Gate.Open);
-                FastLoot.Tick(comfortMe, Peds.Gate.Open);
-                HorseCall.Tick(comfortMe, now, Peds.Gate.Open);
-                WeaponWear.Tick(now, Peds.Gate.Open);
-            }
+            ComfortTick(now);
 #if !NET48
             EnrageGuest.Tick(_link.State == LinkState.Connected && !_link.IAmHost && _link.Roster.Count > 1, now);
 #endif
@@ -1865,6 +1870,7 @@ namespace RDR2Coop.Mod
                 int health = ENTITY.GET_ENTITY_HEALTH(me.Handle);
                 if (!c.Applied && health >= c.Health && !me.IsDead)
                 {
+                    if (CombatRoll.Blocks) { Log($"roll: shrugged off the friendly fire that landed ({c.Damage})"); continue; }
                     PED.APPLY_DAMAGE_TO_PED(me.Handle, c.Damage, 0, c.Bone, Peds.Exists(c.Inflictor) ? c.Inflictor : 0);
                     Log($"friendly fire: the bullet missed, damage applied directly (health {c.Health} -> {ENTITY.GET_ENTITY_HEALTH(me.Handle)})");
                 }

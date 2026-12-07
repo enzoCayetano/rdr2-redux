@@ -1,7 +1,8 @@
 // Looting and skinning at speed ([Comfort] FastLoot). The game's search and skin tasks run at whatever pace they feel
 // like; while one of them is on us, our ped's move rate is raised so the clip plays at nearly twice the speed and the
-// loot or pelt arrives as usual. A partner sees no animation of ours either way (src/Mod/PartnerActions.cs), so
-// nothing looks wrong on their screen. Nobody's move rate but ours is touched.
+// loot or pelt arrives as usual. A partner never saw an animation of ours either way (src/Mod/PartnerActions.cs);
+// what they see is the looting start and stop, sooner than before, and a very short search can fall between their
+// status updates. Nobody's move rate but ours is touched.
 using RDR2;
 using RDR2.Native;
 using RDR2Coop.Net;

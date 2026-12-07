@@ -62,8 +62,20 @@ namespace RDR2Coop.Mod
         static void Restore()
         {
             foreach (var kv in _aim)
-                if (Peds.Exists(kv.Key) && !ENTITY.IS_ENTITY_DEAD(kv.Key)) PED.SET_PED_ACCURACY(kv.Key, kv.Value);
+                if (Peds.Exists(kv.Key) && !ENTITY.IS_ENTITY_DEAD(kv.Key)
+                    && PED.GET_PED_ACCURACY(kv.Key) == RollRules.AimAfter(kv.Value))   // unless someone else set a newer one
+                    PED.SET_PED_ACCURACY(kv.Key, kv.Value);
             _aim.Clear();
+        }
+
+        /// <summary>A tick that threw leaves nothing half-on: the game's own invincibility, and its aim, come back.</summary>
+        public static void Reset()
+        {
+            bool wasImmune = _immune;
+            _rolling = _slow = _immune = false;
+            _lastMs = 0;
+            if (wasImmune) PLAYER.SET_PLAYER_INVINCIBLE(PLAYER.PLAYER_ID(), Cheats.God || DownState.MeDown);
+            Restore();
         }
     }
 }
