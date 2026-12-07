@@ -65,8 +65,20 @@ name so an existing install keeps working.
   game re-randomises facial hair on a fresh spawn.
 - **Partner animations are partial.** Eating, drinking, smoking and the journal show; looting,
   skinning and horse care don't, because the game plays nothing for those on a player character.
-- **Insert (reload) with enRage says "Two copies of enRage".** Old copies linger in memory; it's the
-  same file, don't delete anything, and restart the game to clear it.
+- **Insert (reload) with enRage warns about another copy.** For a few seconds after each reload
+  enRage says "1 other copy": it's the same file, don't delete anything, and the last holder isn't
+  found yet. Restart the game to clear it.
+
+### Untested in this release
+
+These build and load, but haven't been played through enough to call them proven:
+
+- **Running into a partner** no longer knocks their stand-in down in your game only; when they
+  really fall you still see it (from BigCheese's 0.9.1-beta.8). Not tried in game yet.
+- **The `[Comfort]` switches** (dodge rolls shrugging off hits, faster looting, the 120 m horse
+  whistle, slower gun wear) are new this release and have only been checked outside the game.
+- **Playing as a companion** (`[Gameplay] CompanionAppearance`) stays off by default until it has a
+  two-PC check.
 
 ## Is it safe?
 
@@ -81,7 +93,7 @@ name so an existing install keeps working.
 ## Something wrong?
 
 [Open an issue](https://github.com/enzoCayetano/rdr2-redux/issues) with the log zip: press `F10`
-twice -> `More` -> **Save logs to the Desktop**. Include your version, whether you host or join, and
+twice -> `Misc` -> **Save logs to the Desktop**. Include your version, whether you host or join, and
 what happened.
 
 ## Credits and licence
