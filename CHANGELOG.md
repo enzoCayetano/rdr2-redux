@@ -5,6 +5,8 @@ the server's relay.py together with the mod.
 
 ## Unreleased
 - Fixed: the note after a crash, the bug report form and the guides now send you to F10 twice > Misc > Save logs to the Desktop, instead of the More tab that was renamed.
+- A new logo of Redux's own: the name in italic type instead of the sunset and hats, on the website, the installer and its icon.
+- The website has a new front page about what Redux adds (bodyguards, the game's own look, posse play), and the setup steps moved to their own guide page, rewritten. The guide now says updates are installed by hand.
 - The co-op menu uses one look for on/off settings: a tick box that changes it where it sits, on every tab. Friendly fire no longer closes the menu when switched from Session.
 - Bodyguards have their own tab: the setting, one row for each man with his orders and record, the crew's orders and the men who fell. The bodyguard key opens it.
 - The Games tab shows only when there is something to list: the online list, a game on your network, or a search.
