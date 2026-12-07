@@ -455,7 +455,11 @@ namespace RDR2Coop.Mod
                     CoopScript.Log($"update: {v} refused, signature doesn't match the release key");
                     return;
                 }
-                BundleStage.Stage(zip, game, v, BuildInfo.Version);
+                // The build the loader will find installed next start: read from its marker, so a put-back old file
+                // doesn't make a good staging look stale.
+                string from = BuildInfo.Version;
+                try { if (File.Exists(VersionPath)) from = File.ReadAllText(VersionPath).Trim(); } catch (Exception) { }
+                BundleStage.Stage(zip, game, v, from);
                 try   // no way back across an Api change: the old dll could not run on the new one
                 {
                     File.Delete(PrevPath);
