@@ -413,8 +413,11 @@ namespace RDR2Coop.Mod
                 _updatedNotice = upNotice;
                 Log(upNotice);
             }
-            // Updates are installed by hand in this fork, so the updater never checks or installs.
-            _updater = new Updater(dll, false, false);
+            // Updates stay as this fork sets them: UpdateCheck=No does nothing, AutoUpdate=No only offers the update
+            // in the menu. The default is still No, so an install without the key never reaches GitHub.
+            bool updateCheck = ini.Get("Coop", "UpdateCheck", "No").StartsWith("y", StringComparison.OrdinalIgnoreCase);
+            bool autoUpdate = ini.Get("Coop", "AutoUpdate", "No").StartsWith("y", StringComparison.OrdinalIgnoreCase);
+            _updater = new Updater(dll, updateCheck, autoUpdate);
             var to = ini.Get("Testing", "TravelTo", "-283,790,118").Split(',');
             _travelTo = to.Length == 3 && float.TryParse(to[0], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var tx)
                 && float.TryParse(to[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var ty)
