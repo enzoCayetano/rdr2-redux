@@ -120,13 +120,13 @@
                 <p class="note">If Windows warns you about the installer, check that it came from <a href="https://github.com/enzoCayetano/rdr2-redux/releases/latest" target="_blank" rel="noopener">our release page</a> and read the <a href="https://github.com/enzoCayetano/rdr2-redux#is-it-safe" target="_blank" rel="noopener">safety notes</a> before running it.</p>
               </li>
               <li>
-                <h3>Load a save from Chapter 2 on</h3>
-                <p>Wait until the host is in Story Mode, then load your own save. Didn&rsquo;t enter the address in setup? <kbd>F10</kbd> twice &rarr; <kbd>F</kbd> &rarr; type the address and the password.</p>
+                <h3>Load any save and join</h3>
+                <p>Wait until the host is in Story Mode, then load your own save. Any chapter works, even Chapter 1 or a brand-new game. Didn&rsquo;t enter the address in setup? <kbd>F10</kbd> twice &rarr; <kbd>F</kbd> &rarr; type the address and the password.</p>
               </li>
             </ol>
 
             <p class="callout">
-              <strong>Chapter 1 saves don&rsquo;t work for friends.</strong> The snowy start locks you in Colter. Finish it, or load a Chapter 2+ save. Joining won&rsquo;t move your own story forward, though cash, items and your horse can still be saved.
+              <strong>Your own story waits for you.</strong> If your save is in the middle of a story mission (all of Chapter 1 counts as one), Redux ends it once you&rsquo;re in the host&rsquo;s story, and it comes back when you leave. Joining won&rsquo;t move your own story forward, though cash, items and your horse can still be saved.
             </p>
           </div>
 
@@ -263,7 +263,7 @@
               <h3>Same Wi-Fi or home network</h3>
               <ol>
                 <li>The host loads into Story Mode first.</li>
-                <li>Friends load a save past Chapter 1 and press <kbd>F10</kbd> twice.</li>
+                <li>Friends load any save and press <kbd>F10</kbd> twice.</li>
                 <li>Pick the host&rsquo;s game under <strong>Games</strong>, press Enter and type the password. Not listed? Press <kbd>F</kbd> and type the host PC&rsquo;s local IP, like <code>192.168.1.50</code>.</li>
               </ol>
             </article>
@@ -342,7 +342,7 @@
 
             <details>
               <summary>A friend is stuck in the snow</summary>
-              <p>They loaded a Chapter 1 save. Friends need a save from Chapter 2 on; the host can be anywhere in the story.</p>
+              <p>Their own Chapter 1 mission is still running. Redux ends it a few seconds after they arrive in the host&rsquo;s story, and tries up to three times if the game restarts it. If they&rsquo;re still stuck, check that <code>OwnMissionsAsGuest</code> isn&rsquo;t set to <code>Yes</code> in <code>scripts\RDR2Coop.ini</code>, or load a save from Chapter 2 on.</p>
             </details>
 
             <details>
