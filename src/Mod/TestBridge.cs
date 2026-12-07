@@ -216,6 +216,35 @@ namespace RDR2Coop.Mod
         {
             if (parts.Length < 2) parts = new[] { parts[0], "here" };
             string what = parts[1].ToLowerInvariant();
+            // poster scn <x> <y> <z> <heading>: the game's own poster scenario point (its PrimaryItem is the
+            // paper), to see where a town really hangs a poster without guessing a wall offset.
+            if (what == "scn" && parts.Length >= 6
+                && float.TryParse(parts[2], NumberStyles.Float, CultureInfo.InvariantCulture, out float sx)
+                && float.TryParse(parts[3], NumberStyles.Float, CultureInfo.InvariantCulture, out float sy)
+                && float.TryParse(parts[4], NumberStyles.Float, CultureInfo.InvariantCulture, out float sz)
+                && float.TryParse(parts[5], NumberStyles.Float, CultureInfo.InvariantCulture, out float sh))
+            {
+                DeleteProbe();
+                uint sc = MISC.GET_HASH_KEY("WORLD_PLAYER_INSPECT_POSTER_144CM_W32_2_H48_2_FOLD_VH_P_CS_WANTEDALIVE01X");
+                STREAMING._REQUEST_SCENARIO_TYPE(sc, 15, 0, 0);
+                int pt = TASK.CREATE_SCENARIO_POINT_HASH(sc, new Vector3(sx, sy, sz), sh, 0, 0, true);
+                CoopScript.Log($"poster scn: point {pt} at {sx:0.00} {sy:0.00} {sz:0.00} heading {sh:0.0}");
+                for (int i = 0; i < 30 && _probePoster == 0; i++)
+                {
+                    Script.Yield();
+                    int paper = TASK.GET_PROP_FOR_SCENARIO_POINT(pt, "PrimaryItem");
+                    if (paper == 0 || !ENTITY.DOES_ENTITY_EXIST(paper)) continue;
+                    TASK._DISASSOCIATE_PROP_FROM_SCENARIO(pt, "PrimaryItem");
+                    ENTITY.SET_ENTITY_AS_MISSION_ENTITY(paper, false, true);
+                    var pc = ENTITY.GET_ENTITY_COORDS(paper, true, true);
+                    var rot = ENTITY.GET_ENTITY_ROTATION(paper, 0);
+                    _probePoster = paper;
+                    CoopScript.Log($"poster scn: paper {paper} at {pc.X:0.00} {pc.Y:0.00} {pc.Z:0.00} rot {rot.X:0.0} {rot.Y:0.0} {rot.Z:0.0}");
+                }
+                TASK._DELETE_SCENARIO_POINT(pt);
+                if (_probePoster != 0 && !ENTITY.DOES_ENTITY_EXIST(_probePoster)) CoopScript.Log("poster scn: the point took the paper with it");
+                return;
+            }
             if (what == "off")
             {
                 DeleteProbe();
