@@ -260,7 +260,13 @@ namespace RDR2Coop.Mod
             CoopScript.Log($"poster: {parts[1]} 0x{model:X8} valid {STREAMING.IS_MODEL_VALID(model)}");
             if (!STREAMING.IS_MODEL_VALID(model)) return;
             DeleteProbe();
-            if (!Peds.Load(model)) { CoopScript.Log($"poster: {parts[1]} won't load"); return; }
+            // Peds.Load is for peds and vehicles; a prop asks streaming itself.
+            if (!STREAMING.HAS_MODEL_LOADED(model))
+            {
+                STREAMING.REQUEST_MODEL(model, false);
+                for (int i = 0; i < 20 && !STREAMING.HAS_MODEL_LOADED(model); i++) Script.Yield();
+            }
+            if (!STREAMING.HAS_MODEL_LOADED(model)) { CoopScript.Log($"poster: {parts[1]} won't load"); return; }
             var at = me.Position + me.ForwardVector * 1.2f;
             at.Z += 0.6f;
             int obj = OBJECT.CREATE_OBJECT(model, at, false, false, true, false, true);
