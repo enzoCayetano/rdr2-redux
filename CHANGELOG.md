@@ -4,6 +4,7 @@ Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
 ## Unreleased
+- New `[Comfort]` switches, on by default: a dodge roll shrugs off bullets for a moment and spoils the aim of whoever is shooting at you, no more than once every 1.2 s (`CombatRolls`); searching a body and skinning play at nearly twice the speed (`FastLoot`); a whistle brings your horse from up to 120 m away instead of leaving it to walk from wherever it was (`HorseWhistleRange`); guns lose condition a quarter as fast (`SlowWeaponWear`).
 
 ## 0.10.0-beta.20 (beta, 6 Dec 2026) - protocol 14
 - Fixed: the note after a crash, the bug report form and the guides now send you to F10 twice > Misc > Save logs to the Desktop, instead of the More tab that was renamed.

@@ -397,6 +397,7 @@ namespace RDR2Coop.Mod
                 Visuals.Load(fresh);
                 Sync.Load(fresh);
                 Extras.Load(fresh);
+                Comfort.Load(fresh);
                 PadInput.Enabled = SettingsTab.IsOn(fresh.Get("Convenience", "Controller", ""), true);
                 _pad.SetMenuCombo(fresh.Get("Convenience", "ControllerMenu", "RB+Y"));
                 Games.Load(fresh);
@@ -428,6 +429,7 @@ namespace RDR2Coop.Mod
             Visuals.Load(ini);
             Sync.Load(ini);
             Extras.Load(ini);
+            Comfort.Load(ini);
             PadInput.Enabled = SettingsTab.IsOn(ini.Get("Convenience", "Controller", ""), true);
             _pad.SetMenuCombo(ini.Get("Convenience", "ControllerMenu", "RB+Y"));
             Games.Load(ini);
@@ -991,8 +993,20 @@ namespace RDR2Coop.Mod
         string _lastError = "";
         long _lastErrorMs;
 
+        /// <summary>The comfort switches ([Comfort]): our own game's business only, so they run joined or not.</summary>
+        void ComfortTick(long now)
+        {
+            var me = Game.Player.Character;
+            if (me == null || !me.Exists()) return;
+            CombatRoll.Tick(me, now, Peds.Gate.Open);
+            FastLoot.Tick(me, Peds.Gate.Open);
+            HorseCall.Tick(me, now, Peds.Gate.Open);
+            WeaponWear.Tick(now, Peds.Gate.Open);
+        }
+
         void TickFailed(Exception ex)
         {
+            CombatRoll.Reset();   // a tick that throws leaves no half-on immunity behind
             long now = _clock.ElapsedMilliseconds;
             string key = ex.GetType().Name + ": " + ex.Message;
             TickErrors++;
@@ -1020,6 +1034,7 @@ namespace RDR2Coop.Mod
             {
                 // Start failed: nothing of the session runs, but the bodyguard is for exactly this kind of game.
                 Peds.Gate.Update(_clock.ElapsedMilliseconds, HostWorld.Swapping || DLC.GET_IS_LOADING_SCREEN_ACTIVE());
+                ComfortTick(_clock.ElapsedMilliseconds);   // no session to run, but these are our own game's business
                 _crew.Tick(true, Peds.Gate.Open, _down.IsDown, _clock.ElapsedMilliseconds);
                 _crew.Draw(_browser.IsOpen || PickList.IsOpen);
                 HidePadPrompts();
@@ -1140,6 +1155,7 @@ namespace RDR2Coop.Mod
             PauseAll.Tick(_link, now);   // first: a partner's pause holds the time scale at 0, and nothing after it sets one
             SlowMo.Tick(_link, now);
             NoSlowMo.Tick();   // every frame: with shared slow motion on it only keeps the weapon wheel at normal speed
+            ComfortTick(now);
 #if !NET48
             EnrageGuest.Tick(_link.State == LinkState.Connected && !_link.IAmHost && _link.Roster.Count > 1, now);
 #endif
@@ -1854,6 +1870,7 @@ namespace RDR2Coop.Mod
                 int health = ENTITY.GET_ENTITY_HEALTH(me.Handle);
                 if (!c.Applied && health >= c.Health && !me.IsDead)
                 {
+                    if (CombatRoll.Blocks) { Log($"roll: shrugged off the friendly fire that landed ({c.Damage})"); continue; }
                     PED.APPLY_DAMAGE_TO_PED(me.Handle, c.Damage, 0, c.Bone, Peds.Exists(c.Inflictor) ? c.Inflictor : 0);
                     Log($"friendly fire: the bullet missed, damage applied directly (health {c.Health} -> {ENTITY.GET_ENTITY_HEALTH(me.Handle)})");
                 }
@@ -1867,6 +1884,13 @@ namespace RDR2Coop.Mod
         void OnHit(byte from, Hit hit)
         {
             if (!Hit.Sane(hit.Damage)) return;
+            // A roll that is shrugging hits off shrugs this one off too: every hit with no entity id lands on us alone.
+            if (hit.EntityId == 0 && CombatRoll.Blocks)
+            {
+                long rn = _clock.ElapsedMilliseconds;
+                if (rn - _hitLogMs > 1000) { _hitLogMs = rn; Log($"roll: shrugged off {hit.Damage} from {_link.NameOf(from)}"); }
+                return;
+            }
             long nowMs = _clock.ElapsedMilliseconds;
             if (nowMs - _hitLogMs > 1000) { _hitLogMs = nowMs; Log($"hit from {_link.NameOf(from)}: entity {hit.EntityId}, damage {hit.Damage} (we run area {_owner}, they follow {(_remotes.TryGetValue(from, out var rr) && rr.HasLast ? rr.Last.Following : -1)})"); }
             if (hit.EntityId != 0)

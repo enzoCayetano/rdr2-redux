@@ -91,6 +91,10 @@ namespace RDR2Coop.Net
             S(Partner, "Convenience", "Spectate", "Watch a partner when down", "Watch a partner while you're down or dead.", true, false),
             S(Partner, "Convenience", "EmoteMenu", "Emotes (wave, tip hat...)", "The mod's emotes. Off: you don't see your partners' either.", true, false),
             S(Hud, "HUD", "PosseHud", "Posse HUD", "Partner health, distance, downed alerts, companion roles and the host's objective, in one panel.", true, false),
+            S(Gameplay, "Comfort", "CombatRolls", "Useful dodge rolls", "A roll shrugs off bullets for a moment, and enemies aim worse at you for a second. Not more than once every 1.2 s.", true, false),
+            S(Gameplay, "Comfort", "FastLoot", "Faster looting and skinning", "Searching a body and skinning a carcass play at nearly twice the speed. Partners still see you as usual.", true, false),
+            S(Gameplay, "Comfort", "HorseWhistleRange", "Your horse hears you from far", "A whistle brings your horse from up to 120 m away, out of sight behind you, instead of only when it is close.", true, false),
+            S(Gameplay, "Comfort", "SlowWeaponWear", "Guns wear out slowly", "A gun loses condition a quarter as fast. Cleaning still matters, and still costs what it did.", true, false),
         };
 
         public static SettingDef Find(string key)
