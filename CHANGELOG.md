@@ -4,7 +4,7 @@ Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
 ## Unreleased
-- The website has a new design, with the guide split into Install, Connect, Controls and Fixes chapters.
+- The website has a new front page about what Redux adds (bodyguards, the game's own look, posse play), and the setup steps moved to their own guide page, rewritten. The guide now says updates are installed by hand.
 - The mod is now called RDR2 Redux, with a new logo, installer and website. Files in your game folder keep their names, so nothing needs reinstalling.
 - Lawmen answering a crime outside story missions now appear further away and ride in, instead of spawning right behind you (`[Gameplay] LawRidesIn`; off in missions, where the game stages its own law).
 - A bodyguard's record now counts the nemeses he helped kill and the ambushes he came through (enRage patch 0.7.7), and the crew menu shows both.

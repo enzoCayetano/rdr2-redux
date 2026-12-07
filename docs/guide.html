@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Setup guide — RDR2 Redux</title>
+  <meta name="description" content="Install RDR2 Redux, connect with friends through Playit.gg, Tailscale or your home network, learn the keys, and fix the common problems.">
+  <meta property="og:title" content="RDR2 Redux setup guide">
+  <meta property="og:description" content="Install, connect, controls and fixes for RDR2 Redux, story co-op for Red Dead Redemption 2.">
+  <meta property="og:image" content="https://enzocayetano.github.io/rdr2-redux/assets/header-1300x372.png">
+  <meta name="theme-color" content="#0a0908">
+  <link rel="icon" type="image/png" href="assets/icon-1024.png">
+  <link rel="preload" as="font" type="font/ttf" href="assets/Oswald.ttf" crossorigin>
+  <link rel="stylesheet" href="styles.css?v=4">
+</head>
+<body class="guide-page">
+  <a class="skip" href="#install">Skip to the steps</a>
+
+  <header class="bar">
+    <div class="wrap bar-inner">
+      <a class="mark" href="./">
+        <img src="assets/icon-1024.png" alt="" width="30" height="30">
+        <span class="mark-name">RDR2 Redux</span>
+      </a>
+      <nav class="nav" aria-label="Site">
+        <a href="./">About</a>
+        <a href="guide.html" aria-current="page">Setup guide</a>
+        <a href="https://github.com/enzoCayetano/rdr2-redux" target="_blank" rel="noopener">GitHub</a>
+      </nav>
+      <a class="bar-cta" href="#download-btn">Download</a>
+    </div>
+  </header>
+
+  <main>
+    <section class="guide-hero">
+      <div class="wrap guide-hero-inner">
+        <div>
+          <p class="kicker">Setup guide</p>
+          <h1 class="guide-title">From zip to <em>saddle</em>.</h1>
+          <p class="lede">Everyone installs once. Only the host needs a way for friends to reach them, and most hosts need nothing extra.</p>
+        </div>
+        <div class="guide-get">
+          <a id="download-btn" class="btn btn-solid" href="https://github.com/enzoCayetano/rdr2-redux/releases/latest">Download for Windows</a>
+          <p id="download-meta" class="release">Loading latest release&hellip;</p>
+        </div>
+      </div>
+    </section>
+
+    <div class="wrap guide-layout">
+      <nav class="toc" aria-label="Guide sections">
+        <p class="toc-title">On this page</p>
+        <ol>
+          <li><a href="#install"><span>1</span> Install</a></li>
+          <li><a href="#connect"><span>2</span> Connect</a></li>
+          <li><a href="#controls"><span>3</span> Keys</a></li>
+          <li><a href="#fixes"><span>4</span> Fixes</a></li>
+        </ol>
+      </nav>
+
+      <div class="guide-body">
+        <section class="chapter" id="install">
+          <header class="chapter-head">
+            <p class="chapter-no" aria-hidden="true">1</p>
+            <div>
+              <h2>Install</h2>
+              <p>Same zip for the host and for friends. The installer asks which one you are.</p>
+            </div>
+          </header>
+
+          <figure class="video-card">
+            <div class="video-frame">
+              <video class="guide-video" controls preload="metadata" poster="assets/setup-cover.jpg">
+                <source src="assets/setup-guide.mp4" type="video/mp4">
+                <track kind="captions" srclang="en" label="English" src="assets/setup-guide.vtt" default>
+                Your browser can&rsquo;t play this video. <a href="assets/setup-guide.mp4">Download setup-guide.mp4</a>.
+              </video>
+            </div>
+            <figcaption class="video-caption">
+              <span>The whole install in about a minute. Recorded under the mod&rsquo;s old name; the steps haven&rsquo;t changed.</span>
+              <a href="assets/setup-guide.mp4" download>Download the video</a>
+            </figcaption>
+          </figure>
+
+          <div class="tablist" role="tablist" aria-label="Choose your role">
+            <button id="tab-host" class="tab-btn" role="tab" aria-selected="true" aria-controls="panel-host" data-tab-key="host">
+              I&rsquo;m hosting
+            </button>
+            <button id="tab-guest" class="tab-btn" role="tab" aria-selected="false" aria-controls="panel-guest" data-tab-key="guest" tabindex="-1">
+              I&rsquo;m joining
+            </button>
+          </div>
+
+          <div id="panel-host" class="tabpanel" role="tabpanel" aria-labelledby="tab-host">
+            <ol class="path">
+              <li>
+                <h3>Extract the zip somewhere normal</h3>
+                <p>Right-click <code>RDR2Redux-&lt;version&gt;.zip</code> &rarr; <strong>Extract All&hellip;</strong> into a folder like <code>Downloads\RDR2Redux</code>. Not inside the game folder, and don&rsquo;t run the installer from the zip preview.</p>
+              </li>
+              <li>
+                <h3>Run <code>RDR2ReduxSetup.exe</code> and choose <strong>I am HOSTING</strong></h3>
+                <p>Enter your name and a room password your friends can type (<strong>Show</strong> lets you check it). Behind a router you can&rsquo;t forward? Paste your Playit address (see <a href="#connect">Connect</a>), or leave it blank for Tailscale or LAN. Then <strong>Install / Update</strong>.</p>
+                <p class="note">If Windows warns you about the installer, check that it came from <a href="https://github.com/enzoCayetano/rdr2-redux/releases/latest" target="_blank" rel="noopener">our release page</a> and read the <a href="https://github.com/enzoCayetano/rdr2-redux#is-it-safe" target="_blank" rel="noopener">safety notes</a> before running it.</p>
+              </li>
+              <li>
+                <h3>Load Story Mode before anyone joins</h3>
+                <p>Wait for the co-op subtitle, then press <kbd>F10</kbd> once: it shows your server status and the address to give friends. Using Playit? Leave its window open the whole time.</p>
+              </li>
+            </ol>
+          </div>
+
+          <div id="panel-guest" class="tabpanel" role="tabpanel" aria-labelledby="tab-guest" hidden>
+            <ol class="path">
+              <li>
+                <h3>Extract the zip somewhere normal</h3>
+                <p>Right-click <code>RDR2Redux-&lt;version&gt;.zip</code> &rarr; <strong>Extract All&hellip;</strong> into a folder like <code>Downloads\RDR2Redux</code>. Not inside the game folder, and don&rsquo;t run the installer from the zip preview.</p>
+              </li>
+              <li>
+                <h3>Run <code>RDR2ReduxSetup.exe</code> and choose <strong>I am JOINING a friend</strong></h3>
+                <p>Enter your name, the host&rsquo;s password and their address: a Playit one like <code>name.ply.gg:12345</code> (keep the <code>:port</code>), a Tailscale <code>100.x.y.z</code>, or nothing if you&rsquo;d rather type it in game. Then <strong>Install / Update</strong>.</p>
+                <p class="note">If Windows warns you about the installer, check that it came from <a href="https://github.com/enzoCayetano/rdr2-redux/releases/latest" target="_blank" rel="noopener">our release page</a> and read the <a href="https://github.com/enzoCayetano/rdr2-redux#is-it-safe" target="_blank" rel="noopener">safety notes</a> before running it.</p>
+              </li>
+              <li>
+                <h3>Load a save from Chapter 2 on</h3>
+                <p>Wait until the host is in Story Mode, then load your own save. Didn&rsquo;t enter the address in setup? <kbd>F10</kbd> twice &rarr; <kbd>F</kbd> &rarr; type the address and the password.</p>
+              </li>
+            </ol>
+
+            <p class="callout">
+              <strong>Chapter 1 saves don&rsquo;t work for friends.</strong> The snowy start locks you in Colter. Finish it, or load a Chapter 2+ save. Joining won&rsquo;t move your own story forward, though cash, items and your horse can still be saved.
+            </p>
+          </div>
+
+          <div class="details-stack">
+            <details>
+              <summary>Linux or Steam Deck (Steam + Proton)</summary>
+              <ol>
+                <li>Get both <code>RDR2Redux-&lt;version&gt;.zip</code> and <code>RDR2Redux-Linux-Installer-&lt;version&gt;.zip</code> from <a href="https://github.com/enzoCayetano/rdr2-redux/releases/latest" target="_blank" rel="noopener">Releases</a> and unpack them into one folder.</li>
+                <li>Open a terminal there and run <code>python3 setup.py</code>.</li>
+                <li>In Steam, open Red Dead Redemption 2 &rarr; Properties. Set Compatibility to <strong>Proton Experimental</strong> and Launch Options to:
+                  <div class="kv-value-row stack-gap">
+                    <code>WINEDLLOVERRIDES="dinput8=n,b" %command%</code>
+                    <button class="copy-btn" type="button" aria-label="Copy the Steam launch options" data-copy='WINEDLLOVERRIDES="dinput8=n,b" %command%'>Copy</button>
+                  </div>
+                </li>
+              </ol>
+            </details>
+
+            <details>
+              <summary>Installing by hand: what the game folder should hold</summary>
+              <p>Leave out <code>ScriptHookRDR2DotNet</code> (<code>ScriptHookRDRDotNet.asi</code>), and keep your <code>RDR2Coop.ini</code>. Next to <code>RDR2.exe</code>:</p>
+              <pre>Red Dead Redemption 2/
+  RDR2.exe
+  dinput8.dll               &lt;- ScriptHookRDR2, bin/
+  ScriptHookRDR2.dll        &lt;- ScriptHookRDR2, bin/
+  RDR2Coop.asi              &lt;- RDR2Redux zip
+  RDR2Coop/                 &lt;- RDR2Redux zip
+  scripts/
+    RDR2Coop.ini            &lt;- your settings</pre>
+            </details>
+          </div>
+        </section>
+
+        <section class="chapter" id="connect">
+          <header class="chapter-head">
+            <p class="chapter-no" aria-hidden="true">2</p>
+            <div>
+              <h2>Connect</h2>
+              <p>
+                Try it with nothing extra first. Redux punches through most home routers by itself (thanks to <a href="https://github.com/RAZORRZR0" target="_blank" rel="noopener">@RAZORRZR0</a>): if the host&rsquo;s <kbd>F10</kbd> panel shows <code>direct (no Playit needed): ip:port</code>, send friends that address and the password.
+                If friends still time out after 20&nbsp;s, your provider is strict. Pick one of these free tools.
+              </p>
+            </div>
+          </header>
+
+          <div class="tablist" role="tablist" aria-label="Choose connection method">
+            <button id="tab-playit" class="tab-btn" role="tab" aria-selected="true" aria-controls="panel-playit" data-tab-key="playit">
+              Playit.gg <span class="tab-note">host installs it</span>
+            </button>
+            <button id="tab-tailscale" class="tab-btn" role="tab" aria-selected="false" aria-controls="panel-tailscale" data-tab-key="tailscale" tabindex="-1">
+              Tailscale <span class="tab-note">everyone installs it</span>
+            </button>
+            <button id="tab-lan" class="tab-btn" role="tab" aria-selected="false" aria-controls="panel-lan" data-tab-key="lan" tabindex="-1">
+              Same network <span class="tab-note">nothing to install</span>
+            </button>
+          </div>
+
+          <div id="panel-playit" class="tabpanel" role="tabpanel" aria-labelledby="tab-playit">
+            <div class="specs">
+              <div>
+                <span class="spec-label">Tunnel type <em>must match</em></span>
+                <div class="kv-value-row">
+                  <span class="spec-value">Custom UDP</span>
+                  <button class="copy-btn" type="button" aria-label="Copy the tunnel type" data-copy="Custom UDP">Copy</button>
+                </div>
+              </div>
+              <div>
+                <span class="spec-label">Local address</span>
+                <div class="kv-value-row">
+                  <span class="spec-value">127.0.0.1</span>
+                  <button class="copy-btn" type="button" aria-label="Copy the local IP address" data-copy="127.0.0.1">Copy</button>
+                </div>
+              </div>
+              <div>
+                <span class="spec-label">Local port</span>
+                <div class="kv-value-row">
+                  <span class="spec-value">27460</span>
+                  <button class="copy-btn" type="button" aria-label="Copy the local port" data-copy="27460">Copy</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="two-col">
+              <article class="panel">
+                <h3>Host <span>sets up the tunnel</span></h3>
+                <ol>
+                  <li>Install Playit from <a href="https://playit.gg/download" target="_blank" rel="noopener">playit.gg/download</a> and sign in.</li>
+                  <li><strong>Tunnels &rarr; Add Tunnel</strong>, with the three values above. It must be <strong>Custom UDP</strong>, never TCP.</li>
+                  <li>Copy the <strong>whole</strong> address Playit gives back, port included, like <code>example.gl.at.ply.gg:12345</code>.</li>
+                  <li>Paste it into the installer&rsquo;s Playit box, or as <code>ShareAddress=...</code> in <code>scripts\RDR2Coop.ini</code>.</li>
+                  <li>Keep Playit running while you host.</li>
+                </ol>
+              </article>
+
+              <article class="panel">
+                <h3>Friends <span>install nothing</span></h3>
+                <ol>
+                  <li>Put the host&rsquo;s full address (<code>name.ply.gg:12345</code>) and password into <code>RDR2ReduxSetup.exe</code>,</li>
+                  <li>or in game: <kbd>F10</kbd> twice &rarr; <kbd>F</kbd> &rarr; type the address &rarr; Enter &rarr; type the password &rarr; Enter.</li>
+                </ol>
+                <p class="callout">
+                  <strong>The port is the usual mistake.</strong> Playit hands out a random port like <code>:12345</code>, not <code>:27460</code>, and friends need that random one. Don&rsquo;t send the <em>Local Address</em> line (<code>127.0.0.1:27460</code>) either. A friend whose screen says <code>Co-op: calling name.ply.gg:27460</code> has the wrong port: send the whole address again.
+                </p>
+              </article>
+            </div>
+          </div>
+
+          <div id="panel-tailscale" class="tabpanel" role="tabpanel" aria-labelledby="tab-tailscale" hidden>
+            <div class="two-col">
+              <article class="panel">
+                <h3>Link everyone up</h3>
+                <ol>
+                  <li><strong>Everyone:</strong> install Tailscale from <a href="https://tailscale.com/download" target="_blank" rel="noopener">tailscale.com/download</a> and sign in with your own account.</li>
+                  <li><strong>Host:</strong> at <a href="https://login.tailscale.com/admin/machines" target="_blank" rel="noopener">login.tailscale.com/admin/machines</a>, click <code>...</code> beside your gaming PC &rarr; <strong>Share&hellip;</strong>. Make one invite per friend and send each one privately.</li>
+                  <li><strong>Friends:</strong> open your invite while signed in and click <strong>Accept</strong>.</li>
+                  <li>Check that the Tailscale tray icon says <strong>Connected</strong> on every PC.</li>
+                </ol>
+                <p class="note">Tailscale connects directly when it can and relays when it can&rsquo;t, so ping varies. Keep invite links and passwords private.</p>
+              </article>
+
+              <article class="panel">
+                <h3>Then in game</h3>
+                <ol>
+                  <li><strong>Host:</strong> nothing to set. Load Story Mode and press <kbd>F10</kbd>: it shows <code>Tailscale: 100.x.y.z:27460</code>.</li>
+                  <li>Send friends that <code>100.x.y.z</code> address and the password.</li>
+                  <li><strong>Friends:</strong> enter <code>100.x.y.z</code> (port <code>27460</code>) in <code>RDR2ReduxSetup.exe</code>, or <kbd>F10</kbd> twice &rarr; <kbd>F</kbd> in game.</li>
+                </ol>
+              </article>
+            </div>
+          </div>
+
+          <div id="panel-lan" class="tabpanel" role="tabpanel" aria-labelledby="tab-lan" hidden>
+            <article class="panel panel-wide">
+              <h3>Same Wi-Fi or home network</h3>
+              <ol>
+                <li>The host loads into Story Mode first.</li>
+                <li>Friends load a save past Chapter 1 and press <kbd>F10</kbd> twice.</li>
+                <li>Pick the host&rsquo;s game under <strong>Games</strong>, press Enter and type the password. Not listed? Press <kbd>F</kbd> and type the host PC&rsquo;s local IP, like <code>192.168.1.50</code>.</li>
+              </ol>
+            </article>
+          </div>
+        </section>
+
+        <section class="chapter" id="controls">
+          <header class="chapter-head">
+            <p class="chapter-no" aria-hidden="true">3</p>
+            <div>
+              <h2>Keys</h2>
+              <p>On a laptop where <kbd>F10</kbd> changes volume or brightness, use <kbd>Fn</kbd>+<kbd>F10</kbd>, or pick another key with <code>ShowStatus=</code> in <code>scripts\RDR2Coop.ini</code>. On a controller, RB+Y opens the menu.</p>
+            </div>
+          </header>
+
+          <div class="keys">
+            <div class="key-row">
+              <div class="key-keys"><kbd>F10</kbd></div>
+              <p>Status panel: who&rsquo;s in, their health and distance, and the host&rsquo;s join address.</p>
+            </div>
+            <div class="key-row">
+              <div class="key-keys"><kbd>F10</kbd> <span class="kbd-times">twice</span></div>
+              <p>The co-op menu: games to join, settings, bodyguards, emotes and logs.</p>
+            </div>
+            <div class="key-row">
+              <div class="key-keys"><kbd>F</kbd> <span class="kbd-times">in the menu</span></div>
+              <p>Type a Playit, Tailscale or IP address to join directly.</p>
+            </div>
+            <div class="key-row">
+              <div class="key-keys"><kbd>F7</kbd></div>
+              <p>Revive a downed partner next to you.</p>
+            </div>
+            <div class="key-row">
+              <div class="key-keys"><kbd>F9</kbd></div>
+              <p>Teleport to a partner, or watch one while you&rsquo;re down.</p>
+            </div>
+            <div class="key-row">
+              <div class="key-keys"><kbd>T</kbd></div>
+              <p>Text chat with everyone in the session.</p>
+            </div>
+            <div class="key-row">
+              <div class="key-keys"><kbd>Insert</kbd> <span class="kbd-times">or</span> <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>R</kbd></div>
+              <p>Reload the mod after editing <code>RDR2Coop.ini</code> or updating.</p>
+            </div>
+          </div>
+        </section>
+
+        <section class="chapter" id="fixes">
+          <header class="chapter-head">
+            <p class="chapter-no" aria-hidden="true">4</p>
+            <div>
+              <h2>Fixes</h2>
+              <p>Not listed here? <kbd>F10</kbd> twice &rarr; <strong>More &rarr; Save logs to the Desktop</strong>, then attach that zip to a <a href="https://github.com/enzoCayetano/rdr2-redux/issues" target="_blank" rel="noopener">GitHub issue</a>. Addresses and folders are stripped out first.</p>
+            </div>
+          </header>
+
+          <div class="details-stack">
+            <details>
+              <summary>Friends time out, but Playit says it&rsquo;s connected</summary>
+              <ul>
+                <li>The tunnel must be <strong>Custom UDP</strong>, not TCP, with Local Address <code>127.0.0.1</code> and Local Port <code>27460</code>.</li>
+                <li>Friends need the <strong>full</strong> <code>name.ply.gg:12345</code> address, Playit&rsquo;s port included.</li>
+                <li>Playit has to stay open on the host PC, and the host has to be in Story Mode already.</li>
+                <li>In Windows Firewall on the host PC, allow <code>RDR2.exe</code> on both Private and Public networks.</li>
+              </ul>
+            </details>
+
+            <details>
+              <summary>Tailscale won&rsquo;t connect</summary>
+              <ul>
+                <li>Every PC&rsquo;s tray icon should say <strong>Connected</strong>.</li>
+                <li>Each friend has to open the host&rsquo;s Share invite and click <strong>Accept</strong>.</li>
+                <li>Friends connect to the host&rsquo;s <code>100.x.y.z</code> address on port <code>27460</code>.</li>
+              </ul>
+            </details>
+
+            <details>
+              <summary>A friend is stuck in the snow</summary>
+              <p>They loaded a Chapter 1 save. Friends need a save from Chapter 2 on; the host can be anywhere in the story.</p>
+            </details>
+
+            <details>
+              <summary>Pressing F10 does nothing</summary>
+              <ul>
+                <li>On a laptop, try <kbd>Fn</kbd>+<kbd>F10</kbd>.</li>
+                <li><code>dinput8.dll</code>, <code>ScriptHookRDR2.dll</code>, <code>RDR2Coop.asi</code> and the <code>RDR2Coop\</code> folder must sit right next to <code>RDR2.exe</code>, not in a subfolder.</li>
+                <li>Delete any old <code>scripts\RDR2Coop.dll</code>, and make sure <code>ScriptHookRDRDotNet.asi</code> is switched off (renamed to <code>.off</code>).</li>
+              </ul>
+            </details>
+
+            <details>
+              <summary>The installer says &ldquo;Extract the .zip first&rdquo; or can&rsquo;t copy files</summary>
+              <p>It was started from inside the zip preview. Right-click <code>RDR2Redux-&lt;version&gt;.zip</code> &rarr; <strong>Extract All&hellip;</strong> into a normal folder (not the game folder) and run <code>RDR2ReduxSetup.exe</code> from there.</p>
+            </details>
+
+            <details>
+              <summary>How do I update?</summary>
+              <p>By hand: Redux never checks for or installs updates on its own. Download the new zip from <a href="https://github.com/enzoCayetano/rdr2-redux/releases/latest" target="_blank" rel="noopener">Releases</a>, extract it and run its <code>RDR2ReduxSetup.exe</code>. Your settings stay. Everyone in the group should be on the same version, and use the setup from the newest zip: an older setup won&rsquo;t replace a newer mod.</p>
+            </details>
+
+            <details>
+              <summary>Windows says &ldquo;Windows protected your PC&rdquo;. Is it safe?</summary>
+              <p>
+                The installer isn&rsquo;t signed with a paid certificate, so Windows may warn about it. Make sure you got it from <a href="https://github.com/enzoCayetano/rdr2-redux/releases/latest" target="_blank" rel="noopener">our release page</a>, then read the <a href="https://github.com/enzoCayetano/rdr2-redux#is-it-safe" target="_blank" rel="noopener">safety notes and scan links</a>; a scan covers the file it names, not later releases. The full source is public under GPL-3.0.
+              </p>
+            </details>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <footer class="footer">
+    <div class="wrap">
+      <div class="footer-grid">
+        <div class="footer-about">
+          <strong>RDR2 Redux</strong>
+          <p>
+            GPL-3.0. Grew out of <a href="https://github.com/Erekle2909/rdr2-coop" target="_blank" rel="noopener">Erekle&rsquo;s fork</a> of <a href="https://github.com/BigCheeseThe3st/rdr2-coop" target="_blank" rel="noopener">BigCheeseThe3st/rdr2-coop</a>.
+            Special thanks to <a href="https://github.com/RAZORRZR0" target="_blank" rel="noopener">@RAZORRZR0</a> for direct CGNAT UDP hole punching.
+            Please report this project&rsquo;s issues here, not upstream. Not affiliated with Rockstar Games.
+          </p>
+        </div>
+        <nav class="footer-links" aria-label="Project links">
+          <a href="./">About Redux</a>
+          <a href="https://github.com/enzoCayetano/rdr2-redux" target="_blank" rel="noopener">Source code</a>
+          <a href="https://github.com/enzoCayetano/rdr2-redux/releases" target="_blank" rel="noopener">All releases</a>
+          <a href="https://github.com/enzoCayetano/rdr2-redux/blob/main/INSTALL-GUIDE.md" target="_blank" rel="noopener">Markdown guide</a>
+          <a href="https://github.com/enzoCayetano/rdr2-redux/issues" target="_blank" rel="noopener">Report a bug</a>
+        </nav>
+      </div>
+    </div>
+  </footer>
+
+  <div id="copy-status" class="sr-only" aria-live="polite"></div>
+  <script src="app.js"></script>
+</body>
+</html>
