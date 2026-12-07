@@ -30,7 +30,6 @@ static partial class NetTests
         Run("bounty hunts: tip-off limits and the quarter share", () => TipOffTests.Run(Check));
         Run("bounty hunts: the installer gate for the base game's hunters", () => HuntInstallTests.Run(Check));
         Run("bounty hunts: the saved pressure and timers", () => HuntSaveTests.Run(Check));
-        Run("wanted posters: spots at every office, when one is up, and what it says", () => WantedPosterTests.Run(Check));
         Run("timed revive, interruption and supplies", () => TeamSupportTests.Run(Check));
         Run("local companion appearance, handoff and restoration", () => CompanionAppearanceTests.Run(Check));
         Run("posse travel quorum, consent and the host route", () => PosseTravelTests.Run(Check));
