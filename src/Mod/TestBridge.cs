@@ -249,6 +249,7 @@ namespace RDR2Coop.Mod
                 var to = from + dir * 12f;
                 bool hit = false;
                 var place = to;
+                var wall = new Vector3(0f, 0f, 1f);
                 int probe = SHAPETEST.START_SHAPE_TEST_LOS_PROBE(from, to, 511, 0, 0);
                 if (probe != 0)
                 {
@@ -257,17 +258,20 @@ namespace RDR2Coop.Mod
                         Script.Yield();
                         Vector3 end = default, normal = default;
                         int ent = 0;
-                        unsafe { if (SHAPETEST.GET_SHAPE_TEST_RESULT(probe, &hit, &end, &normal, &ent) < 2) hit = false; else place = end; }
+                        unsafe { if (SHAPETEST.GET_SHAPE_TEST_RESULT(probe, &hit, &end, &normal, &ent) < 2) hit = false; else { place = end; wall = normal; } }
                     }
                 }
                 Vector3 spot;
                 float heading;
                 if (hit)
                 {
-                    var away = new Vector3(cam.X - place.X, cam.Y - place.Y, cam.Z - place.Z);
-                    float len = Math.Max(0.01f, away.Length());
-                    spot = new Vector3(place.X + away.X / len * 0.04f, place.Y + away.Y / len * 0.04f, place.Z + away.Z / len * 0.04f);
-                    heading = (float)(Math.Atan2(cam.X - place.X, cam.Y - place.Y) * 180.0 / Math.PI);
+                    // The wall's own normal, turned to face whoever is looking: that is the only heading a
+                    // poster can hang at without leaning off the surface.
+                    var toCam = new Vector3(cam.X - place.X, cam.Y - place.Y, cam.Z - place.Z);
+                    if (wall.X * toCam.X + wall.Y * toCam.Y + wall.Z * toCam.Z < 0f) wall = wall * -1f;
+                    float len = Math.Max(0.01f, toCam.Length());
+                    spot = new Vector3(place.X + wall.X * 0.03f, place.Y + wall.Y * 0.03f, place.Z + wall.Z * 0.03f);
+                    heading = (float)(Math.Atan2(wall.X, wall.Y) * 180.0 / Math.PI);
                 }
                 else
                 {
