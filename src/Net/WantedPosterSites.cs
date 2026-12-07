@@ -20,9 +20,8 @@ namespace RDR2Coop.Net
 
         static readonly Spot[] Spots =
         {
-            // Valentine: the game's own bounty board object sits at -276.93 804.75 119.18, facing -55.
-            new Spot("Valentine sheriff", -276.93f, 804.75f, 119.18f, -55f),
-            // The rest are provisional until each is recorded in game with `poster here` (plans/2026-12-06-wanted-posters).
+            // Recorded in game with `poster record` (see .plans/2026-12-06-wanted-posters.md).
+            new Spot("Valentine sheriff", -274.33f, 802.69f, 119.90f, 186.9f),
             new Spot("Rhodes sheriff", 1359.58f, -1302.45f, 77.77f, 0f),
             new Spot("Saint Denis police", 2520.44f, -1309.52f, 48.98f, 0f),
             new Spot("Strawberry sheriff", -1810.93f, -349.49f, 164.66f, 0f),

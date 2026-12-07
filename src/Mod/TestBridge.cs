@@ -239,19 +239,46 @@ namespace RDR2Coop.Mod
                     ENTITY.FREEZE_ENTITY_POSITION(_probePoster, true);
                 }
                 int who = PLAYER.PLAYER_PED_ID();
-                // Where the camera looks, not where the body faces: the two differ as soon as the player
-                // turns their head, and a spot has to land under the crosshair the person is aiming at.
-                float dist = 1.60f;
-                if (parts.Length >= 3) float.TryParse(parts[2], NumberStyles.Float, CultureInfo.InvariantCulture, out dist);
+                // A ray under the crosshair, not a guessed distance: the paper lands on the wall, board or door
+                // the person is aiming at, flush against it, facing back at them.
                 var cam = CAM.GET_GAMEPLAY_CAM_COORD();
                 var rot = CAM.GET_GAMEPLAY_CAM_ROT(2);
-                float rad = rot.Z * (float)Math.PI / 180f;
-                var spot = new Vector3(cam.X + (float)Math.Sin(rad) * dist, cam.Y + (float)Math.Cos(rad) * dist, cam.Z - 0.10f);
+                float yaw = rot.Z * (float)Math.PI / 180f, pitch = rot.X * (float)Math.PI / 180f;
+                var dir = new Vector3((float)(Math.Sin(yaw) * Math.Cos(pitch)), (float)(Math.Cos(yaw) * Math.Cos(pitch)), (float)Math.Sin(pitch));
+                var from = new Vector3(cam.X, cam.Y, cam.Z);
+                var to = from + dir * 12f;
+                bool hit = false;
+                var place = to;
+                int probe = SHAPETEST.START_SHAPE_TEST_LOS_PROBE(from, to, 511, 0, 0);
+                if (probe != 0)
+                {
+                    for (int i = 0; i < 8 && !hit; i++)
+                    {
+                        Script.Yield();
+                        Vector3 end = default, normal = default;
+                        int ent = 0;
+                        unsafe { if (SHAPETEST.GET_SHAPE_TEST_RESULT(probe, &hit, &end, &normal, &ent) < 2) hit = false; else place = end; }
+                    }
+                }
+                Vector3 spot;
+                float heading;
+                if (hit)
+                {
+                    var away = new Vector3(cam.X - place.X, cam.Y - place.Y, cam.Z - place.Z);
+                    float len = Math.Max(0.01f, away.Length());
+                    spot = new Vector3(place.X + away.X / len * 0.04f, place.Y + away.Y / len * 0.04f, place.Z + away.Z / len * 0.04f);
+                    heading = (float)(Math.Atan2(cam.X - place.X, cam.Y - place.Y) * 180.0 / Math.PI);
+                }
+                else
+                {
+                    spot = new Vector3(cam.X + (float)Math.Sin(yaw) * 1.6f, cam.Y + (float)Math.Cos(yaw) * 1.6f, cam.Z - 0.1f);
+                    heading = rot.Z + 180f;
+                }
                 ENTITY.SET_ENTITY_COORDS(_probePoster, spot.X, spot.Y, spot.Z, false, false, false, false);
-                ENTITY.SET_ENTITY_HEADING(_probePoster, rot.Z + 180f);
+                ENTITY.SET_ENTITY_HEADING(_probePoster, heading);
                 var p = ENTITY.GET_ENTITY_COORDS(who, true, true);
                 string town = PosseJobSites.Drop(CoopScript.ToNet(p)).Name;
-                CoopScript.Log($"poster record: new Spot(\"{town}\", {spot.X:0.00}f, {spot.Y:0.00}f, {spot.Z:0.00}f, {rot.Z + 180f:0.0}f),");
+                CoopScript.Log($"poster record: hit {hit} {posInfo(cam)} {spot}, new Spot(\"{town}\", {spot.X:0.00}f, {spot.Y:0.00}f, {spot.Z:0.00}f, {heading:0.0}f),");
                 return;
             }
             // poster look: stand 3 m in front of the probe paper, facing it, so a screenshot frames it and its wall
@@ -374,6 +401,8 @@ namespace RDR2Coop.Mod
             if (me != 0) unsafe { on = GRAPHICS.GET_SCREEN_COORD_FROM_WORLD_COORD(p.X, p.Y, p.Z, &sx, &sy); }
             return $"onscreen {on} at {sx:0.00} {sy:0.00}, {d:0.0} m away, heading {ENTITY.GET_ENTITY_HEADING(obj):0}";
         }
+
+        static string posInfo(Vector3 c) => $"cam {c.X:0.00} {c.Y:0.00} {c.Z:0.00}";
 
         static void DeleteProbe()
         {
