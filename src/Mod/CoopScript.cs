@@ -2108,12 +2108,13 @@ namespace RDR2Coop.Mod
                 string players = string.Join(", ", _link.Roster.Select(p => p.Name + (p.Role == PlayerRole.Host ? " (host)" : "")
                                                                             + _tables.Doing(p.Id, _link.MyId, _clock.ElapsedMilliseconds)));
                 string area = _owner == 0 ? "-" : _owner == _link.MyId ? "your game" : _link.NameOf(_owner) + "'s game";
+                string mission = MissionTitles.Title(_missionProbe.Running) is string mt ? " | mission: " + mt : "";
                 // The panel shows who's here and how friends join; the note stays short so nothing on screen is cut.
-                Log((_byNameNote != null ? _byNameNote + " | " : "") + $"Co-op {BuildInfo.Version}: {_link.State} | players: {players} | this area: {area} | NPC copies: {_mirror.Count} | {_party.Status}" +
+                Log((_byNameNote != null ? _byNameNote + " | " : "") + $"Co-op {BuildInfo.Version}: {_link.State}{mission} | players: {players} | this area: {area} | NPC copies: {_mirror.Count} | {_party.Status}" +
                     (_builtIn != null ? " | " + _builtIn.Status + (join is string fj ? " | " + fj : "") : "") + (_updater?.StatusNote is string us ? " | " + us : "") +
                     (_browserKey == Keys.None ? PadInput.Label($" | {_statusKey} again: server browser", $" | hold {PadInput.MenuCombo} again: server browser") : "") + (_logs?.Status(_clock.ElapsedMilliseconds) is string ls ? " | " + ls : ""));
                 if (_byNameNote != null) Say(_byNameNote);
-                Say($"Co-op {BuildInfo.Version}: {_link.State}" + (_browserKey == Keys.None ? PadInput.Label($" | {_statusKey} again: co-op menu", $" | hold {PadInput.MenuCombo} again: co-op menu") : ""));
+                Say($"Co-op {BuildInfo.Version}: {_link.State}{mission}" + (_browserKey == Keys.None ? PadInput.Label($" | {_statusKey} again: co-op menu", $" | hold {PadInput.MenuCombo} again: co-op menu") : ""));
                 // The panel can't show the address when it's off or the link is down: each becomes its own note instead.
                 if (join != null && (!Extras.PartyList || _link.State != LinkState.Connected))
                     foreach (var part in join.Split(new[] { " or " }, StringSplitOptions.None)) Say(part);

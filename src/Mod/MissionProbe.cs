@@ -131,10 +131,10 @@ namespace RDR2Coop.Mod
             if (running == null)
                 foreach (var m in _intros)
                     if (SCRIPTS.GET_NUMBER_OF_THREADS_RUNNING_THE_SCRIPT_WITH_THIS_HASH(m.hash) > 0) { intro = m.name; break; }
-            if (intro != Intro && intro != null) CoopScript.Log($"story mission intro running: {IntroScript(intro)}");
+            if (intro != Intro && intro != null) CoopScript.Log($"story mission intro running: {IntroScript(intro)}" + (Net.MissionTitles.Title(intro) is string it ? $" ({it})" : ""));
             Intro = intro;
             if (running == Running) return false;
-            CoopScript.Log(running != null ? $"story mission running: {running}" : $"story mission ended: {Running}");
+            CoopScript.Log(running != null ? $"story mission running: {Net.MissionTitles.Label(running)}" : $"story mission ended: {Net.MissionTitles.Label(Running)}");
             Running = running;
             return true;
         }
