@@ -1142,6 +1142,9 @@ namespace RDR2Coop.Mod
             PauseAll.Tick(_link, now);   // first: a partner's pause holds the time scale at 0, and nothing after it sets one
             SlowMo.Tick(_link, now);
             NoSlowMo.Tick();   // every frame: with shared slow motion on it only keeps the weapon wheel at normal speed
+            // The comfort switches are our own game's business only, so they run connected or not.
+            var comfortMe = Game.Player.Character;
+            if (comfortMe != null && comfortMe.Exists()) CombatRoll.Tick(comfortMe, now, Peds.Gate.Open);
 #if !NET48
             EnrageGuest.Tick(_link.State == LinkState.Connected && !_link.IAmHost && _link.Roster.Count > 1, now);
 #endif
@@ -1869,6 +1872,13 @@ namespace RDR2Coop.Mod
         void OnHit(byte from, Hit hit)
         {
             if (!Hit.Sane(hit.Damage)) return;
+            // A roll that is shrugging hits off shrugs this one off too: every hit with no entity id lands on us alone.
+            if (hit.EntityId == 0 && CombatRoll.Blocks)
+            {
+                long rn = _clock.ElapsedMilliseconds;
+                if (rn - _hitLogMs > 1000) { _hitLogMs = rn; Log($"roll: shrugged off {hit.Damage} from {_link.NameOf(from)}"); }
+                return;
+            }
             long nowMs = _clock.ElapsedMilliseconds;
             if (nowMs - _hitLogMs > 1000) { _hitLogMs = nowMs; Log($"hit from {_link.NameOf(from)}: entity {hit.EntityId}, damage {hit.Damage} (we run area {_owner}, they follow {(_remotes.TryGetValue(from, out var rr) && rr.HasLast ? rr.Last.Following : -1)})"); }
             if (hit.EntityId != 0)
