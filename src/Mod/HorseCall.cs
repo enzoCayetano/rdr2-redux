@@ -14,17 +14,26 @@ namespace RDR2Coop.Mod
         const float From = 120f;   // closer than this the game's own whistle is enough
         const float At = 60f;      // where it comes to: behind us, out of the camera's view
         const int CooldownMs = 20000;
-        static long _calledMs;
+        static long _calledMs = long.MinValue / 2, _saidMs;   // not 0: the clock starts at 0 when the mod loads
 
         public static void Tick(Ped me, long now, bool worldOpen)
         {
             if (!Comfort.HorseWhistle || !worldOpen || me.IsOnMount || DownState.MeDown) return;
-            if (!PAD.IS_CONTROL_JUST_PRESSED(0, (uint)eInputType.Whistle) || now - _calledMs < CooldownMs) return;
-            if (Cutscenes.Playing || SceneQuiet.Now || TableGames.Busy) return;
+            if (!PAD.IS_CONTROL_JUST_PRESSED(0, (uint)eInputType.Whistle)) return;
             var horse = Game.Player.ActiveHorse;
-            if (horse == null || !horse.Exists() || horse.IsDead || PED._GET_RIDER_OF_MOUNT(horse.Handle, true) != 0) return;
-            float dist = horse.Position.DistanceTo(me.Position);
-            if (dist <= From) return;
+            int rider = horse != null && horse.Exists() ? PED._GET_RIDER_OF_MOUNT(horse.Handle, false) : 0;
+            float dist = rider == 0 && horse != null && horse.Exists() ? horse.Position.DistanceTo(me.Position) : 0f;
+            string no = now - _calledMs < CooldownMs ? "called a moment ago"
+                : Cutscenes.Playing || SceneQuiet.Now || TableGames.Busy ? "in a scene"
+                : horse == null || !horse.Exists() || horse.IsDead ? "no horse"
+                : rider != 0 ? "someone is riding it"
+                : dist <= From ? $"{dist:0} m away: the game's own whistle handles it"
+                : null;
+            if (no != null)
+            {
+                if (now - _saidMs > 4000) { _saidMs = now; CoopScript.Log($"comfort: whistle, horse not called ({no})"); }
+                return;
+            }
             var back = me.Position - Behind(me) * At;
             // shortcut: the ground under it decides the height; no road or navmesh check, so a horse set down on a
             // cliff face falls to the bottom rather than staying put (upgrade if anyone reports it)
