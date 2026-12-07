@@ -244,7 +244,7 @@ namespace RDR2Coop.Mod
                 var cam = CAM.GET_GAMEPLAY_CAM_COORD();
                 var rot = CAM.GET_GAMEPLAY_CAM_ROT(2);
                 float yaw = rot.Z * (float)Math.PI / 180f, pitch = rot.X * (float)Math.PI / 180f;
-                var dir = new Vector3((float)(Math.Sin(yaw) * Math.Cos(pitch)), (float)(Math.Cos(yaw) * Math.Cos(pitch)), (float)Math.Sin(pitch));
+                var dir = new Vector3((float)(-Math.Sin(yaw) * Math.Cos(pitch)), (float)(Math.Cos(yaw) * Math.Cos(pitch)), (float)Math.Sin(pitch));
                 var from = new Vector3(cam.X, cam.Y, cam.Z);
                 var to = from + dir * 12f;
                 bool hit = false;
