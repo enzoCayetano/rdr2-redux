@@ -4,6 +4,8 @@ Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
 ## Unreleased
+
+## 0.10.0-beta.20 (beta, 6 Dec 2026) - protocol 14
 - The co-op menu uses one look for on/off settings: a tick box that changes it where it sits, on every tab. Friendly fire no longer closes the menu when switched from Session.
 - Bodyguards have their own tab: the setting, one row for each man with his orders and record, the crew's orders and the men who fell. The bodyguard key opens it.
 - The Games tab shows only when there is something to list: the online list, a game on your network, or a search.

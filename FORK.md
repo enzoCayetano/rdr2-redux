@@ -168,8 +168,9 @@ before releasing.
 
 No release has been published yet. When you make one:
 
-1. Release the number already in `VERSION`: every merge into main sets it and its CHANGELOG.md
-   entry. The fork has its own version line, not upstream's: see `AGENTS.md` › Versions.
+1. Release the number already in `VERSION`: pick one bump for the release and write it with its
+   CHANGELOG.md entry (`AGENTS.md` › Every release). The fork has its own version line, not
+   upstream's.
 2. Run the tests: `dotnet run --project tests/NetTests.csproj -c Release`,
    `dotnet api/CoreTests/bin/Release/net9.0/CoreTests.dll`, and in `server/`,
    `python -m unittest test_relay`.
