@@ -5,9 +5,10 @@ the private enRage build).
     python tools/pack-release.py --draft    # the same, then a draft GitHub release v<VERSION> with all of it
 
 The loader (RDR2Coop.asi), script host, API port, compat DLLs and .NET runtime are copied from the
-game folder's install, which has to be the same as the release this fork is based on (api/ and host/
-unchanged); the script refuses when those folders changed since then. The mod is built here; the ini
-and docs come from the repository, never from the game folder (that ini holds your own settings).
+game folder's install, so that install has to be the current source: the script refuses when the
+loader there wasn't built from the current host/RDR2Coop.cpp (build it with host/build.sh and deploy
+before packing). The mod is built here; the ini and docs come from the repository, never from the
+game folder (that ini holds your own settings).
 The Windows installer (RDR2ReduxSetup.exe, tools/WinSetup) goes into the mod zip beside the files it installs.
 Not packed from the game folder: the ScriptHookRDR2DotNet build and any stale enRage co-op patch;
 the patch this repo ships comes from enrage-coop-patch/ (tools/make-enrage-patch.py).
@@ -29,7 +30,6 @@ import zipfile
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GAME = os.environ.get("RDR2_GAME", r"C:\Program Files (x86)\Steam\steamapps\common\Red Dead Redemption 2")
 KEY = os.environ.get("RELEASE_KEY", os.path.expanduser(os.path.join("~", ".config", "rdr2-coop", "release-signing.pem")))
-BASE_COMMIT = "9905ec6"         # upstream 0.9.0-beta.8.7, whose loader and runtime the install holds
 N = "RDR2Redux"                 # top folder in every zip
 STAGE = os.path.join(REPO, "release", ".stage")
 UP = os.path.join(REPO, "release", "upload")
@@ -49,12 +49,20 @@ def read(path):
     return open(os.path.join(REPO, path), encoding="utf-8").read().replace("\r\n", "\n")
 
 
-def check_base():
-    changed = subprocess.run(["git", "diff", "--name-only", BASE_COMMIT, "HEAD", "--", "host", "api/Api", "api/Compat"],
-                             cwd=REPO, capture_output=True, text=True, check=True).stdout.split()
-    if changed:
-        sys.exit("host/ or api/Api or api/Compat changed since 0.9.0-beta.8.7, so the installed loader is not this source: "
-                 + ", ".join(changed) + "\nbuild them (build.sh) instead of packing the install")
+def check_loader():
+    # The loader is copied from this machine's game folder, not built here, so the copy must come from the
+    # current host/RDR2Coop.cpp: build.sh bakes in its hash. Rebuild and deploy it before packing, or the
+    # release ships a loader without the latest change.
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("source_hash", os.path.join(REPO, "host", "source-hash.py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    want = mod.source_hash(os.path.join(REPO, "host", "RDR2Coop.cpp"))
+    asi = os.path.join(GAME, "RDR2Coop.asi")
+    marker = ("RDR2COOP_SRC=" + want).encode()
+    if not os.path.isfile(asi) or marker not in open(asi, "rb").read():
+        sys.exit(f"the installed loader ({asi}) isn't built from the current host/RDR2Coop.cpp: "
+                 "run host/build.sh and deploy it to the game folder (tools/ingame.py deploy), then pack again")
 
 
 def check_key():
@@ -97,6 +105,38 @@ def zipdir(root, out, executable=()):
                     z.writestr(info, fh.read())
 
 
+def bundle_hash():
+    # Everything an update that isn't the mod dll replaces: the Api, Core, the enRage co-op patch and the
+    # .NET runtime. Tracked repo files only (git ls-files leaves out bin/ and obj/); test projects don't
+    # ship, so they don't count.
+    files = [os.path.join(REPO, rel) for rel in
+             subprocess.check_output(["git", "ls-files", "--", "api", "enrage-coop-patch", "host"], cwd=REPO, text=True).splitlines()
+             if "Tests" not in rel]
+    for d, _, names in os.walk(os.path.join(GAME, "RDR2Coop", "runtime")):
+        files += [os.path.join(d, f) for f in names]
+    h = hashlib.sha256()
+    for p in sorted(files):
+        if not os.path.isfile(p):
+            continue   # tracked but deleted here
+        h.update(os.path.relpath(p, REPO).replace("\\", "/").encode() + b"\0" + hashlib.sha256(open(p, "rb").read()).digest())
+    return h.hexdigest()
+
+
+def check_bundle(api):
+    # A release that changes the loader, Core, the Api or the runtime must raise the Api version in
+    # latest.txt: that line is what tells installed mods to take the full update (Updater.NeedsZip).
+    # Without the bump, players on older installs would never get the change. Returns the digest to
+    # write once the pack has finished.
+    digest = bundle_hash()
+    lock = os.path.join(REPO, "tools", "bundle.lock")
+    if os.path.isfile(lock):
+        parts = open(lock, encoding="utf-8").read().split()
+        if len(parts) == 3 and parts[2] != digest and parts[1] == api:
+            sys.exit(f"the Api, Core, runtime, loader or enRage patch changed since the last release but the Api version is still "
+                     f"{api}: raise <Version> in api/Api/RDR2Coop.Api.csproj so installed mods take the full update, then pack again")
+    return digest
+
+
 def changelog_section(version):
     text = read("CHANGELOG.md")
     if f"\n## {version} " not in text:
@@ -112,7 +152,7 @@ def main():
 
     version = read("VERSION").strip()
     section = changelog_section(version)
-    check_base()
+    check_loader()
     if not a.no_build:
         run("dotnet", "build", os.path.join("src", "RDR2Coop.csproj"), "-c", "Release", "-f", "net9.0", "-nologo", "-v", "q")
         run("dotnet", "build", os.path.join("tools", "WinSetup", "RDR2CoopSetup.csproj"), "-c", "Release", "-nologo", "-v", "q")
@@ -182,10 +222,12 @@ def main():
     sign(os.path.join(UP, "RDR2Coop.net9.dll"), pub)
     proto = re.search(r"public const int Version = (\d+);", read(os.path.join("src", "Net", "Protocol.cs"))).group(1)
     api = re.search(r"<Version>(.*)</Version>", read(os.path.join("api", "Api", "RDR2Coop.Api.csproj"))).group(1)
+    bundle = check_bundle(api)
     first = section.split("- ", 1)[1].split("\n- ", 1)[0]
     notes = " ".join(line.strip() for line in first.split("\n"))
     open(os.path.join(UP, "latest.txt"), "w", newline="\n", encoding="utf-8").write(f"{version}\n{proto}\n{notes}\napi {api}\n")
     shutil.rmtree(STAGE)
+    open(os.path.join(REPO, "tools", "bundle.lock"), "w", newline="\n", encoding="utf-8").write(f"api {api} {bundle}\n")
 
     for f in sorted(os.listdir(UP)):
         p = os.path.join(UP, f)

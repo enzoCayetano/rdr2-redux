@@ -173,6 +173,15 @@ static class Setup
         if (opt.Host && opt.ShareAddress != null)
             values["ShareAddress"] = opt.ShareAddress;
 
+        // Update checks were off for a few days in this fork (the keys did nothing then). Switch those installs
+        // on once; the marker then keeps whatever the player chooses after that.
+        if (!ReadIni(ini).TryGetValue("UpdateDefaults", out string updateDefaults) || updateDefaults != "2")
+        {
+            values["UpdateCheck"] = "Yes";
+            values["AutoUpdate"] = "Yes";
+            values["UpdateDefaults"] = "2";
+        }
+
         SetIni(ini, values);
         log("Saved settings to " + ini);
 

@@ -160,9 +160,9 @@ for `CHANGELOG.md`, `VERSION` and the F10 footer; take `BUILDING.md`'s test-tool
 Then run all the tests and `python tools/ingame.py ff`. The net48 build needs ScriptHookRDRNetAPI
 installed (Linux releases build it with `build.sh`).
 
-If `api/` or `host/` changed, the installed loader no longer matches the source, and
-`tools/pack-release.py` will refuse to pack it. Build them with `build.sh` (Linux: zig, mono)
-before releasing.
+If `host/RDR2Coop.cpp` changed, the installed loader no longer matches the source, and
+`tools/pack-release.py` refuses to pack it until the loader is rebuilt (`host/build.sh`, Linux: zig,
+mono) and deployed to the game folder. `host/build.sh` bakes in the source's hash for that check.
 
 ## Releasing
 
@@ -180,11 +180,13 @@ pre-release is left out of. The "beta" in the version is enough to say it isn't 
    to press).
 4. Commit, then push main and an annotated `v<version>` tag.
 5. Run `python tools/pack-release.py --draft` (Windows), look over the draft, then publish it. It
-   packs the mod built here, plus the loader and runtime from an installed 0.9.0-beta.8.7, signed
+   packs the mod built here, plus the loader and runtime from the game folder's install (rebuilt from
+   this source, see above), signed
    with the release key. Upstream's `tools/make-release.sh` builds the Linux zips instead and needs
    the private enRage build for the .NET 4.8 mod.
-6. Put the download on the repository's Releases page and keep the release notes honest: the
-   fork does not update itself, so players must install the new build by hand. The download holds
+6. Put the download on the repository's Releases page and keep the release notes honest: installed
+   players update themselves in game (F10 twice > Update), so the download below is mainly for new
+   players. The download holds
    `RDR2Redux-<version>.zip` (the mod and the Windows installer `RDR2ReduxSetup.exe`),
    `RDR2Redux-Server-<version>.zip` (standalone server) and
    `RDR2Redux-Linux-Installer-<version>.zip` (`python3 setup.py`).

@@ -23,6 +23,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="../../src/Net/UpdateCheck.cs" />   <!-- version order: never put an older mod over a newer one -->
+    <Compile Include="../../src/Net/BundleStage.cs" />   <!-- an update staged for the next launch goes with any fresh install -->
     <EmbeddedResource Include="../../art/header-1300x372.png" LogicalName="Header.png" />
   </ItemGroup>
 </Project>

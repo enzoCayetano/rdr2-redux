@@ -198,6 +198,7 @@ def install_coop(game, settings):
         clear_keeping_backup(game / "RDR2Coop")   # a clean copy, so an older runtime doesn't pile up beside the new one
         shutil.copytree(HERE / "RDR2Coop", game / "RDR2Coop", dirs_exist_ok=True)
         shutil.copy2(HERE / "RDR2Coop.asi", game / "RDR2Coop.asi")
+        shutil.rmtree(game / "RDR2Coop.pending", ignore_errors=True)   # an update the mod staged: this install replaces it
     old = game / "scripts/RDR2Coop.dll"
     if old.is_file():   # the ScriptHookRDR2DotNet version: two copies would both join the room and fight
         old.unlink()
@@ -225,6 +226,11 @@ def write_ini(game, default_ini, settings):
     ini = scripts / "RDR2Coop.ini"
     if not ini.exists() or "Server=" not in ini.read_text(errors="replace"):
         shutil.copy2(default_ini, ini)
+    # Update checks were off for a few days in this fork (the keys did nothing then). Switch those installs
+    # on once; the marker then keeps whatever the player chooses after that.
+    marker = re.search(r"^UpdateDefaults=(.*)$", ini.read_text(errors="replace"), re.M)
+    if not (marker and marker.group(1).strip() == "2"):
+        settings = {**settings, "UpdateCheck": "Yes", "AutoUpdate": "Yes", "UpdateDefaults": "2"}
     set_ini(ini, settings)
     say(f"  co-op mod installed; settings in {ini}")
 
@@ -314,6 +320,7 @@ def uninstall(game):
     scripts = game / "scripts"
     (game / "RDR2Coop.asi").unlink(missing_ok=True)
     shutil.rmtree(game / "RDR2Coop", ignore_errors=True)
+    shutil.rmtree(game / "RDR2Coop.pending", ignore_errors=True)
     for f in ("RDR2Coop.dll", "RDR2Coop.ini", "RDR2Coop.log", "RDR2Coop.Host.log", "RDR2Coop.Core.log"):
         (scripts / f).unlink(missing_ok=True)
     off = scripts / "NemesisMod.dll.off-for-coop"
