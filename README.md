@@ -1,4 +1,4 @@
-![RDR2 Redux: two hats against a sunset](art/header-1300x372.png)
+![RDR2 Redux: story co-op, reworked](art/header-1300x372.png)
 
 # RDR2 Redux
 

@@ -5,6 +5,8 @@ the server's relay.py together with the mod.
 
 ## Unreleased
 - The installer and guides no longer tell friends to load a save past Chapter 1: any save can join, since a guest's own Chapter 1 mission is ended once they're in the host's story.
+- A new logo of Redux's own: the name in italic type instead of the sunset and hats, on the website, the installer and its icon.
+- The website has a new front page about what Redux adds (bodyguards, the game's own look, posse play), and the setup steps moved to their own guide page, rewritten. The guide now says updates are installed by hand.
 - The co-op menu uses one look for on/off settings: a tick box that changes it where it sits, on every tab. Friendly fire no longer closes the menu when switched from Session.
 - Bodyguards have their own tab: the setting, one row for each man with his orders and record, the crew's orders and the men who fell. The bodyguard key opens it.
 - The Games tab shows only when there is something to list: the online list, a game on your network, or a search.
