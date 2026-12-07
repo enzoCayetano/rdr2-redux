@@ -396,7 +396,7 @@ namespace RDR2Coop.Mod
 #if !NET48
         // The More tab's way back: the version kept by the last update, put back and loaded. That version isn't then
         // installed on its own again (a newer one still is); F10 twice > Update still offers it.
-        public string RollbackLabel => _prev == null || _done ? null : _busy ? null : $"Go back to {_prev} (Enter)";
+        public string RollbackLabel => _prev == null || _done ? null : _busy ? null : $"Go back to {_prev} (hold)";
 
         public string RollbackHelp => $"Puts back {_prev}, the version you had before the last update, and loads it. Your settings stay. "
             + $"{BuildInfo.Version} won't install itself again; a newer version still will. Everyone in a session needs the same version.";

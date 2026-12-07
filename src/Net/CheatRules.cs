@@ -9,7 +9,7 @@ namespace RDR2Coop.Net
 {
     public static class CheatRules
     {
-        public const string Tab = "Cheats", TestingTab = "Testing";
+        public const string Tab = "Cheats", DebugTab = "Debug";
         public const int MaxSpawns = 40, SpawnCount = 3;
 
         // The Cheats tab's on/off rows (Cheats.Switch): each is re-asserted every tick while on.

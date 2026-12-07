@@ -50,6 +50,24 @@ namespace RDR2Coop.Net
         public bool Visible => _progress > 0f;
     }
 
+    /// <summary>A short pop: 0 on the frame it starts, easing out to 1 over ms. A tab's slide, a tick's growth and a
+    /// line's fade use it. 1 when the game's animations are off, or before any Start.</summary>
+    public sealed class Pulse
+    {
+        long _start = long.MinValue;
+
+        public void Start(long now) { _start = now; }
+
+        public float At(long now, int ms, bool animate = true)
+        {
+            if (!animate || _start == long.MinValue) return 1f;
+            long dt = now - _start;
+            if (dt <= 0) return 0f;
+            if (dt >= ms) return 1f;
+            return Motion.EaseOut(dt / (float)ms);
+        }
+    }
+
     /// <summary>A number easing to its target in about 120 ms (time constant 40 ms). The first call and a gap snap.</summary>
     public sealed class Glide
     {

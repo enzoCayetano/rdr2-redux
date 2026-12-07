@@ -795,6 +795,9 @@ namespace RDR2Coop.Mod
         {
             if (now - _lastThreat < TaskEveryMs) return;
             _lastThreat = now;
+            // In a mission he stays unarmed until the player has started the fight: a mission ally's gun must not
+            // put a rifle in his hands during a scripted standoff.
+            if (!_hold.MayEngage) return;
             int myPed = PLAYER.PLAYER_PED_ID();
             var seen = BodyguardRules.Threat.Fists;
             foreach (int h in EntityScan.Peds(new[] { Peds.Position(myPed) }, 40f))
@@ -817,10 +820,10 @@ namespace RDR2Coop.Mod
 
         bool Hostile(int h, int myPed) =>
             h != 0 && h != myPed && h != _ped && Peds.Exists(h) && !ENTITY.IS_ENTITY_DEAD(h) && PED.IS_PED_HUMAN(h)
-            && !Peds.Ours.Contains(h) && MayTarget(h)
             && (h == _target && _order == BodyguardOrder.Attack
                 || PED.GET_CURRENT_TARGET_FOR_PED(h) == myPed || PED.IS_PED_IN_COMBAT(h, myPed)
-                || PED.GET_CURRENT_TARGET_FOR_PED(h) == _ped || PED.IS_PED_IN_COMBAT(h, _ped));
+                || PED.GET_CURRENT_TARGET_FOR_PED(h) == _ped || PED.IS_PED_IN_COMBAT(h, _ped))
+            && !Peds.Ours.Contains(h) && MayTarget(h);
 
         BodyguardRules.Threat ThreatOf(int h)
         {
@@ -1023,7 +1026,7 @@ namespace RDR2Coop.Mod
             foreach (int h in EntityScan.Peds(new[] { Peds.Position(myPed) }, 40f))
             {
                 if (h == myPed || h == _ped || !Peds.Exists(h) || ENTITY.IS_ENTITY_DEAD(h) || !PED.IS_PED_HUMAN(h)) continue;
-                if (PED.GET_CURRENT_TARGET_FOR_PED(h) != myPed && !PED.IS_PED_IN_COMBAT(h, myPed)) continue;
+                if (!FightingPlayer(h, myPed)) continue;
                 if (Peds.Ours.Contains(h) || !MayTarget(h)) continue;
                 TASK.TASK_COMBAT_PED(_ped, h, 0, 16);
                 _engagedUntil = now + 3000;   // the follow order waits: issued in the same tick, it would cancel this
@@ -1097,10 +1100,17 @@ namespace RDR2Coop.Mod
         }
 
         // The friendly guess only guards a story mission's people. Outside one, whoever you point at is fair game:
-        // a lawman or a stranger is your call, not the mod's.
+        // a lawman or a stranger is your call, not the mod's. Anyone fighting us is fair game inside one too: a
+        // scripted brawler is often mapped as an ally, and standing by while he punches us was wrong (6 Dec).
         bool MayTarget(int ped) =>
             BodyguardRules.MayTarget(MissionRoles.Side(ped), MissionProbe.StoryMission
-                && OwnedWorld.MissionAlly(ped, PLAYER.PLAYER_PED_ID(), PED.IS_PED_IN_COMBAT(ped, PLAYER.PLAYER_PED_ID()), out _));
+                && OwnedWorld.MissionAlly(ped, PLAYER.PLAYER_PED_ID(), FightingPlayer(ped, PLAYER.PLAYER_PED_ID()), out _),
+                FightingPlayer(ped, PLAYER.PLAYER_PED_ID()));
+
+        // A man's target can be set on you through a scripted standoff; only a man actually swinging, shooting or
+        // in the fight with you counts, or a mission ally could be shot before he ever touches you.
+        static bool FightingPlayer(int ped, int myPed) =>
+            PED.IS_PED_IN_COMBAT(ped, myPed) || PED.IS_PED_SHOOTING(ped) || PED.IS_PED_IN_MELEE_COMBAT(ped);
 
         void Order(BodyguardOrder order)
         {
@@ -1146,6 +1156,7 @@ namespace RDR2Coop.Mod
                 rows.Add(("Hold this spot", () => Order(BodyguardOrder.Hold)));
                 rows.Add(("Attack my target", Attack));
                 rows.Add(("Stay close", () => Order(BodyguardOrder.Close)));
+                rows.Add(("Keep your distance", () => Order(BodyguardOrder.Far)));
                 rows.Add((PED.IS_PED_ON_MOUNT(_ped) ? "Get down" : "Mount up", () => Order(BodyguardOrder.Mount)));
                 rows.Add(("Send off duty", SendOffDuty));
             }

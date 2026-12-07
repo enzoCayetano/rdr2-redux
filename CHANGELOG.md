@@ -6,7 +6,22 @@ the server's relay.py together with the mod.
 ## Unreleased
 - A new logo of Redux's own: the name in italic type instead of the sunset and hats, on the website, the installer and its icon.
 - The website has a new front page about what Redux adds (bodyguards, the game's own look, posse play), and the setup steps moved to their own guide page, rewritten. The guide now says updates are installed by hand.
+- The co-op menu uses one look for on/off settings: a tick box that changes it where it sits, on every tab. Friendly fire no longer closes the menu when switched from Session.
+- Bodyguards have their own tab: the setting, one row for each man with his orders and record, the crew's orders and the men who fell. The bodyguard key opens it.
+- The Games tab shows only when there is something to list: the online list, a game on your network, or a search.
+- The menu's More tab is now Misc, and Testing is now Debug; the tools that used to need their own `[Keys]` lines show with `[Testing] DebugTools=Yes`.
+- Settings opens by category (Profile, Hosting, Gameplay, Law, Story & missions, HUD & menu, Partner tools, and two Advanced pages), so no page is longer than the panel; Back returns to the list.
+- The menu moves like the game's own: rows slide in on a tab or page change, the tab dot glides, a tick grows into place with the menu's click, and risky actions need Enter or A held for a second. Holding up or down scrolls faster.
+- The menu reopens on the tab and row you left it on, until you join, host or disconnect.
+- Fixed: the co-op menu's list could keep scrolling after Up or Down was let go, and then speed up; it now reads the real key state.
+- Text chat is gone from the co-op menu and the T key: play with your friends in voice chat.
+- Insert and save loads leak less: the mod's JSON cache and its hole-punching listener no longer keep the old copy of the mod and enRage alive, and the loader waits up to 3 s for it to go. enRage still warns "1 other copy" for a few seconds after each reload; the last holder isn't found yet.
+- With enRage patch 0.7.8, enRage's name cards put a man's name on the game's prompt straight away, keep a skull on a fallen man's card instead of a "is dead." line, and show a health bar while he's hurt (enRage's HealthBars setting: off, bodyguards, or everyone).
+- Fixed: a bodyguard now fights beside you in a story mission even when the mission calls your attackers allies, as in the Valentine bar brawl.
+- New bodyguard command: "Keep your distance" (15 m, 25 m behind a wagon), the opposite of "Stay close".
 - The mod is now called RDR2 Redux, with a new logo, installer and website. Files in your game folder keep their names, so nothing needs reinstalling.
+- Running into a partner no longer knocks their stand-in down in your game only; when they really fall, you still see it (from BigCheese's 0.9.1-beta.8). Not tested in game yet.
+- The beta's mission recorder is now off unless you set `[Testing] RecordMissions=Yes`; with it on, about 1 in 12 story cutscenes crashed against about 1 in 75 with it off (from BigCheese's 0.9.1-beta.6).
 - Lawmen answering a crime outside story missions now appear further away and ride in, instead of spawning right behind you (`[Gameplay] LawRidesIn`; off in missions, where the game stages its own law).
 - A bodyguard's record now counts the nemeses he helped kill and the ambushes he came through (enRage patch 0.7.7), and the crew menu shows both.
 - Fixed: a downed bodyguard now stays down until he bleeds out or you revive him, instead of standing up again after a few seconds.

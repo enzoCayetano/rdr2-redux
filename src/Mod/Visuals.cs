@@ -119,7 +119,6 @@ namespace RDR2Coop.Mod
     // Convenience (0.8.0), each part with its own switch in RDR2Coop.ini [Convenience].
     static class Extras
     {
-        public static bool Chat = true;        // in-game text chat
         public static bool Waypoint = true;    // partners' map waypoints shown on your map
         public static bool PartyList = true;   // who's in the session, their health, who's down, how far
         public static bool RideDouble = true;  // sit behind a partner on their horse
@@ -131,7 +130,7 @@ namespace RDR2Coop.Mod
 
         public static void Load(Ini ini)
         {
-            Chat = On(ini, "Chat"); Waypoint = On(ini, "Waypoint"); PartyList = On(ini, "PartyList"); RideDouble = On(ini, "RideDouble");
+            Waypoint = On(ini, "Waypoint"); PartyList = On(ini, "PartyList"); RideDouble = On(ini, "RideDouble");
             Ping = On(ini, "Ping"); GiveMoney = On(ini, "GiveMoney"); Scoreboard = On(ini, "Scoreboard"); Spectate = On(ini, "Spectate"); EmoteMenu = On(ini, "EmoteMenu");
             MissionObjectives.On = On(ini, "MissionObjectives");
             MissionObjectives.Autopilot = ini.Get("Testing", "MissionAutopilot", "No").Trim().StartsWith("y", StringComparison.OrdinalIgnoreCase);   // testing: the host's game takes a mission's next step by itself

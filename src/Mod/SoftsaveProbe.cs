@@ -42,22 +42,31 @@ namespace RDR2Coop.Mod
         public unsafe bool OnKey(Keys k, long now)
         {
             if (DumpKey != Keys.None && k == DumpKey) { Dump(); return true; }
-            if (InjectKey != Keys.None && k == InjectKey)
-            {
-                try
-                {
-                    var bytes = System.IO.File.ReadAllBytes(DumpFile);
-                    if (bytes.Length != 8 * Total()) { Say($"dump is {bytes.Length} bytes, expected {8 * Total()}"); return true; }
-                    _inject = new ulong[Total()];
-                    Buffer.BlockCopy(bytes, 0, _inject, 0, bytes.Length);
-                    if (_inject[79 - 40] != (ulong)(uint)MissionProbe.GInt(Model) && (_inject[79 - 40] & 0xffffffff) != ((ulong)(uint)MissionProbe.GInt(Model)))
-                        Log($"note: the dump's player model {_inject[79 - 40] & 0xffffffff:X8} differs from ours {(uint)MissionProbe.GInt(Model):X8}");
-                    Log($"injecting {DumpFile}: dump camp {(int)(uint)_inject[4324 - 40]}, our camp {MissionProbe.GInt(Camp)}");
-                }
-                catch (Exception e) { Say("no dump to inject: " + e.Message); return true; }
-                k = Key;   // then the same restore as the round trip, with the dump's world in slot 1
-            }
+            if (InjectKey != Keys.None && k == InjectKey) { if (!LoadInject()) return true; k = Key; }
             if (Key == Keys.None || k != Key) return false;
+            return Probe(now);
+        }
+
+        /// <summary>Loads the dump for the next restore (the menu's Debug row: false and a note when there is none).</summary>
+        public unsafe bool LoadInject()
+        {
+            try
+            {
+                var bytes = System.IO.File.ReadAllBytes(DumpFile);
+                if (bytes.Length != 8 * Total()) { Say($"dump is {bytes.Length} bytes, expected {8 * Total()}"); return false; }
+                _inject = new ulong[Total()];
+                Buffer.BlockCopy(bytes, 0, _inject, 0, bytes.Length);
+                if (_inject[79 - 40] != (ulong)(uint)MissionProbe.GInt(Model) && (_inject[79 - 40] & 0xffffffff) != ((ulong)(uint)MissionProbe.GInt(Model)))
+                    Log($"note: the dump's player model {_inject[79 - 40] & 0xffffffff:X8} differs from ours {(uint)MissionProbe.GInt(Model):X8}");
+                Log($"injecting {DumpFile}: dump camp {(int)(uint)_inject[4324 - 40]}, our camp {MissionProbe.GInt(Camp)}");
+                return true;
+            }
+            catch (Exception e) { Say("no dump to inject: " + e.Message); return false; }
+        }
+
+        /// <summary>The menu-less save round trip, without a key (the menu's Debug row too).</summary>
+        public unsafe bool Probe(long now)
+        {
             if (_step != 0) { Log("already running"); return true; }
             if ((MissionProbe.GInt(Flags) & 32) != 0 && (MissionProbe.GInt(21) & 4096) == 0)
             {   // main waits for Global_21 4096 (startup_sp's spawn step sets it when the restart has bit 4096): release it
@@ -155,7 +164,7 @@ namespace RDR2Coop.Mod
 
         static int Total() { int n = 0; for (int k = 0; k < Blocks.GetLength(0); k++) n += Blocks[k, 2]; return n; }
 
-        unsafe void Dump()
+        internal unsafe void Dump()
         {
             var all = new byte[8 * Total()];
             int at = 0;

@@ -32,6 +32,13 @@ static class PadMapTests
         check(At(m, PadButton.Down, Menu, 520) == "Down", "menu: D-pad Down repeats every 120 ms");
         check(At(m, PadButton.Down, Menu, 521) == "", "menu: no repeat between ticks");
 
+        // Held a while, the list scrolls faster: 120 ms steps, then 50 after 1.5 s.
+        m = new PadMap();
+        long last = -1, beforeFast = 0, afterFast = 0;
+        for (long t = 0; t <= 2000; t += 5)
+            if (At(m, PadButton.Down, Menu, t) == "Down") { if (last >= 0) { long gap = t - last; if (t < 1500) beforeFast = gap; else afterFast = gap; } last = t; }
+        check(beforeFast >= 110 && beforeFast <= 130 && afterFast >= 45 && afterFast <= 60, $"menu: scrolling speeds up when held ({beforeFast} ms, then {afterFast} ms)");
+
         m = new PadMap();
         check(At(m, PadButton.Left, Menu, 0) == "Left", "menu: Left moves on the press");
         check(At(m, PadButton.Left, Menu, 1000) == "", "menu: Left does not repeat");

@@ -6,7 +6,7 @@ using System.Collections.Generic;
 namespace RDR2Coop.Net
 {
     // What the bodyguard has been told to do. Attack carries no target: the game code asks the player's aim.
-    public enum BodyguardOrder : byte { Follow, Hold, Attack, Close, Mount }
+    public enum BodyguardOrder : byte { Follow, Hold, Attack, Close, Mount, Far }
 
     public static class BodyguardRules
     {
@@ -19,8 +19,11 @@ namespace RDR2Coop.Net
             !linked || !connected || host && rosterCount <= 1;
 
         // The mission map decides when it knows the ped; the friendly guess (OwnedWorld.MissionAlly) decides otherwise.
-        public static bool MayTarget(MissionRole mapped, bool fallbackAlly) =>
-            mapped == MissionRole.Enemy || (mapped == MissionRole.None && !fallbackAlly);
+        // Anyone fighting us is fair game either way: a mission's own man can turn on us (the bar brawl). Guests
+        // already hit an ally who is hostile (Net/MissionMap.cs, MissionHit.ByMap); this is the same idea, narrowed
+        // to a man actually in a fight with us.
+        public static bool MayTarget(MissionRole mapped, bool fallbackAlly, bool hostile) =>
+            hostile || mapped == MissionRole.Enemy || (mapped == MissionRole.None && !fallbackAlly);
 
         // Names a hire could have: Western, not the game's own characters, so nobody mistakes him for Arthur or Dutch.
         public static readonly string[] FirstNames =
@@ -99,10 +102,12 @@ namespace RDR2Coop.Net
             (threat >= Threat.Blade, threat == Threat.Gun && mode != GuardWeapons.Fists,
                 threat == Threat.Gun && mode == GuardWeapons.All);
 
-        /// <summary>How far behind the player he follows: close when told, wider behind a wagon so he doesn't clip
-        /// it, and 1.5 m per extra man so the crew does not stack up.</summary>
+        /// <summary>How far behind the player he follows: close or far when told, wider behind a wagon so he doesn't
+        /// clip it, and 1.5 m per extra man so the crew does not stack up.</summary>
         public static float FollowGap(BodyguardOrder order, int slot, bool behindWagon) =>
-            order == BodyguardOrder.Close ? 2f : (behindWagon ? 10f + 2f * slot : 6f + 1.5f * slot);
+            order == BodyguardOrder.Close ? 2f
+            : order == BodyguardOrder.Far ? (behindWagon ? 25f + 2f * slot : 15f + 1.5f * slot)
+            : (behindWagon ? 10f + 2f * slot : 6f + 1.5f * slot);
 
         public static string PickName(Random r) =>
             FirstNames[r.Next(FirstNames.Length)] + " " + LastNames[r.Next(LastNames.Length)];

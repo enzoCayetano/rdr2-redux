@@ -20,7 +20,7 @@ static class CheatRulesTests
         check(CheatRules.Spawns.Count(s => s.Vehicle) >= 2 && CheatRules.Spawns.Count(s => !s.Vehicle) >= 4, "peds and vehicles");
         check(!CheatRules.CanSpawn(40, 1) && CheatRules.CanSpawn(37, 3) && !CheatRules.CanSpawn(38, 3), "the cap is 40");
         check(CheatRules.Items.Length >= 2 && CheatRules.Items.All(i => i.Key.Length > 0 && i.Label.Length > 0), "the item list");
-        check(CheatRules.TestingTab != CheatRules.Tab && CheatRules.TestingTab.Length > 0, "Testing has its own tab");
+        check(CheatRules.DebugTab != CheatRules.Tab && CheatRules.DebugTab.Length > 0, "Testing has its own tab");
         check(CheatRules.Toggles.Length >= 6, "the toggle list");
         check(CheatRules.Toggles.Select(t => t.Key).Distinct().Count() == CheatRules.Toggles.Length, "toggle keys are unique");
         check(CheatRules.Toggles.All(t => t.Key.Length > 0 && t.Label.Length > 0 && t.Hint.Length > 0), "every toggle is labelled and hinted");

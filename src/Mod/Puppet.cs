@@ -59,6 +59,9 @@ namespace RDR2Coop.Mod
             PED.SET_PED_CAN_BE_KNOCKED_OFF_VEHICLE(ped, 1);   // never: on or off a horse is their game's call (it threw riders off at speed)
             ENTITY.SET_ENTITY_CAN_BE_DAMAGED(ped, false);
             PED.SET_PED_CAN_BE_TARGETTED(ped, false);
+            // BigCheese 0.9.1-beta.8, #103: running into a partner knocked their stand-in down in our game only; their real
+            // falls still come over the wire (Stance, SET_PED_TO_RAGDOLL), which this doesn't block.
+            PED.SET_PED_CAN_RAGDOLL_FROM_PLAYER_IMPACT(ped, false);
             PED.SET_PED_CONFIG_FLAG(ped, 249, true);   // PCF_BlockWeaponSwitching: taking a hit must not disarm the stand-in
             WEAPON.SET_PED_DROPS_WEAPONS_WHEN_DEAD(ped, false);
             PED.SET_PED_RELATIONSHIP_GROUP_HASH(ped, MISC.GET_HASH_KEY("PLAYER"));
