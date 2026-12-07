@@ -151,7 +151,8 @@ namespace RDR2Coop.Mod
                 Ui.TextAt(t.Title, 640f, y, 0.62f, Ink, Ui.TitleFont, TextSide.Centre);
                 Ui.TextAt(t.Name, 640f, y + 34f, 0.42f, Ink, Ui.BodyFont, TextSide.Centre);
                 Ui.TextAt(t.Reward, 640f, y + 62f, 0.62f, Ink, Ui.TitleFont, TextSide.Centre);
-                float d = y + 108f;
+                float d = y + 112f;
+                if (t.Details.Count > 0) Ui.Box(390f, d - 8f, 500f, t.Details.Count * 22f + 14f, Paper);
                 foreach (string line in t.Details)
                 {
                     Ui.TextAt(line, 640f, d, 0.30f, Ink, Ui.BodyFont, TextSide.Centre);
