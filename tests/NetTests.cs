@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Linq;
 using System.Net;
 using System.Net.Sockets;
+using System.IO.Compression;
 using System.Threading;
 using RDR2Coop.Net;
 
@@ -185,6 +186,7 @@ static partial class NetTests
         Run("update check: latest.txt read, odd versions refused", UpdateLatestText);
         Run("update check: only the key's own signature passes", UpdateSignature);
         Run("update check: auto-reload path, session safety guards, and reload notice markers", UpdateAutoReloadRules);
+        Run("bundle staging: the zip's files staged beside the game, then the loader swapped in", BundleStageTests);
         Run("beta logs: consent parsed, addresses and folders scrubbed, tail cut, uploads timed", BetaLogs);
         Run("ini: a section lists its keys in file order", IniSectionRules);
         Run("ini: keys written into any section", IniSet);
@@ -2301,6 +2303,75 @@ static partial class NetTests
         Check(UpdateCheck.FormatReloadedNotice("updated:0.9.0-beta.17", "0.9.0-beta.18") == null, "stale marker from another version says nothing");
         Check(UpdateCheck.BuildReloadMarker("update", "") == null && UpdateCheck.FormatReloadedNotice("broken") == null && UpdateCheck.FormatReloadedNotice(null) == null, "malformed markers ignored");
     }
+
+    // ---- bundle staging ----
+    static byte[] MakeZip(string[] names, string[] texts)
+    {
+        using (var ms = new System.IO.MemoryStream())
+        {
+            using (var z = new ZipArchive(ms, ZipArchiveMode.Create, true))
+                for (int i = 0; i < names.Length; i++)
+                {
+                    using (var s = z.CreateEntry(names[i]).Open())
+                    {
+                        var b = System.Text.Encoding.UTF8.GetBytes(texts[i]);
+                        s.Write(b, 0, b.Length);
+                    }
+                }
+            return ms.ToArray();
+        }
+    }
+
+    static void BundleStageTests()
+    {
+        Check(BundleStage.StagedPath("RDR2Redux/RDR2Coop/RDR2Coop.Core.dll") == @"RDR2Coop\RDR2Coop.Core.dll", "a dll keeps its place under RDR2Coop");
+        Check(BundleStage.StagedPath("RDR2Redux/RDR2Coop.asi") == "RDR2Coop.asi", "the loader lands at the top");
+        Check(BundleStage.StagedPath("RDR2Redux/scripts/RDR2Coop.ini") == null, "the ini is never staged");
+        Check(BundleStage.StagedPath("RDR2Redux/RDR2Coop/../../evil.dll") == null, "a way out of the folder is refused");
+        Check(BundleStage.StagedPath("RDR2Redux/RDR2Coop/") == null, "a folder entry is nothing to stage");
+        Check(BundleStage.StagedPath("C:/x.dll") == null, "a rooted path is refused");
+
+        string g = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "rdr2coop-bundlestage-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            System.IO.Directory.CreateDirectory(g);
+            byte[] zip = MakeZip(
+                new[] { "RDR2Redux/RDR2Coop/RDR2Coop.Core.dll", "RDR2Redux/RDR2Coop/runtime/9.0.0/libcoreclr.so", "RDR2Redux/RDR2Coop.asi", "RDR2Redux/scripts/RDR2Coop.ini" },
+                new[] { "core", "runtime", "asi-new", "ini" });
+            string pending = System.IO.Path.Combine(g, BundleStage.PendingDir);
+            System.IO.Directory.CreateDirectory(pending);
+            System.IO.File.WriteAllText(System.IO.Path.Combine(pending, "left-behind.dll"), "old");
+
+            BundleStage.Stage(zip, g, "0.10.0-beta.99");
+            Check(System.IO.File.ReadAllText(System.IO.Path.Combine(pending, "RDR2Coop", "RDR2Coop.Core.dll")) == "core", "the Core dll is staged");
+            Check(System.IO.File.ReadAllText(System.IO.Path.Combine(pending, "RDR2Coop", "runtime", "9.0.0", "libcoreclr.so")) == "runtime", "the runtime is staged");
+            Check(System.IO.File.ReadAllText(System.IO.Path.Combine(pending, "RDR2Coop.asi")) == "asi-new", "the loader is staged");
+            Check(BundleStage.Ready(g) == "0.10.0-beta.99", "ready holds the version");
+            Check(!System.IO.File.Exists(System.IO.Path.Combine(pending, "scripts", "RDR2Coop.ini")), "the ini is not staged");
+            Check(!System.IO.File.Exists(System.IO.Path.Combine(pending, "left-behind.dll")), "an older staging is gone");
+
+            string noAsi = System.IO.Path.Combine(g, "noasi");
+            System.IO.Directory.CreateDirectory(noAsi);
+            bool threw = false;
+            try { BundleStage.Stage(MakeZip(new[] { "RDR2Redux/RDR2Coop/RDR2Coop.Core.dll" }, new[] { "core" }), noAsi, "0.10.0-beta.100"); }
+            catch (System.IO.IOException) { threw = true; }
+            Check(threw, "a zip without the loader is refused");
+            Check(BundleStage.Ready(noAsi) == null, "nothing is ready after a refused zip");
+
+            System.IO.File.WriteAllText(System.IO.Path.Combine(g, "RDR2Coop.asi"), "asi-old");
+            Check(BundleStage.SwapLoader(g, 42), "the loader is swapped");
+            Check(System.IO.File.ReadAllText(System.IO.Path.Combine(g, "RDR2Coop.asi")) == "asi-new", "the new loader is in place");
+            Check(System.IO.File.ReadAllText(System.IO.Path.Combine(g, "RDR2Coop.asi.old-42")) == "asi-old", "the old loader keeps a backup");
+            Check(!System.IO.File.Exists(System.IO.Path.Combine(pending, "RDR2Coop.asi")), "the staged loader is gone");
+
+            string nothing = System.IO.Path.Combine(g, "nothing");
+            System.IO.Directory.CreateDirectory(nothing);
+            Check(BundleStage.SwapLoader(nothing, 43), "no staged loader is no failure");
+            Check(!System.IO.File.Exists(System.IO.Path.Combine(nothing, "RDR2Coop.asi")) && !System.IO.File.Exists(System.IO.Path.Combine(nothing, "RDR2Coop.asi.old-43")), "nothing changed");
+        }
+        finally { try { System.IO.Directory.Delete(g, true); } catch { } }
+    }
+
     // ---- wear and emotes (0.8.0) ----
     static void WearRules()
     {
