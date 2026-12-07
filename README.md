@@ -28,9 +28,17 @@ and [FORK.md](FORK.md) where this project goes its own way.
 
 ## Install
 
-You need ScriptHookRDR2 (https://www.dev-c.com/rdr2/scripthookrdr2/), nothing else: the mod brings
-its own .NET and script host. Don't install ScriptHookRDR2DotNet (`ScriptHookRDRDotNet.asi`): it
-runs enRage and the co-op link is off.
+**Required:** ScriptHookRDR2 (https://www.dev-c.com/rdr2/scripthookrdr2/). The setup downloads it if it's
+missing. The mod brings its own .NET and script host, so install nothing else for it. Don't install
+ScriptHookRDR2DotNet (`ScriptHookRDRDotNet.asi`): it runs enRage and the co-op link is off.
+
+**Highly recommended:** enRage 0.9.7.1, the official one from
+[Nexus Mods](https://www.nexusmods.com/reddeadredemption2/mods/10967). The mod ships a co-op patch
+for it and applies it in memory at each start. With enRage your bodyguards get pages in its Van der
+Linde gang, name cards, health bars and a written history. Other enRage versions may not match the
+patch; the game says so on screen.
+
+**Optional:** Lenny's Mod Loader and Crime and Law Rebalance, for the tuned law system (see below).
 
 1. Download `RDR2Redux-<version>.zip` from [Releases](https://github.com/enzoCayetano/rdr2-redux/releases)
    (not `Source code`) and extract it outside the game folder.
@@ -46,8 +54,9 @@ campaign, but their cash and items may still be saved. Any save can join, Chapte
 guest's own story mission (all of Chapter 1 is one) is ended once they're in the host's story, and
 comes back when they leave.
 
-For the tuned law system, install Lenny's Mod Loader and Crime and Law Rebalance first; links and
-folders are under [law overhaul](INSTALL-GUIDE.md#law-overhaul-requirements-optional-for-the-tuned-law-system)
+For the tuned law system, install Lenny's Mod Loader and Crime and Law Rebalance first, on every
+player's machine; links and folders are under
+[law overhaul](INSTALL-GUIDE.md#law-overhaul-requirements-optional-for-the-tuned-law-system)
 in the guide. Co-op works without them, but the game says the law overhaul is off.
 
 ## Playing online
