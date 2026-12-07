@@ -102,9 +102,10 @@ namespace RDR2Coop.Mod
                         Log($"dev bridge: bodyguard record {fights} fights, {days} days");
                         return Done("fights", fights);
                     }
-                case "/bodyguard/looks":   // testing aid: what the player is wearing, category by category
+                case "/bodyguard/looks":   // testing aid: what the player (or ?ped=) is wearing, category by category
                     {
-                        int n = Looks.LogComponents(PLAYER.PLAYER_PED_ID());
+                        int who = int.TryParse(q.Q("ped", ""), out var p) ? p : PLAYER.PLAYER_PED_ID();
+                        int n = Looks.LogComponents(who);
                         return Done("pieces", n);
                     }
                 case "/bodyguard/hire":   // testing aid: hire a man, or let them all go
