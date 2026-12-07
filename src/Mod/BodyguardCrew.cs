@@ -23,6 +23,7 @@ namespace RDR2Coop.Mod
         readonly List<GuardRecord> _fallen = new List<GuardRecord>();
         int _slots = 1;
         bool _loaded, _readable = true;
+        bool _wasLoading;   // the last tick saw the load screen: its end means a save was loaded
         long _aloneSince = -1, _lastSave, _saveRetryAt;
         bool _wasAlone = true;
 
@@ -62,7 +63,13 @@ namespace RDR2Coop.Mod
                 r.State = GuardRules.OnLoad(r.State);
                 _men.Add(new Bodyguard(r));
             }
-            _fallen.AddRange(save.Fallen);
+            // The fallen belong to one save, not to the install: the list starts empty and only holds men who died
+            // since this save was loaded (asked for, 6 Dec).
+            if (save.Fallen != null && save.Fallen.Count > 0)
+            {
+                CoopScript.Log($"bodyguard: empty fallen list at the start ({save.Fallen.Count} old names dropped)");
+                Save(0);
+            }
         }
 
         public static long NowGameMinutes()
@@ -103,6 +110,11 @@ namespace RDR2Coop.Mod
         public void Tick(bool alone, bool gateOpen, bool playerDown, long now)
         {
             Load();
+            // A save just loaded: the fallen of the save you left are forgotten. A load screen also comes with fast
+            // travel, so a man who died just before travelling is forgotten too (the price of not knowing the save).
+            bool loading = DLC.GET_IS_LOADING_SCREEN_ACTIVE();
+            if (_wasLoading && !loading) ForgetFallen(now);
+            _wasLoading = loading;
             if (!Sync.Bodyguard) { if (Spawned > 0) { DespawnAll(); Save(now); } return; }
 
             long minute = NowGameMinutes();
@@ -266,6 +278,15 @@ namespace RDR2Coop.Mod
         }
 
         void DespawnAll() { foreach (var m in _men) m.Despawn(); }
+
+        void ForgetFallen(long now)
+        {
+            if (_fallen.Count == 0) return;
+            int n = _fallen.Count;
+            _fallen.Clear();
+            Save(now);
+            CoopScript.Log($"bodyguard: a save was loaded: {n} fallen forgotten");
+        }
 
         void Fall(Bodyguard m, long now)
         {
