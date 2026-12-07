@@ -56,7 +56,9 @@ namespace RDR2Coop.Mod
         volatile string _other;   // the other channel's version (stable on a beta, the beta on stable), for the menu's switch
         volatile bool _busy, _done;
         volatile bool _bundle;   // the offer needs the release zip (a newer Api, Core, runtime), not just the dll
+#if !NET48
         volatile string _bundleOf;   // the version that offer is for: a channel switch of another version is a plain file swap
+#endif
         volatile string _installed, _installedKind;   // what the last download put in place (an update or a switch)
 #if !NET48
         volatile bool _reloadPending, _forceReload, _reloadTriggered;
@@ -268,7 +270,14 @@ namespace RDR2Coop.Mod
                 string text = Encoding.UTF8.GetString(Get(Releases + path));
                 if (!UpdateCheck.Parse(text, out string v, out _, out _)) { CoopScript.Log($"update check: {path} not understood"); return null; }
                 if (!UpdateCheck.Newer(v, BuildInfo.Version)) { if (!_quiet) CoopScript.Log($"update check: {v} is the newest ({path}); this is {BuildInfo.Version}"); return null; }
-                if (!NeedsZip(text)) { _bundle = false; _bundleOf = null; return v; }
+                if (!NeedsZip(text))
+                {
+                    _bundle = false;
+#if !NET48
+                    _bundleOf = null;
+#endif
+                    return v;
+                }
 #if !NET48
                 _bundle = true;   // downloaded and staged by the mod, moved in by the loader at the next start
                 _bundleOf = v;
