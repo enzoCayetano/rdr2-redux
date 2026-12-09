@@ -129,7 +129,9 @@ namespace RDR2Coop.Mod
             _cue.State(latestInHand, now);
             if (_play.Playing)
             {
-                var step = _play.Tick(now, TASK.GET_IS_TASK_ACTIVE(_ped, TaskSwapWeapon), Peds.CurrentWeapon(_ped));
+                bool swapActive = TASK.GET_IS_TASK_ACTIVE(_ped, TaskSwapWeapon);
+                uint held = Peds.CurrentWeapon(_ped);
+                var step = _play.Tick(now, swapActive, held);
                 if (step == PlayStep.Wait && !CanAnimate(_play.Target))
                 {
                     _play.Cancel();
@@ -140,10 +142,14 @@ namespace RDR2Coop.Mod
                     CoopScript.Log($"weapon play: {_name} {_play.Order} to {_play.Target:X8} cancelled; equipped {latestInHand:X8} at once");
                     return false;
                 }
-                // Gun to gun: the first kick only puts the old gun away and the task ends empty-handed;
-                // one more kick then plays the draw.
-                if (step == PlayStep.Wait && _play.SecondKick(TASK.GET_IS_TASK_ACTIVE(_ped, TaskSwapWeapon), Peds.CurrentWeapon(_ped)))
-                    Kick();
+                if (step == PlayStep.Wait)
+                {
+                    // A 1 ms kick in the request's own frame ended before the request registered (every
+                    // play gave up in game, 09 Dec): kick each tick until the swap task shows.
+                    if (_play.KickAgain(now, swapActive)) Kick();
+                    // Gun to gun: the first kick only puts the old gun away and the task ends empty-handed.
+                    else if (_play.SecondKick(swapActive, held)) Kick();
+                }
                 if (step == PlayStep.Done)
                 {
                     _lastTaskMs = 0;

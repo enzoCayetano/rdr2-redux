@@ -17,6 +17,8 @@ namespace RDR2Coop.Net
         public const int MaxShownMs = 1500;   // slower than this is the state catching up, not an animation
         public const int TimeoutMs = 2000;    // no arrival by now: give up and equip instantly
 
+        public const int RetryKickMs = 500;   // the swap task should show well within this; after it, stop kicking
+
         const uint Unarmed = 0xA2719263;      // the hash the game uses for empty hands
 
         long _start;      // when the order was given
@@ -81,6 +83,14 @@ namespace RDR2Coop.Net
         }
 
         public void Cancel() { _playing = false; }
+
+        /// <summary>The request and the kick went out together: a 1 ms kick ends before the request
+        /// registers. True each tick until the swap task shows, for at most RetryKickMs.</summary>
+        public bool KickAgain(long now, bool switching)
+        {
+            if (!_playing || _seen || _arrived || switching) return false;
+            return now - _start <= RetryKickMs;
+        }
 
         /// <summary>A gun-to-gun change: the first kick only put the old gun away, and the task has ended
         /// with empty hands. True once per play, when the caller should kick again to draw the new one.</summary>
