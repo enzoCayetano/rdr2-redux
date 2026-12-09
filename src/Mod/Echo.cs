@@ -311,7 +311,7 @@ namespace RDR2Coop.Mod
             // only while the state says mounted and its horse exists.
             int horse = _puppet.HorseHandle;
             bool horseThere = Peds.Exists(horse);
-            float horseDrift = -1f;
+            float horseDrift = -1f, horseAlong = 0f, horseAcross = 0f;
             if (s.Mounted && horseThere)
             {
                 var horseTarget = CoopScript.ToGame(s.MountPosition);
@@ -319,12 +319,21 @@ namespace RDR2Coop.Mod
                 float hx = horseAt.X - horseTarget.X;
                 float hy = horseAt.Y - horseTarget.Y;
                 horseDrift = (float)Math.Sqrt(hx * hx + hy * hy);
+                // Split along their travel (behind or ahead) and across it (beside the line): the pace can only
+                // fix the first.
+                horseAlong = HorsePace.SignedGap(CoopScript.ToNet(horseAt), s.MountPosition, s.Velocity);
+                horseAcross = (float)Math.Sqrt(Math.Max(0f, horseDrift * horseDrift - horseAlong * horseAlong));
             }
             if (now - _driftAt >= 50)
             {
                 _driftAt = now;
                 _drift.Add(Drift, s.Velocity.Length, now);
-                if (horseDrift >= 0f) _horseDrift.Add(horseDrift, s.Velocity.Length, now);   // 20 Hz, as the window assumes
+                if (horseDrift >= 0f)
+                {
+                    _horseDrift.Add(horseDrift, s.Velocity.Length, now);   // 20 Hz, as the window assumes
+                    _horseAlong.Add(Math.Abs(horseAlong), s.Velocity.Length, now);
+                    _horseAcross.Add(horseAcross, s.Velocity.Length, now);
+                }
             }
 
             // Ridden metres, and the time the state says mounted while the copy is not on its horse: the two
@@ -471,6 +480,9 @@ namespace RDR2Coop.Mod
         public float DriftMovingMax { get { return _drift.Max(DriftPhase.Moving); } }
         public float HorseDriftP95 { get { return _horseDrift.P95(DriftPhase.Moving); } }
         public float HorseDriftMax { get { return _horseDrift.Max(DriftPhase.Moving); } }
+        public float HorseAlongP95 { get { return _horseAlong.P95(DriftPhase.Moving); } }
+        public float HorseAcrossP95 { get { return _horseAcross.P95(DriftPhase.Moving); } }
+        readonly DriftStats _horseAlong = new DriftStats(), _horseAcross = new DriftStats();
         public float DriftSettleWorst { get { return _drift.SettleWorst; } }
         public float DriftStillP95 { get { return _drift.P95(DriftPhase.Still); } }
         public int DriftSamples { get { return _drift.Count(DriftPhase.Moving) + _drift.Count(DriftPhase.Settling) + _drift.Count(DriftPhase.Still); } }
@@ -485,7 +497,7 @@ namespace RDR2Coop.Mod
         public void Reset()
         {
             _drift.Clear(); _driftAt = 0; AimErrorMaxDeg = 0f; ShotsSent = ShotsShown = 0; WeaponChanges = 0;
-            _horseDrift.Clear(); HorseRideM = MountedMs = RiderOffMs = 0f;
+            _horseDrift.Clear(); _horseAlong.Clear(); _horseAcross.Clear(); HorseRideM = MountedMs = RiderOffMs = 0f;
             _mountPrevSet = _mountedSeen = false; _mountedAt = 0; _noCollideHorse = _noCollideMine = 0;
             DrawsSent = DrawsShown = HolstersSent = HolstersShown = SwapsShown = WeaponPlaysGivenUp = WeaponPlaysCancelled = 0;
             HatOffSent = HatOnSent = HatOffShown = HatOnShown = 0;
@@ -509,7 +521,7 @@ namespace RDR2Coop.Mod
             _interp.Clear();
             _jitter.Reset();
             _drift.Clear();
-            _horseDrift.Clear(); HorseRideM = MountedMs = RiderOffMs = 0f;
+            _horseDrift.Clear(); _horseAlong.Clear(); _horseAcross.Clear(); HorseRideM = MountedMs = RiderOffMs = 0f;
             _mountPrevSet = _mountedSeen = false; _mountedAt = 0; _noCollideHorse = _noCollideMine = 0;
             _shotsAt = -1;
             _weaponAt = 0;
