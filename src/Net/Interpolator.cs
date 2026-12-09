@@ -16,15 +16,34 @@ namespace RDR2Coop.Net
 
         readonly List<Entry> _buffer = new List<Entry>();
         readonly int _maxExtrapolateMs;
+        readonly long[] _offsets = new long[32];   // arrival minus sender time, the last 32 packets
+        int _offsetAt, _offsetCount;
+        long _offset;
         uint _lastSeq;
         bool _any;
+        int _usedDelay;      // what sampling actually draws in the past; DelayMs is only where it is heading
+        long _slewAt;
+        long _slewCreditMs;
 
-        /// <summary>How far in the past to draw. Starts at the old fixed value and follows the peer's jitter.</summary>
+        /// <summary>
+        /// How far in the past to draw. Starts at the old fixed value and follows the peer's jitter. It is a
+        /// target: the delay actually used moves toward it slowly, so the picture does not jump.
+        /// </summary>
         public int DelayMs { get; set; }
+
+        /// <summary>The delay sampling uses right now (what the buffered samples are drawn from).</summary>
+        public int DelayUsedMs { get { return _usedDelay; } }
+
+        /// <summary>
+        /// True: packets are placed by the sender's own clock, so jitter does not speed up and slow down
+        /// their motion. The clock offset is the fastest trip seen, which is what makes that exact.
+        /// </summary>
+        public bool BySenderTime { get; set; }
 
         public Interpolator(int delayMs = 70, int maxExtrapolateMs = 250)
         {
             DelayMs = delayMs;
+            _usedDelay = delayMs;
             _maxExtrapolateMs = maxExtrapolateMs;
         }
 
@@ -35,6 +54,7 @@ namespace RDR2Coop.Net
             _buffer.Clear();
             _any = false;
             _lastSeq = 0;
+            _offsetAt = 0; _offsetCount = 0; _offset = 0;
         }
 
         // Returns false for duplicates and stale (out-of-order) snapshots.
@@ -43,7 +63,23 @@ namespace RDR2Coop.Net
             if (_any && s.Seq <= _lastSeq) return false;
             _lastSeq = s.Seq;
             _any = true;
-            _buffer.Add(new Entry { ArrivedMs = arrivedMs, State = s });
+            long at = arrivedMs;
+            if (BySenderTime)
+            {
+                long trip = arrivedMs - s.TimeMs;   // clock offset plus this packet's trip
+                if (_offsetCount == 0 || System.Math.Abs(trip - _offset) > 1000)
+                {
+                    // First packet, or the sender's clock jumped (a reload, a long pause): start over.
+                    _offsetAt = 0; _offsetCount = 0; _offset = trip;
+                }
+                _offsets[_offsetAt] = trip;
+                _offsetAt = (_offsetAt + 1) % _offsets.Length;
+                if (_offsetCount < _offsets.Length) _offsetCount++;
+                _offset = _offsets[0];
+                for (int i = 1; i < _offsetCount; i++) if (_offsets[i] < _offset) _offset = _offsets[i];
+                at = s.TimeMs;   // every entry is placed on the sender's clock, so one offset serves them all
+            }
+            _buffer.Add(new Entry { ArrivedMs = at, State = s });
             if (_buffer.Count > 32) _buffer.RemoveRange(0, _buffer.Count - 32);
             return true;
         }
@@ -51,7 +87,9 @@ namespace RDR2Coop.Net
         public PlayerState Sample(long nowMs)
         {
             if (_buffer.Count == 0) throw new InvalidOperationException("no snapshots yet");
-            long t = nowMs - DelayMs;
+            Slew(nowMs);
+            long t = nowMs - _usedDelay;
+            if (BySenderTime) t -= _offset;
 
             if (t <= _buffer[0].ArrivedMs) return _buffer[0].State;
 
@@ -74,6 +112,23 @@ namespace RDR2Coop.Net
             s.Position = s.Position + s.Velocity * ahead;
             if (s.Mounted) s.MountPosition = s.MountPosition + s.Velocity * ahead;
             return s;
+        }
+
+        // The used delay follows the target at 1 ms per 10 ms of time (100 ms a second), so a peer's jitter
+        // estimate settling does not step the picture. Time not yet worth a millisecond is carried.
+        void Slew(long nowMs)
+        {
+            if (_slewAt == 0) { _slewAt = nowMs; return; }
+            long dt = nowMs - _slewAt;
+            if (dt <= 0) return;
+            if (dt > 250) dt = 250;   // a pause or a load catches up in one step, not by jumping on the first frame
+            _slewAt = nowMs;
+            _slewCreditMs += dt;
+            int step = (int)(_slewCreditMs / 10);
+            if (step <= 0) return;
+            _slewCreditMs -= step * 10L;
+            if (DelayMs > _usedDelay) _usedDelay = System.Math.Min(DelayMs, _usedDelay + step);
+            else if (DelayMs < _usedDelay) _usedDelay = System.Math.Max(DelayMs, _usedDelay - step);
         }
 
         static PlayerState Blend(PlayerState a, PlayerState b, float t)

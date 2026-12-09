@@ -18,7 +18,7 @@ namespace RDR2Coop.Mod
         const int SpawnRetryMs = 500;
 
         readonly NetSim _net = new NetSim(11);
-        readonly Interpolator _interp = new Interpolator(70);
+        readonly Interpolator _interp = new Interpolator(70);   // BySenderTime follows the switch, set in Tick
         readonly JitterBuffer _jitter = new JitterBuffer();   // the real path drives the delay from this too
         readonly DriftStats _drift = new DriftStats();
         readonly List<byte[]> _arrived = new List<byte[]>();
@@ -84,6 +84,7 @@ namespace RDR2Coop.Mod
         public void Tick(Ped me, long now)
         {
             if (!On || me == null || !me.Exists()) return;
+            _interp.BySenderTime = Puppet.NewPlayback;   // the ini is read after this object exists
             float dt = _lastTickMs == 0 ? 0f : now - _lastTickMs;
             _lastTickMs = now;
 

@@ -889,7 +889,7 @@ namespace RDR2Coop.Mod
         Remote RemoteFor(byte id)
         {
             if (!_remotes.TryGetValue(id, out var r))
-                _remotes[id] = r = new Remote { Interp = new Interpolator(_smoothingMs), Jitter = new JitterBuffer() };
+                _remotes[id] = r = new Remote { Interp = new Interpolator(_smoothingMs) { BySenderTime = Puppet.NewPlayback }, Jitter = new JitterBuffer() };
             return r;
         }
 

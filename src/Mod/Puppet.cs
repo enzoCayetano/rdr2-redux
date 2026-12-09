@@ -13,6 +13,12 @@ namespace RDR2Coop.Mod
     {
         public uint PedModel { get; private set; }
         public int Handle => _ped;
+
+        /// <summary>
+        /// [Testing] NewPlayback: stand-ins played from the parts on the new core. Off by default until
+        /// step 3.8, when it becomes the only path.
+        /// </summary>
+        public static bool NewPlayback;
         public int HorseHandle => _horse;
         public bool HasWaitingHorse => !_wasMounted && Peds.Exists(_horse);   // their horse stands where they got off
         public uint HorseModel => _horseModel;
