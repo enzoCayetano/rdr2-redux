@@ -205,12 +205,7 @@ namespace RDR2Coop.Mod
                 standing = false;
                 return 0;
             }
-            // Task plus a small correction. The walk task drives the gait and the animation, but on its own
-            // it settles wherever the game's own acceleration balances (measured 0.65 m p95). A fraction of
-            // the remaining gap per frame is applied to the position on top of it: sideways only, keeping the
-            // ped's own Z so it stays on the ground it is on, and at most 5 cm a frame so it never pops.
-            // The cost is some foot sliding while it corrects; it is invisible below about 10 cm of offset.
-            Correct(ped, target, gap);
+            // Task plus a small correction: the call sits in the re-order branch below, just before the order.
 
             if (now - lastTaskMs < SteerRule.RetaskMs) return lastTaskMs;
             if (!PauseAll.Paused && _stuck.Check(ped, CoopScript.ToNet(Position(ped)), gap, now))
@@ -225,24 +220,28 @@ namespace RDR2Coop.Mod
                 standing = false;
                 return 0;
             }
+            // The correction happens here, on the same 300 ms tick as the order and just before it: moving a
+            // ped by coordinates cancels its task, so a per-frame correction left the copy standing in the air
+            // and unposed (seen in game). The order below always has the last word, so it never sits taskless.
+            Correct(ped, target, gap);
             var ahead = CoopScript.ToGame(position + velocity * SteerRule.LeadSeconds(speed));
             TASK.TASK_GO_STRAIGHT_TO_COORD(ped, ahead, SteerRule.Blend(speed, gap), -1, heading, 0.2f, 0);
             standing = false;
             return now;
         }
 
-        // A fraction of the remaining gap, applied to the position on top of the walk task, tapered so the
-        // correction hands over to the order and snap rules instead of switching on and off at a line (a
-        // hard edge made the copy jump between 0.3 and 5.2 m/s as the gap crossed it).
+        // A share of the remaining gap, applied on the tick that re-orders the move and just before it: moving
+        // a ped by coordinates cancels its task, so this must never be the last word in a frame. Sideways only,
+        // keeping the ped's own Z, and at most 12 cm a tick (3 Hz), so it drags rather than hops.
         static void Correct(int ped, Vector3 target, float gap)
         {
             if (gap < 0.15f || gap > 2.5f) return;
-            float k = gap <= 0.6f ? 0.12f : 0.12f * (2.5f - gap) / 1.9f;
+            float k = gap <= 1f ? 0.35f : 0.35f * (2.5f - gap) / 1.5f;
             var p = Position(ped);
             float dx = (target.X - p.X) * k, dy = (target.Y - p.Y) * k;
             float len = (float)System.Math.Sqrt(dx * dx + dy * dy);
             if (len < 0.001f) return;
-            if (len > 0.05f) { dx *= 0.05f / len; dy *= 0.05f / len; }
+            if (len > 0.12f) { dx *= 0.12f / len; dy *= 0.12f / len; }
             ENTITY.SET_ENTITY_COORDS(ped, new Vector3(p.X + dx, p.Y + dy, p.Z), false, false, false, false);
         }
 
