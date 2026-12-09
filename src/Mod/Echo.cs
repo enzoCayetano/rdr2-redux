@@ -21,6 +21,7 @@ namespace RDR2Coop.Mod
         readonly Interpolator _interp = new Interpolator(70);   // BySenderTime follows the switch, set in Tick
         readonly JitterBuffer _jitter = new JitterBuffer();   // the real path drives the delay from this too
         readonly DriftStats _drift = new DriftStats();
+        readonly DriftStats _horseDrift = new DriftStats();   // the copy's horse against the horse's own part (step 3.7)
         readonly List<byte[]> _arrived = new List<byte[]>();
         Puppet _puppet;
         Vec3 _offset;
@@ -32,6 +33,14 @@ namespace RDR2Coop.Mod
         uint _eventSeq, _latestWeapon;
         long _weaponTryMs;
         long _hatAt;   // when HatMatch was last read
+
+        // The horse as its own entity (step 3.7): where the state's mount was last frame, when the copy was
+        // told to mount, and the last horse pair that was told not to collide with each other.
+        Vec3 _mountPrev;
+        bool _mountPrevSet, _mountedSeen;
+        long _mountedAt;
+        int _noCollideHorse, _noCollideMine;
+        public float HorseRideM, MountedMs, RiderOffMs;
 
         // The last 1024 aim samples, as a median and a share over 5 degrees; sampled at 20 Hz, so a
         // window covers 51 s and one read judges a whole hold and sweep, not the last half second.
@@ -278,6 +287,7 @@ namespace RDR2Coop.Mod
             }
             _interp.Clear();   // only states sent from the spawn place on: drift starts from a known offset
             _jitter.Reset();
+            _mountPrevSet = _mountedSeen = false; _mountedAt = 0; _noCollideHorse = _noCollideMine = 0;   // the new puppet has a new horse
             if (_puppet != null) CoopScript.Log($"echo: stand-in at {at.X:0.#},{at.Y:0.#},{at.Z:0.#} (lat {_net.LatencyMs} ms, jitter {_net.JitterMs} ms, loss {_net.LossPct}%)");
         }
 
@@ -288,7 +298,62 @@ namespace RDR2Coop.Mod
             float dx = _puppet.Position.X - target.X;
             float dy = _puppet.Position.Y - target.Y;
             Drift = (float)Math.Sqrt(dx * dx + dy * dy);
-            if (now - _driftAt >= 50) { _driftAt = now; _drift.Add(Drift, s.Velocity.Length, now); }   // 20 Hz, as the window assumes
+
+            // The copy's horse against the horse's own part (step 3.7). Horizontal like the walking drift, and
+            // only while the state says mounted and its horse exists.
+            int horse = _puppet.HorseHandle;
+            bool horseThere = Peds.Exists(horse);
+            float horseDrift = -1f;
+            if (s.Mounted && horseThere)
+            {
+                var horseTarget = CoopScript.ToGame(s.MountPosition);
+                var horseAt = Peds.Position(horse);
+                float hx = horseAt.X - horseTarget.X;
+                float hy = horseAt.Y - horseTarget.Y;
+                horseDrift = (float)Math.Sqrt(hx * hx + hy * hy);
+            }
+            if (now - _driftAt >= 50)
+            {
+                _driftAt = now;
+                _drift.Add(Drift, s.Velocity.Length, now);
+                if (horseDrift >= 0f) _horseDrift.Add(horseDrift, s.Velocity.Length, now);   // 20 Hz, as the window assumes
+            }
+
+            // Ridden metres, and the time the state says mounted while the copy is not on its horse: the two
+            // numbers step 3.7's 200 m ride is judged on. Three seconds of grace for the mount order itself.
+            if (s.Mounted)
+            {
+                MountedMs += dt;
+                if (!_mountedSeen) { _mountedSeen = true; _mountedAt = now; }
+                if (_mountPrevSet)
+                {
+                    float mx = s.MountPosition.X - _mountPrev.X;
+                    float my = s.MountPosition.Y - _mountPrev.Y;
+                    HorseRideM += (float)Math.Sqrt(mx * mx + my * my);
+                }
+                _mountPrev = s.MountPosition;
+                _mountPrevSet = true;
+                bool onHorse = horseThere && PED.GET_MOUNT(_puppet.Handle) == horse;
+                if (now - _mountedAt > 3000 && !onHorse) RiderOffMs += dt;
+            }
+            else
+            {
+                _mountedSeen = false;
+                _mountPrevSet = false;
+            }
+
+            // Their horse standing beside ours would shove either copy: pair them off again each time the
+            // pair changes, same call Respawn uses for the two peds.
+            int myHorse = PED.GET_MOUNT(me.Handle);
+            if (myHorse == 0) myHorse = PED._GET_LAST_MOUNT(me.Handle);
+            if (horseThere && Peds.Exists(myHorse) && (horse != _noCollideHorse || myHorse != _noCollideMine))
+            {
+                _noCollideHorse = horse;
+                _noCollideMine = myHorse;
+                NoCollide(horse, myHorse);
+                NoCollide(horse, me.Handle);   // their horse and us; never a horse and its own rider
+                NoCollide(myHorse, _puppet.Handle);
+            }
 
             // Shots: what we counted against the bullets that left the copy's gun.
             if (_shotsAt < 0) _shotsAt = s.Shots;
@@ -363,6 +428,12 @@ namespace RDR2Coop.Mod
             else _downedMs = _downedHeldMs = 0;
         }
 
+        static void NoCollide(int a, int b)
+        {
+            ENTITY.SET_ENTITY_NO_COLLISION_ENTITY(a, b, false);
+            ENTITY.SET_ENTITY_NO_COLLISION_ENTITY(b, a, false);
+        }
+
         // The angle between two directions in degrees, or -1 when either is too short to have one.
         static float Degrees(Vec3 a, Vec3 b)
         {
@@ -387,6 +458,8 @@ namespace RDR2Coop.Mod
         public int AimPlaybackSamples { get { return _aimPlayback.Count; } }
         public float DriftMovingP95 { get { return _drift.P95(DriftPhase.Moving); } }
         public float DriftMovingMax { get { return _drift.Max(DriftPhase.Moving); } }
+        public float HorseDriftP95 { get { return _horseDrift.P95(DriftPhase.Moving); } }
+        public float HorseDriftMax { get { return _horseDrift.Max(DriftPhase.Moving); } }
         public float DriftSettleWorst { get { return _drift.SettleWorst; } }
         public float DriftStillP95 { get { return _drift.P95(DriftPhase.Still); } }
         public int DriftSamples { get { return _drift.Count(DriftPhase.Moving) + _drift.Count(DriftPhase.Settling) + _drift.Count(DriftPhase.Still); } }
@@ -400,6 +473,8 @@ namespace RDR2Coop.Mod
         public void Reset()
         {
             _drift.Clear(); _driftAt = 0; AimErrorMaxDeg = 0f; ShotsSent = ShotsShown = 0; WeaponChanges = 0;
+            _horseDrift.Clear(); HorseRideM = MountedMs = RiderOffMs = 0f;
+            _mountPrevSet = _mountedSeen = false; _mountedAt = 0; _noCollideHorse = _noCollideMine = 0;
             DrawsSent = DrawsShown = HolstersSent = HolstersShown = SwapsShown = WeaponPlaysGivenUp = WeaponPlaysCancelled = 0;
             HatOffSent = HatOnSent = HatOffShown = HatOnShown = 0;
             _copyDraws = _puppet?.DrawsShown ?? 0;   // a reset counts from now, not from the copy's lifetime total
@@ -422,6 +497,8 @@ namespace RDR2Coop.Mod
             _interp.Clear();
             _jitter.Reset();
             _drift.Clear();
+            _horseDrift.Clear(); HorseRideM = MountedMs = RiderOffMs = 0f;
+            _mountPrevSet = _mountedSeen = false; _mountedAt = 0; _noCollideHorse = _noCollideMine = 0;
             _shotsAt = -1;
             _weaponAt = 0;
             _appliedWeapon = 0;

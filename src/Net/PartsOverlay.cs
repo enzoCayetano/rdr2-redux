@@ -45,6 +45,25 @@ namespace RDR2Coop.Net
                 Set(ref s.Flags, StateFlags.Dead, h.Dead);
                 any = true;
             }
+            // A vehicle stays on the old fields: MountPosition and MountHeading are the wagon's there.
+            if ((s.Flags & StateFlags.Driving) == 0
+                && x.TryPart(x.SelfId, PartKind.Ride, out body) && body.Length >= PartCodec.Size(PartKind.Ride))
+            {
+                RidePart r;
+                PartCodec.Read(body, 0, out r);
+                // The Ride part, not the duplicate flag, says whether the copy sits on a horse.
+                Set(ref s.Flags, StateFlags.Mounted, r.Mount != 0);
+                // Only the horse the Ride part names may move the mount: a Transform for anything else is not it.
+                if (r.Mount != 0 && x.TryPart(r.Mount, PartKind.Transform, out body)
+                    && body.Length >= PartCodec.Size(PartKind.Transform))
+                {
+                    TransformPart t;
+                    PartCodec.Read(body, 0, x.Origin, out t);
+                    s.MountPosition = new Vec3(t.X, t.Y, t.Z);
+                    s.MountHeading = t.Heading;
+                }
+                any = true;
+            }
             return any;
         }
 
