@@ -205,7 +205,9 @@ namespace RDR2Coop.Mod
                 standing = false;
                 return 0;
             }
-            // Task plus a small correction: the call sits in the re-order branch below, just before the order.
+            // Task only. A positional correction was tried and removed: moving a ped by coordinates cancels
+            // its task, so per frame the copy floated a metre up and unposed, and at 3 Hz it crawled at
+            // 0.2 m/s while ordered to run. The task alone is the honest floor here (1.16 m p95 walking).
 
             if (now - lastTaskMs < SteerRule.RetaskMs) return lastTaskMs;
             if (!PauseAll.Paused && _stuck.Check(ped, CoopScript.ToNet(Position(ped)), gap, now))
@@ -220,29 +222,10 @@ namespace RDR2Coop.Mod
                 standing = false;
                 return 0;
             }
-            // The correction happens here, on the same 300 ms tick as the order and just before it: moving a
-            // ped by coordinates cancels its task, so a per-frame correction left the copy standing in the air
-            // and unposed (seen in game). The order below always has the last word, so it never sits taskless.
-            Correct(ped, target, gap);
             var ahead = CoopScript.ToGame(position + velocity * SteerRule.LeadSeconds(speed));
             TASK.TASK_GO_STRAIGHT_TO_COORD(ped, ahead, SteerRule.Blend(speed, gap), -1, heading, 0.2f, 0);
             standing = false;
             return now;
-        }
-
-        // A share of the remaining gap, applied on the tick that re-orders the move and just before it: moving
-        // a ped by coordinates cancels its task, so this must never be the last word in a frame. Sideways only,
-        // keeping the ped's own Z, and at most 12 cm a tick (3 Hz), so it drags rather than hops.
-        static void Correct(int ped, Vector3 target, float gap)
-        {
-            if (gap < 0.15f || gap > 2.5f) return;
-            float k = gap <= 1f ? 0.35f : 0.35f * (2.5f - gap) / 1.5f;
-            var p = Position(ped);
-            float dx = (target.X - p.X) * k, dy = (target.Y - p.Y) * k;
-            float len = (float)System.Math.Sqrt(dx * dx + dy * dy);
-            if (len < 0.001f) return;
-            if (len > 0.12f) { dx *= 0.12f / len; dy *= 0.12f / len; }
-            ENTITY.SET_ENTITY_COORDS(ped, new Vector3(p.X + dx, p.Y + dy, p.Z), false, false, false, false);
         }
 
         // A mounted ped ridden after a networked position by ordering the rider, never the horse, and never moved by
