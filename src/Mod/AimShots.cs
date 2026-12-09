@@ -111,11 +111,10 @@ namespace RDR2Coop.Mod
             // Horizontal distance with hysteresis so sloped ground or small spawn drift doesn't bounce into GoWhileAiming.
             bool still = s.Velocity.Length < 0.3f && gap2d < (_still ? 1.8f : 1.2f);
             bool dropped = _aiming && now - lastTaskMs > 600 && !PED.GET_PED_CONFIG_FLAG(ped, 12, false);
-            if (!_aiming || dropped)
-            {
-                PED.SET_PED_CONFIG_FLAG(ped, 13, true);   // PCF_ForcedAim: keep the arm extended while aiming
-                PED.SET_PED_USING_ACTION_MODE(ped, true, -1, "DEFAULT_ACTION");
-            }
+            // Action mode is what a two-handed weapon aims from, and it is re-asserted with every order since
+            // a mid-aim weapon swap clears it.
+            PED.SET_PED_USING_ACTION_MODE(ped, true, -1, "DEFAULT_ACTION");
+            PED.SET_PED_CONFIG_FLAG(ped, 13, true);   // PCF_ForcedAim: keep the arm extended while aiming
             if (still)
             {
                 int me = PLAYER.PLAYER_PED_ID();
@@ -136,6 +135,9 @@ namespace RDR2Coop.Mod
                     // the point moved. Give the turn 300 ms, as walking does.
                     if (_aiming && !dropped && now < _stillNextMs) return true;
                     if (dropped) TASK.CLEAR_PED_TASKS(ped, true, true);
+                    // shortcut: a stand-in holding a bow never draws it (this order returns task status 8 for
+                    // a bow, and stays refused whatever the ammo, order length or ForcedAim); upgrade when a
+                    // bow-specific aiming task turns up. Guns take the order and hold it.
                     TASK.TASK_AIM_GUN_AT_COORD(ped, s.AimAt.X, s.AimAt.Y, s.AimAt.Z, -1, true, false);
                     _stillNextMs = now + 300;
                     _aimedEntity = 0;

@@ -107,6 +107,7 @@ namespace RDR2Coop.Mod
             if (_equipFor == weapon && now - _equipAskedMs < EquipSettleMs) return false;   // still drawing it: no new order
             if (!WEAPON.HAS_PED_GOT_WEAPON(_ped, weapon, 0, false))
                 WEAPON.GIVE_WEAPON_TO_PED(_ped, weapon, 100, true, false, 0, false, 0.5f, 1f, 0, true, 0f, false);
+            WEAPON.SET_PED_INFINITE_AMMO(_ped, true, weapon);   // its shots are real bullets at 0 damage, so a long session would empty the gun without this
             WEAPON.SET_CURRENT_PED_WEAPON(_ped, weapon, true, 0, false, false);
             _equipFor = weapon;
             _equipAskedMs = now;

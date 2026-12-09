@@ -5,6 +5,7 @@ the server's relay.py together with the mod.
 
 ## Unreleased
 - A partner's stand-in shows the gun you just drew straight away instead of holding the old one for a couple of seconds: the mod now sends the weapon in your hand rather than the one the game still considered equipped, and switching no longer sends a stray holster and draw of its own.
+- A partner's stand-in keeps its gun loaded, so the shots it plays stay on your screen through a long session, and its aim no longer drops when it swaps weapons.
 
 ## 0.10.0-beta.21 (beta, 7 Dec 2026) - protocol 14
 - Updates install themselves again: update checks are on by default (this fork's first days switched them off), a new release is offered at once as F10 twice > Update, and releases that change more than the mod (the loader, its .NET runtime, the mod's API layer or the enRage co-op patch) are downloaded, staged and finished by the next game start instead of a manual zip download. `[Coop] UpdateCheck=No` or `AutoUpdate=No` turns that off.
