@@ -1,5 +1,9 @@
 // Serialization for the state parts (plan step 2): fixed layout, little endian, hand written like
 // Protocol.cs so the net48 build needs nothing extra.
+//
+// Positions are stored relative to the packet's origin (2 cm steps), so a whole area fits in 16 bits.
+using System;
+
 namespace RDR2Coop.Net
 {
     public static class PartCodec
@@ -26,19 +30,19 @@ namespace RDR2Coop.Net
         static ushort R16(byte[] b, int at) { return (ushort)(b[at] | (b[at + 1] << 8)); }
         static uint R32(byte[] b, int at) { return (uint)(b[at] | (b[at + 1] << 8) | (b[at + 2] << 16) | (b[at + 3] << 24)); }
 
-        public static int Write(byte[] dst, int at, PartKind kind, ref TransformPart p)
+        public static int Write(byte[] dst, int at, PartKind kind, ref TransformPart p, Vec3 origin)
         {
-            U16(dst, at, (ushort)Q.Pos(p.X)); U16(dst, at + 2, (ushort)Q.Pos(p.Y)); U16(dst, at + 4, (ushort)Q.Pos(p.Z));
+            U16(dst, at, (ushort)Q.Pos(p.X - origin.X)); U16(dst, at + 2, (ushort)Q.Pos(p.Y - origin.Y)); U16(dst, at + 4, (ushort)Q.Pos(p.Z - origin.Z));
             U16(dst, at + 6, (ushort)Q.Vel(p.VX)); U16(dst, at + 8, (ushort)Q.Vel(p.VY)); U16(dst, at + 10, (ushort)Q.Vel(p.VZ));
             U16(dst, at + 12, Q.Angle(p.Heading)); dst[at + 14] = p.State;
             return 15;
         }
 
-        public static int Read(byte[] src, int at, out TransformPart p)
+        public static int Read(byte[] src, int at, Vec3 origin, out TransformPart p)
         {
             p = new TransformPart
             {
-                X = Q.PosBack((short)R16(src, at)), Y = Q.PosBack((short)R16(src, at + 2)), Z = Q.PosBack((short)R16(src, at + 4)),
+                X = origin.X + Q.PosBack((short)R16(src, at)), Y = origin.Y + Q.PosBack((short)R16(src, at + 2)), Z = origin.Z + Q.PosBack((short)R16(src, at + 4)),
                 VX = Q.VelBack((short)R16(src, at + 6)), VY = Q.VelBack((short)R16(src, at + 8)), VZ = Q.VelBack((short)R16(src, at + 10)),
                 Heading = Q.AngleBack(R16(src, at + 12)), State = src[at + 14],
             };
@@ -47,11 +51,14 @@ namespace RDR2Coop.Net
 
         public static int Write(byte[] dst, int at, PartKind kind, ref AimPart p)
         {
-            U16(dst, at, (ushort)((int)((p.Yaw / Q.AimStep) % 720 + 720) % 720));
-            U16(dst, at + 2, (ushort)((int)((p.Pitch / Q.AimStep) % 360 + 540) % 360));
+            U16(dst, at, (ushort)Angle(p.Yaw, 720));
+            U16(dst, at + 2, (ushort)Angle(p.Pitch + 90f, 360));
             U16(dst, at + 4, p.Target); dst[at + 6] = p.Flags;
             return 7;
         }
+
+        // Round, not truncate: 10.3 degrees lands on the 0.5 step nearest to it.
+        static int Angle(float degrees, int steps) { return (int)((Math.Round(degrees / Q.AimStep) % steps + steps) % steps); }
 
         public static int Read(byte[] src, int at, out AimPart p)
         {
