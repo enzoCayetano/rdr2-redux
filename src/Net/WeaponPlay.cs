@@ -23,6 +23,7 @@ namespace RDR2Coop.Net
         long _arrival;    // when the weapon was first seen in hand
         bool _arrived;
         bool _seen;       // the game's swap task was seen running
+        bool _secondKicked; // the second kick for a gun-to-gun change was already issued
         bool _playing;
 
         public bool Playing { get { return _playing; } }
@@ -44,6 +45,7 @@ namespace RDR2Coop.Net
             _start = now;
             _arrived = false;
             _seen = false;
+            _secondKicked = false;
         }
 
         public PlayStep Tick(long now, bool switching, uint held)
@@ -79,5 +81,15 @@ namespace RDR2Coop.Net
         }
 
         public void Cancel() { _playing = false; }
+
+        /// <summary>A gun-to-gun change: the first kick only put the old gun away, and the task has ended
+        /// with empty hands. True once per play, when the caller should kick again to draw the new one.</summary>
+        public bool SecondKick(bool switching, uint held)
+        {
+            if (!_playing || !_seen || switching || _arrived || _secondKicked) return false;
+            if (Normal(Target) == 0 || Normal(held) != 0) return false;
+            _secondKicked = true;
+            return true;
+        }
     }
 }
