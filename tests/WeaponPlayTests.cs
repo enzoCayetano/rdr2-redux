@@ -1,0 +1,103 @@
+// The stand-in's animated draw or holster (plan step 3.5): when it is over, whether it was really played (the
+// game's swap task seen, or the weapon arriving at an animation's pace), and when to give up and equip instantly.
+using RDR2Coop.Net;
+
+static class WeaponPlayTests
+{
+    const uint Lancaster = 0xA84762EC, Cattleman = 0x169F59F7, Unarmed = 0xA2719263;
+
+    public static void Run(System.Action<bool, string> check)
+    {
+        // Nothing started: nothing to watch.
+        var p = new WeaponPlay();
+        check(!p.Playing, "play: idle at first");
+        check(p.Tick(100, false, 0) == PlayStep.None, "play: an idle tick is None");
+
+        // A draw as the probe saw it: swap task from 25 ms, gun in hand at 500, task over at 650.
+        p = new WeaponPlay();
+        p.Start(WeaponOrder.Draw, Lancaster, 1000);
+        check(p.Playing && p.Order == WeaponOrder.Draw && p.Target == Lancaster, "play: start remembers the order");
+        check(p.Tick(1000, false, Unarmed) == PlayStep.Wait, "play: waits before the task starts");
+        check(p.Tick(1025, true, Unarmed) == PlayStep.Wait, "play: waits while the swap runs");
+        check(p.Tick(1500, true, Lancaster) == PlayStep.Wait, "play: the gun is in but the task still runs: wait");
+        check(p.Tick(1650, false, Lancaster) == PlayStep.Done, "play: done once the task ends with the gun in hand");
+        check(!p.Playing && p.Shown && p.TookMs == 500, "play: shown, took the time the gun arrived");
+        check(p.Tick(1700, false, Lancaster) == PlayStep.None, "play: nothing more after done");
+
+        // A holster: empty hands may read as 0 or as the unarmed hash.
+        p = new WeaponPlay();
+        p.Start(WeaponOrder.Holster, 0, 0);
+        p.Tick(20, true, Lancaster);
+        check(p.Tick(560, false, Unarmed) == PlayStep.Done && p.Shown, "play: unarmed counts as holstered");
+        p = new WeaponPlay();
+        p.Start(WeaponOrder.Holster, Unarmed, 0);
+        p.Tick(20, true, Lancaster);
+        check(p.Tick(560, false, 0) == PlayStep.Done && p.Shown, "play: 0 counts as unarmed too");
+
+        // Already there on the first look, no task: an instant equip, done but not shown.
+        p = new WeaponPlay();
+        p.Start(WeaponOrder.Draw, Lancaster, 0);
+        check(p.Tick(15, false, Lancaster) == PlayStep.Done, "play: arrived at once is done");
+        check(!p.Shown, "play: an instant arrival is not a played draw");
+
+        // No task seen, but the gun arrives at an animation's pace: shown.
+        p = new WeaponPlay();
+        p.Start(WeaponOrder.Draw, Cattleman, 0);
+        p.Tick(100, false, 0);
+        check(p.Tick(WeaponPlay.MinShownMs, false, Cattleman) == PlayStep.Done && p.Shown, "play: arrival at MinShownMs is shown");
+        p = new WeaponPlay();
+        p.Start(WeaponOrder.Draw, Cattleman, 0);
+        p.Tick(100, false, 0);
+        check(p.Tick(WeaponPlay.MinShownMs - 1, false, Cattleman) == PlayStep.Done && !p.Shown, "play: faster than that is not");
+        p = new WeaponPlay();
+        p.Start(WeaponOrder.Draw, Cattleman, 0);
+        p.Tick(100, false, 0);
+        check(p.Tick(WeaponPlay.MaxShownMs + 1, false, Cattleman) == PlayStep.Done && !p.Shown, "play: slower than MaxShownMs with no task is not");
+
+        // A swap: the old gun goes away first (empty hands is not the target), then the new one comes.
+        p = new WeaponPlay();
+        p.Start(WeaponOrder.Swap, Cattleman, 0);
+        p.Tick(30, true, Lancaster);
+        check(p.Tick(600, true, Unarmed) == PlayStep.Wait, "play: a swap halfway (empty hands) still waits");
+        check(p.Tick(1040, true, Cattleman) == PlayStep.Wait, "play: new gun in, task still on");
+        check(p.Tick(1130, false, Cattleman) == PlayStep.Done && p.Shown && p.TookMs == 1040, "play: the swap is shown when the new gun arrives");
+
+        // Never arrives: give up after TimeoutMs, not shown, so the caller equips instantly.
+        p = new WeaponPlay();
+        p.Start(WeaponOrder.Draw, Lancaster, 0);
+        p.Tick(30, true, 0);
+        check(p.Tick(WeaponPlay.TimeoutMs, false, 0) == PlayStep.Wait, "play: still waiting at TimeoutMs");
+        check(p.Tick(WeaponPlay.TimeoutMs + 1, false, 0) == PlayStep.GaveUp, "play: gives up after TimeoutMs");
+        check(!p.Playing && !p.Shown, "play: a play given up is not shown");
+        // The task still running at the timeout is no excuse.
+        p = new WeaponPlay();
+        p.Start(WeaponOrder.Draw, Lancaster, 0);
+        check(p.Tick(WeaponPlay.TimeoutMs + 1, true, 0) == PlayStep.GaveUp, "play: a swap task stuck past TimeoutMs gives up");
+
+        // The gun arrived but the task never ends: done at the timeout, shown (it was seen and it arrived).
+        p = new WeaponPlay();
+        p.Start(WeaponOrder.Draw, Lancaster, 0);
+        p.Tick(30, true, 0);
+        p.Tick(500, true, Lancaster);
+        check(p.Tick(WeaponPlay.TimeoutMs + 1, true, Lancaster) == PlayStep.Done && p.Shown && p.TookMs == 500,
+            "play: arrived with the task still on at the timeout is done and shown");
+
+        // A cancelled play is over and leaves the last verdict alone.
+        p = new WeaponPlay();
+        p.Start(WeaponOrder.Draw, Lancaster, 0);
+        p.Tick(30, true, 0);
+        p.Tick(500, false, Lancaster);   // done and shown
+        p.Start(WeaponOrder.Holster, 0, 1000);
+        p.Cancel();
+        check(!p.Playing && p.Tick(1100, false, 0) == PlayStep.None, "play: cancel stops it");
+        check(p.Shown && p.Order == WeaponOrder.Holster, "play: cancel keeps the last verdict, the order says what was cut");
+
+        // A new start forgets the last play's task sighting.
+        p = new WeaponPlay();
+        p.Start(WeaponOrder.Draw, Lancaster, 0);
+        p.Tick(30, true, 0);
+        p.Tick(500, false, Lancaster);
+        p.Start(WeaponOrder.Holster, 0, 1000);
+        check(p.Tick(1010, false, 0) == PlayStep.Done && !p.Shown, "play: a new start does not inherit the old task sighting");
+    }
+}
