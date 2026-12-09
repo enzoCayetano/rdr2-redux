@@ -94,9 +94,11 @@ namespace RDR2Coop.Mod
                 var p = Protocol.Read(bytes, bytes.Length);
                 if (p == null || p.Type != PacketType.State) continue;
                 if (p.Extras != null) { PartCount += p.Extras.Parts.Count; EventCount += p.Extras.Events.Count; }
+                var st = p.State;
+                if (p.Extras != null) PartsOverlay.Apply(ref st, p.Extras);
                 _jitter.Push(now, false);
                 _interp.DelayMs = (int)_jitter.DelayMs;   // the same rules the real per-partner loop uses
-                if (_interp.Push(p.State, now)) Arrivals++;
+                if (_interp.Push(st, now)) Arrivals++;
             }
 
             if (_puppet == null || !_puppet.Exists || _puppet.PedModel != ENTITY.GET_ENTITY_MODEL(me.Handle))

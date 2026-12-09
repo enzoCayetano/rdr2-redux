@@ -599,7 +599,10 @@ namespace RDR2Coop.Mod
                 var r = RemoteFor(from);
                 r.Jitter.Push(at, false);
                 r.Interp.DelayMs = (int)r.Jitter.DelayMs;   // the fixed 70 ms is where the peer's jitter starts
-                if (!r.Interp.Push(s, at)) return;
+                var forPlayback = s;
+                // Behind NewPlayback the parts drive the stand-in; r.Last stays the session record consumers read.
+                if (Puppet.NewPlayback && extras != null) PartsOverlay.Apply(ref forPlayback, extras);
+                if (!r.Interp.Push(forPlayback, at)) return;
                 r.Last = s;
                 r.HasLast = true;
                 r.HeardMs = at;

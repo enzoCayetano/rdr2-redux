@@ -131,6 +131,25 @@ static class ExtrasTests
             big.Parts.Add(new PartBlob { Entity = (ushort)(0x1000 + i), Kind = PartKind.Transform, Body = MakeTransform(origin, 0f) });
         check(StateExtrasCodec.Blocks(big).Count == 0, "extras: a block over the cap is left out whole");
         check(StateExtrasCodec.DroppedBlocks == dropped + 1, "extras: and the drop is counted, not silent");
+
+        // The playback takes position and the downed flag from the parts when the block carries them.
+        var shifted = new StateExtras { SelfId = 0x1001, Origin = origin };
+        AddPart(shifted, 0x1001, PartKind.Transform, MakeTransform(origin + new Vec3(5f, 0f, 0f), 90f));
+        AddPart(shifted, 0x1001, PartKind.Health, MakeHealth(78, true));
+        var played = s;
+        check(PartsOverlay.Apply(ref played, shifted), "parts: the block applies to the state");
+        check(Math.Abs(played.Position.X - (s.Position.X + 5f)) < 0.02f, "parts: position comes from the transform part");
+        check((played.Flags & StateFlags.Downed) != 0, "parts: the downed flag comes from health");
+
+        var upState = s;
+        var noDown = new StateExtras { SelfId = 0x1001, Origin = origin };
+        AddPart(noDown, 0x1001, PartKind.Health, MakeHealth(90, false));
+        PartsOverlay.Apply(ref upState, noDown);
+        check((upState.Flags & StateFlags.Downed) == 0, "parts: health without downed clears it");
+        check(upState.Position.X == s.Position.X, "parts: a block without a transform leaves the position alone");
+
+        var untouched = s;
+        check(!PartsOverlay.Apply(ref untouched, null), "parts: no block changes nothing");
     }
 
     static void AddPart(StateExtras x, ushort entity, PartKind kind, byte[] body) =>
