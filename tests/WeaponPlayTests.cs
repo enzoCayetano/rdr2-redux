@@ -105,6 +105,22 @@ static class WeaponPlayTests
         p.Start(WeaponOrder.Holster, 0, 1000);
         check(!p.Arrived, "play: a new start is not arrived");
 
+        // Seen: the swap task has run during this play. The kick may only be dropped once it has, or the
+        // animation it was meant to start never runs.
+        p = new WeaponPlay();
+        p.Start(WeaponOrder.Draw, Lancaster, 0);
+        check(!p.Seen, "play: not seen at the start");
+        p.Tick(10, false, Lancaster);
+        check(!p.Seen, "play: the gun reading as in hand is not the task");
+        p = new WeaponPlay();
+        p.Start(WeaponOrder.Draw, Lancaster, 0);
+        p.Tick(30, true, Unarmed);
+        check(p.Seen, "play: seen once the task runs");
+        p.Tick(60, false, Unarmed);
+        check(p.Seen, "play: seen stays");
+        p.Start(WeaponOrder.Holster, 0, 1000);
+        check(!p.Seen, "play: a new start is not seen");
+
         // A new start forgets the last play's task sighting.
         p = new WeaponPlay();
         p.Start(WeaponOrder.Draw, Lancaster, 0);
