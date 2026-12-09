@@ -182,12 +182,12 @@ namespace RDR2Coop.Mod
             return now;
         }
 
-        // The new playback's position rule (plan step 3.3): hold, nudge, order a move that leads by less
-        // as the partner slows, or put the copy where it belongs. Horses keep the old rule until 3.7.
+        // The new playback's position rule (plan step 3.3): hold, order a move again with room ahead, or put
+        // the copy where it belongs. Horses keep the old rule until 3.7.
         static long SteerByRule(int ped, Vec3 position, Vec3 velocity, Vector3 target, float gap, float speed, float heading,
                                 long lastTaskMs, ref bool standing, long now)
         {
-            var act = SteerRule.Decide(gap, speed, ENTITY.GET_ENTITY_SPEED(ped), ENTITY.IS_ENTITY_ON_SCREEN(ped), lastTaskMs != 0);
+            var act = SteerRule.Decide(gap, speed, ENTITY.GET_ENTITY_SPEED(ped), ENTITY.IS_ENTITY_ON_SCREEN(ped));
             if (act == SteerAct.Hold)
             {
                 if (now - lastTaskMs < RetaskEveryMs) return lastTaskMs;
@@ -204,13 +204,6 @@ namespace RDR2Coop.Mod
                 _behindSince.Remove(ped);
                 standing = false;
                 return 0;
-            }
-            if (act == SteerAct.Nudge)
-            {
-                // Keep their move and change only its gait: a new task would restart its animation.
-                TASK.SET_PED_DESIRED_MOVE_BLEND_RATIO(ped, SteerRule.Blend(speed, gap));
-                standing = false;
-                return lastTaskMs;
             }
             if (now - lastTaskMs < SteerRule.RetaskMs) return lastTaskMs;
             if (!PauseAll.Paused && _stuck.Check(ped, CoopScript.ToNet(Position(ped)), gap, now))
