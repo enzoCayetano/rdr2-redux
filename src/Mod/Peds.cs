@@ -225,7 +225,7 @@ namespace RDR2Coop.Mod
                 standing = false;
                 return 0;
             }
-            var ahead = CoopScript.ToGame(position + velocity * SteerRule.LeadSeconds(speed));
+            var ahead = CoopScript.ToGame(position + velocity * SteerRule.LeadSeconds(speed, gap));
             TASK.TASK_GO_STRAIGHT_TO_COORD(ped, ahead, SteerRule.Blend(speed, gap), -1, heading, 0.2f, 0);
             standing = false;
             return now;

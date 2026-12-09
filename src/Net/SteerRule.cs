@@ -36,14 +36,18 @@ namespace RDR2Coop.Net
         }
 
         /// <summary>
-        /// How far ahead to aim. The copy loses ground every time its move is ordered again (it has to
-        /// accelerate from a stand each time), so the point it walks to has to be about that far ahead of
-        /// where the partner was; that is what keeps the gap at the partner's own measure. Zero on a stop,
-        /// so it walks to them and not past them.
+        /// How far ahead to aim, in seconds. The copy loses ground every time its move is ordered again, and
+        /// a point that lands on or behind it makes the task complete and the ped stop (measured: a stalled
+        /// copy at 0.1 m/s with a 25 ms old order). So the point always keeps at least <see cref="Room"/>
+        /// metres of room in front of the copy, whatever the gap: half a metre plus the gap itself.
+        /// Zero on a stop, so it walks to them and not past them.
         /// </summary>
-        public static float LeadSeconds(float targetSpeed)
+        public static float LeadSeconds(float targetSpeed, float gap)
         {
-            return targetSpeed < StillSpeed ? 0f : 0.3f;
+            if (targetSpeed < StillSpeed) return 0f;
+            float metres = gap + 0.5f;                 // room to walk before the point is reached
+            float seconds = metres / targetSpeed;
+            return seconds < 0.3f ? 0.3f : seconds;
         }
 
         /// <summary>Gait: 1 walk, 2 run, 3 sprint. Falls to the old bands, one step up while it is behind.</summary>

@@ -26,15 +26,20 @@ static class SteerRuleTests
         check(SteerRule.Decide(8f, 1.4f, 1.4f, true, true) == SteerAct.Retask, "steer: eight metres in view still runs");
         check(SteerRule.Decide(8.01f, 1.4f, 1.4f, true, true) == SteerAct.Snap, "steer: past eight metres it is put there");
 
-        // The lead: nothing on a stop, and a third of a second while they move, because the copy has to
-        // accelerate from a stand each time its move is ordered again and would otherwise trail for good.
-        check(SteerRule.LeadSeconds(0f) == 0f, "lead: standing still aims at them, not past them");
-        check(SteerRule.LeadSeconds(1.4f) == 0.3f, "lead: a walk leads by a third of a second");
-        check(SteerRule.LeadSeconds(3f) == 0.3f, "lead: a jog leads by the same");
-        check(SteerRule.LeadSeconds(10f) == 0.3f, "lead: and a sprint");
+        // The lead: nothing on a stop; while they move, the point stays at least half a metre in front of
+        // the copy, so the ordered task never lands on it and stops it dead.
+        check(SteerRule.LeadSeconds(0f, 0.5f) == 0f, "lead: standing still aims at them, not past them");
+        check(System.Math.Abs(SteerRule.LeadSeconds(1.4f, 0.4f) - 0.9f / 1.4f) < 0.001f,
+            "lead: the gap plus half a metre, in seconds at their speed");
+        check(SteerRule.LeadSeconds(10f, 0.4f) == 0.3f, "lead: never less than a third of a second");
+        bool room = true;
+        foreach (float g in new[] { 0f, 0.2f, 0.4f, 1f, 2.9f })
+            foreach (float v in new[] { 0.4f, 1.4f, 3f, 9f })
+                if (v * SteerRule.LeadSeconds(v, g) - g < 0.5f - 0.001f) room = false;
+        check(room, "lead: half a metre of walking room in front of the copy, at every gap and speed");
 
-        // A stop is not overshot: at the stop sample the lead point is their own position.
-        check(SteerRule.LeadSeconds(0f) == 0f, "lead: the stop sample aims exactly at them");
+        // A stop is not overshot: at the stop sample the lead is nothing, whatever the gap.
+        check(SteerRule.LeadSeconds(0f, 2f) == 0f, "lead: the stop sample aims exactly at them");
 
         // Gaits.
         check(SteerRule.Blend(1.4f, 0.3f) == 1f, "blend: on their heels it walks");
