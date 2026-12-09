@@ -121,6 +121,16 @@ static class ExtrasTests
         check(cache.Due(0x1001, PartKind.Transform, MakeTransform(origin, 1f), 2103), "cache: and again on the next packet");
         cache.Forget(0x1001);
         check(cache.Due(0x1001, PartKind.Health, hp, 2103), "cache: a forgotten entity starts again");
+        check(PartRates.HeartbeatMs(PartKind.Transform) == 0,
+            "cache: Transform stays every packet until change detection compares absolute positions");
+
+        // A block over the cap is left out and counted, rather than sent truncated.
+        int dropped = StateExtrasCodec.DroppedBlocks;
+        var big = new StateExtras { SelfId = 0x1001, Origin = origin };
+        for (int i = 0; i < 70; i++)
+            big.Parts.Add(new PartBlob { Entity = (ushort)(0x1000 + i), Kind = PartKind.Transform, Body = MakeTransform(origin, 0f) });
+        check(StateExtrasCodec.Blocks(big).Count == 0, "extras: a block over the cap is left out whole");
+        check(StateExtrasCodec.DroppedBlocks == dropped + 1, "extras: and the drop is counted, not silent");
     }
 
     static void AddPart(StateExtras x, ushort entity, PartKind kind, byte[] body) =>

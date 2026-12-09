@@ -49,6 +49,9 @@ namespace RDR2Coop.Net
         public const int BlockHead = 4;      // marker, type, length
         public const int MaxBlockBytes = 1200;
 
+        /// <summary>Blocks left out because their body was over the cap. A silent drop hides a bug: /net shows this.</summary>
+        public static int DroppedBlocks;
+
         public static byte[] PartsBlock(StateExtras x)
         {
             if (x.Parts.Count == 0 && x.Acks.Count == 0) return null;
@@ -99,7 +102,8 @@ namespace RDR2Coop.Net
 
         static void Add(List<byte[]> blocks, byte type, byte[] body)
         {
-            if (body == null || body.Length == 0 || body.Length > MaxBlockBytes) return;
+            if (body == null || body.Length == 0) return;   // nothing to send, not a drop
+            if (body.Length > MaxBlockBytes) { DroppedBlocks++; return; }
             var block = new byte[BlockHead + body.Length];
             block[0] = Marker; block[1] = type;
             block[2] = (byte)body.Length; block[3] = (byte)(body.Length >> 8);

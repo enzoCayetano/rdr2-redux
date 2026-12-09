@@ -8,7 +8,9 @@ namespace RDR2Coop.Net
 {
     public static class PartRates
     {
-        /// <summary>0 = every state packet (fast parts).</summary>
+        // Parts go out on change, and again on their heartbeat. Transform is the exception: its bytes are
+        // stored relative to the packet's origin, so a sender standing still would look unchanged; it goes
+        // every packet until change detection compares absolute positions instead.
         public static int HeartbeatMs(PartKind kind)
         {
             switch (kind)

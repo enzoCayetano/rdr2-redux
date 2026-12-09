@@ -9,6 +9,10 @@
 - Only the integration worktree runs `python tools/ingame.py deploy`. Feature worktrees build and
   test, then merge into it.
 
+## Wire
+
+- `PlayerState` never gains another trailing field: the parts and events blocks start right after `ActState`, and a new trailing field would be read as a block marker. New data goes in a block.
+
 ## Versions
 
 The fork has its own version line, separate from upstream (BigCheeseThe3st, Erekle). Never reuse an

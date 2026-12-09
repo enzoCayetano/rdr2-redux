@@ -73,6 +73,8 @@ namespace RDR2Coop.Net
         /// <summary>
         /// Groups part indices into packets: each under <paramref name="maxBytes"/> and no further from
         /// its origin than a 16-bit 2 cm step reaches. The first part of a packet is its origin.
+        /// <paramref name="maxBytes"/> is the whole block body's budget: the sender's id and the packet
+        /// header count against it, or a full packet would come out over the cap.
         /// </summary>
         public static List<List<int>> PlanAt(List<PartAt> parts, int maxBytes)
         {
@@ -90,7 +92,7 @@ namespace RDR2Coop.Net
                     cur = new List<int>();
                     packets.Add(cur);
                     origin = parts[i].Position;
-                    size = 0;
+                    size = 2 + HeaderSize;                      // the sender's id and this packet's header
                 }
                 cur.Add(i);
                 size += bytes;

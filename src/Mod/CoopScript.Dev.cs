@@ -361,7 +361,8 @@ namespace RDR2Coop.Mod
             long now = _clock.ElapsedMilliseconds;
             var j = new Json().Obj().Key("ok").Bool(true)
                 .Key("state").Str(_link?.State.ToString() ?? "none")
-                .Key("myId").Num(_link?.MyId ?? 0).Key("hostId").Num(_link?.HostId ?? 0);
+                .Key("myId").Num(_link?.MyId ?? 0).Key("hostId").Num(_link?.HostId ?? 0)
+                .Key("droppedBlocks").Num(StateExtrasCodec.DroppedBlocks);
             if (_link != null)
                 j.Key("packets").Obj().Key("in").Num(_link.PacketsIn).Key("out").Num(_link.PacketsOut)
                  .Key("bytesIn").Num(_link.BytesIn).Key("bytesOut").Num(_link.BytesOut).End();

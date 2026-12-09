@@ -68,6 +68,15 @@ static class StreamTests
         var split = PartsPacket.PlanAt(apart, 1200);
         check(split.Count == 2 && split[0].Count == 2 && split[1].Count == 1, "packet: a far entity starts its own packet");
 
+        // The budget is the whole block body, so a full packet never comes out over the cap once its
+        // sender id and header are added.
+        var tight = new List<PartAt>();
+        for (int i = 0; i < 4; i++) tight.Add(new PartAt { Kind = PartKind.Transform, Position = new Vec3(-283f, 790f, 118f) });
+        int room = 2 + PartsPacket.HeaderSize + 3 * PartsPacket.PartSize(PartKind.Transform);
+        var tightPlan = PartsPacket.PlanAt(tight, room);
+        check(tightPlan.Count == 2 && tightPlan[0].Count == 3 && tightPlan[1].Count == 1,
+            "packet: the sender id and header count against the budget");
+
         // One reliable channel per peer: three peers, 5% loss and 100 ms of jitter each. What the loss
         // drops comes back through Resend, and every event arrives once and in order on its own channel.
         var rand = new Random(7);
