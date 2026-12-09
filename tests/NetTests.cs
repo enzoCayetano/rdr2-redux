@@ -21,7 +21,9 @@ static partial class NetTests
         Run("timing and packet assembly for the state stream", () => StreamTests.Run(Check));
         Run("simulated link for the in-game echo check", () => NetSimTests.Run(Check));
         Run("player parts and events behind a State packet", () => ExtrasTests.Run(Check));
-        Run("aim angles: relative yaw, wrap and short-way blending", () => AimMathTests.Run(Check));        Run("NPC copies: trap health floor, fresh spawn after repeated deaths", CopyHealthRules);
+        Run("aim angles: relative yaw, wrap and short-way blending", () => AimMathTests.Run(Check));
+        Run("downed pose: kept for the spell, ragdoll when the model refuses it", () => KnockoutTests.Run(Check));
+        Run("NPC copies: trap health floor, fresh spawn after repeated deaths", CopyHealthRules);
         Run("world gate: no spawning while the story swaps or a loading screen is up", () => WorldGateTests.Run(Check));
         Run("stand-in missed after a load or a model change is made again", () => StandInRulesTests.Run(Check));
         Run("landing: wait for the ground at the host", () => LandingWaitTests.Run(Check));

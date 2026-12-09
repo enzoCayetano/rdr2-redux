@@ -162,9 +162,8 @@ namespace RDR2Coop.Mod
 
         long _lastRagdollMs, _grappleHoldUntil;
         long _koAt;      // when the downed stand-in was given the knocked-out pose (0: it isn't down)
-        long _koCheckMs; // when the pose was last checked and given again if the game dropped it
-        int _koReissues;
-        bool _koOk = true, _koLogged;   // the pose took; the fallback has been logged
+        readonly KnockoutWatch _ko = new KnockoutWatch();   // checks the pose once a second, falls back when refused
+        bool _koOk = true, _koLogged;   // the pose took; the log line has been written
         readonly RopeThrow _rope = new RopeThrow();
         PhysicsTether _tether;
         long _nextLassoEquip;
@@ -327,32 +326,32 @@ namespace RDR2Coop.Mod
                 if (_koAt == 0)
                 {
                     _koAt = now;
-                    _koCheckMs = 0;
                     _koOk = true;
                     _koLogged = false;
-                    _koReissues = 0;
+                    _ko.Start(now);
                     TASK.TASK_KNOCKED_OUT(_ped, 60f, true);
                 }
-                else if (now - _koCheckMs > 1000)
+                else if (_ko.Due(now))
                 {
                     // Checked every second for the whole spell: the game ends the pose by itself after a while,
-                    // and a pose it dropped left them sitting up in the middle of being down.
-                    _koCheckMs = now;
+                    // and a pose it dropped left them sitting up in the middle of being down. A model that never
+                    // takes it (an animal AppearAs=) goes to the ragdoll below instead of being jerked every second.
                     int status = TASK.GET_SCRIPT_TASK_STATUS(_ped, MISC.GET_HASH_KEY("SCRIPT_TASK_KNOCKED_OUT"), true);
                     bool ragdoll = PED.IS_PED_RAGDOLL(_ped);
                     bool held = ragdoll || status <= 1;
-                    if (!held)
+                    var act = _ko.Check(now, held);
+                    if (act == KoAction.Reissue) TASK.TASK_KNOCKED_OUT(_ped, 60f, true);
+                    else if (act == KoAction.Fallback)
                     {
-                        _koReissues++;
-                        TASK.TASK_KNOCKED_OUT(_ped, 60f, true);
-                        held = true;
+                        _koOk = false;
+                        CoopScript.Log($"downed stand-in: knocked-out pose didn't take after {KnockoutWatch.MaxTries} tries (task {status}, ragdoll {ragdoll}); using ragdoll");
                     }
                     if (!_koLogged && now - _koAt > 1000)
                     {
                         // One line per downed spell: whether the pose took, for the log's readers.
                         _koLogged = true;
-                        _koOk = held;
-                        CoopScript.Log($"downed stand-in: knocked-out pose {(ragdoll ? "held" : status <= 1 ? "running" : "didn't take")} (task {status}, ragdoll {ragdoll}, given again {_koReissues}x)");
+                        if (held) _koOk = true;
+                        CoopScript.Log($"downed stand-in: knocked-out pose {(ragdoll ? "held" : status <= 1 ? "running" : "didn't take")} (task {status}, ragdoll {ragdoll}, given again {_ko.Reissues}x)");
                     }
                 }
                 if (!_koOk && now - _lastRagdollMs > 1500)

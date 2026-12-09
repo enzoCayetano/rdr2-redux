@@ -168,7 +168,8 @@ namespace RDR2Coop.Mod
             {
                 _downedMs += (long)dt;
                 if (Peds.Exists(ped)
-                    && TASK.GET_SCRIPT_TASK_STATUS(ped, MISC.GET_HASH_KEY("SCRIPT_TASK_KNOCKED_OUT"), true) <= 1)
+                    && (TASK.GET_SCRIPT_TASK_STATUS(ped, MISC.GET_HASH_KEY("SCRIPT_TASK_KNOCKED_OUT"), true) <= 1
+                        || PED.IS_PED_RAGDOLL(ped)))
                     _downedHeldMs += (long)dt;
             }
             else _downedMs = _downedHeldMs = 0;
