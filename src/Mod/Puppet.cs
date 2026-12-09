@@ -409,7 +409,7 @@ namespace RDR2Coop.Mod
             else
             {
                 Hats.DeleteDropped(_ped);
-                _hatOnAt = now;
+                if (!Hats.Wearing(_ped)) _hatOnAt = now;   // a hat that never left is not a put-on to show
                 HatPutOnWanted = true;
             }
         }

@@ -18,6 +18,7 @@ namespace RDR2Coop.Mod
         uint _eventSeq;
         uint _partsOutfit;                                    // our look's signature, from the look block
         readonly HatWatch _hatWatch = new HatWatch();         // our hat, off or back on, once per change
+        int _countedHat;                                      // the dropped hat already counted as knocked off
         bool _netIdWarned;
 
         StateExtras CaptureParts(Ped me, PlayerState s, long now)
@@ -168,9 +169,12 @@ namespace RDR2Coop.Mod
             if (!_hatWatch.Due(now) || !Peds.Exists(me.Handle)) return;
             bool wearing = Hats.Wearing(me.Handle);
             int hat = Hats.Dropped(me.Handle);
-            bool droppedNear = hat != 0 && Peds.Position(hat).DistanceTo(me.Position) <= 3f;
+            // An old hat still lying near us must not make a wardrobe change look like a knock-off: only a
+            // dropped hat we haven't counted yet counts.
+            bool droppedNear = hat != 0 && hat != _countedHat && Peds.Position(hat).DistanceTo(me.Position) <= 3f;
             var change = _hatWatch.Scan(wearing, droppedNear, now);
             if (change == HatChange.None) return;
+            if (change == HatChange.Off) _countedHat = hat;
             AddEvent(x, new SyncEvent { Kind = change == HatChange.Off ? SyncEventKind.PropOff : SyncEventKind.PropOn, Entity = _myNetId, TimeMs = (int)now });
         }
 

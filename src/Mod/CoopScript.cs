@@ -40,6 +40,8 @@ namespace RDR2Coop.Mod
             public long LookAppliedMs = long.MinValue / 2;   // "long ago": now - long.MinValue overflows to a negative and the clothes never went on
             public bool HasLook;
             public uint AppliedLook;
+            public bool HatLookPending;    // a hat came back on: the hatted look skips the 5 s throttle once
+            public long HatLookSetMs;      // when that was asked for, to give up after 6 s
             public uint AppliedWeapon;     // the weapon their puppet holds
             public long WeaponTryMs, WeaponWaitSince = -1;
             public uint WeaponTrying;      // the weapon the retries below are for
@@ -1419,21 +1421,26 @@ namespace RDR2Coop.Mod
                     if (r.Puppet == null) continue;   // model still streaming; try next tick
                 }
                 // Their clothes, once we have them (only for the same model).
-                // The 5 s throttle is skipped once for a hat put back on: the hatted look applies as soon as it arrives.
+                // A hat put back on waits for the look that carries it: the 5 s throttle is skipped once for it,
+                // not for the old hatless look that may still be the newest when the event arrives.
                 if (Puppet.NewPlayback && r.Puppet.HatPutOnWanted)
                 {
                     r.Puppet.HatPutOnWanted = false;
-                    r.AppliedLook = 0;
-                    r.LookAppliedMs = 0;
+                    r.HatLookPending = true;
+                    r.HatLookSetMs = now;
                 }
-                if (r.HasLook && r.Look.Model == r.Puppet.PedModel && r.Look.Signature() != r.AppliedLook && now - r.LookAppliedMs > 5000)   // rebuilding the clothes resets the pose: not more than once in 5 s
+                bool lookDue = r.HasLook && r.Look.Model == r.Puppet.PedModel && r.Look.Signature() != r.AppliedLook
+                    && (r.HatLookPending || now - r.LookAppliedMs > 5000);   // rebuilding the clothes resets the pose: not more than once in 5 s
+                if (lookDue)
                 {
                     Trace($"puppet {kv.Key}: look");
                     Looks.Apply(r.Puppet.Handle, r.Look);
                     r.AppliedLook = r.Look.Signature();
                     r.LookAppliedMs = now;
+                    r.HatLookPending = false;
                     Log($"{_link.NameOf(kv.Key)}'s look applied ({r.Look.Tags.Count} pieces)");
                 }
+                if (r.HatLookPending && now - r.HatLookSetMs > 6000) r.HatLookPending = false;   // the hatted look never came
                 if (Puppet.NewPlayback) r.Puppet.CheckHat(now);
                 // The weapon in their hand (the author: "add the showing of the weapons").
                 if (r.Last.Weapon != 0 && r.Last.Weapon != r.LoggedWeapon) { r.LoggedWeapon = r.Last.Weapon; Log($"{_link.NameOf(kv.Key)} holds weapon {r.Last.Weapon:X8}"); }
