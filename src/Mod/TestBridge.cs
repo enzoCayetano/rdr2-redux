@@ -157,9 +157,18 @@ namespace RDR2Coop.Mod
                 case "vehicle":   // vehicle <model>: one parked 7 m ahead of us (a wagon for the partner bot's "driver" mode)
                     if (parts.Length >= 2) SpawnVehicle(parts[1]);
                     break;
-                case "down":   // down: our player goes down (a partner can revive; up when no fight is near for 10 s)
-                    CoopScript.Log("test bridge: down");
-                    GoDown?.Invoke("test bridge");
+                case "down":   // down [seconds]: our player goes down (a partner can revive; up when no fight is near for 10 s,
+                               // or after the seconds given: a test-only hold that lets a downed spell run for minutes)
+                    {
+                        int hold = 0;
+                        if (parts.Length >= 2 && int.TryParse(parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out hold))
+                        {
+                            hold = Math.Max(1, Math.Min(hold, DownState.BleedOutMs / 1000 - 10));   // under the bleed-out
+                            DownState.HoldForTest(hold);
+                        }
+                        CoopScript.Log($"test bridge: down{(hold > 0 ? $" (held {hold} s)" : "")}");
+                        GoDown?.Invoke("test bridge");
+                    }
                     break;
                 case "postfx":   // postfx <effect|off> [strength]: one of the game's screen effects, for trying them by hand
                     {

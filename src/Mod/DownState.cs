@@ -28,6 +28,11 @@ namespace RDR2Coop.Mod
         /// <summary>Our own player is down (MirrorWorld: brawling copies leave us alone meanwhile).</summary>
         public static bool MeDown => _current != null && _current.IsDown;
         static DownState _current;
+        long _now, _testHoldUntil;   // testing only: the get-up timer stays paused until this (test bridge "down <seconds>")
+
+        /// <summary>Testing only (test bridge "down &lt;seconds&gt;"): keep the get-up timer paused for this long, so a
+        /// downed spell can outlast the 10 s calm rule that would otherwise end it.</summary>
+        public static void HoldForTest(int seconds) { if (_current != null) _current._testHoldUntil = _current._now + seconds * 1000L; }
         public DownState() { _current = this; }
         long _calmSince = -1, _lastRagdoll, _deadSince = -1, _clearScreenUntil = -1, _downSince = -1;
         const int ClearScreenMs = 30000;   // after bringing us back from the game's death: its respawn screen is lifted for this long
@@ -62,6 +67,7 @@ namespace RDR2Coop.Mod
         {
             if (!IsDown) return;
             IsDown = false;
+            _testHoldUntil = 0;
             _effect.Stop();
             _everyone.Reset();
             _downSince = -1;
@@ -85,6 +91,7 @@ namespace RDR2Coop.Mod
         void UpForScene()
         {
             IsDown = false;
+            _testHoldUntil = 0;
             _effect.Stop();
             _everyone.Reset();
             _downSince = -1;
@@ -112,6 +119,7 @@ namespace RDR2Coop.Mod
                 if (IsDown) GetUp(null, "mission failed");
                 return;
             }
+            _now = now;
             var me = Me;
             // Our own mission cut to a cutscene while we're down (a partner finished the fight): up, quietly. No move,
             // no CLEAR_PED_TASKS and no control handed back: the scene has the player and gives control back itself.
@@ -193,7 +201,7 @@ namespace RDR2Coop.Mod
             foreach (uint input in KeepWhileDown) PAD.ENABLE_CONTROL_ACTION(0, input, false);
             _effect.Tick(Visuals.DownedEffect && !MissionProbe.InMissionScene && !Cutscenes.Playing,
                          DownedPanel.Mood(BleedLeftMs(now), BleedOutMs), now);
-            if (combat || Held(hold, ownerName)) _calmSince = -1;
+            if (combat || now < _testHoldUntil || Held(hold, ownerName)) _calmSince = -1;
             else if (_calmSince < 0) _calmSince = now;
             if (_calmSince >= 0 && now - _calmSince > CalmMs)
             {
