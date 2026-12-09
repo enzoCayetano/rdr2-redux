@@ -37,13 +37,13 @@ static class SteerRuleTests
         check(SteerRule.LeadSeconds(0f) == 0f, "lead: the stop sample aims exactly at them");
 
         // Gaits.
-        check(SteerRule.Blend(1.4f, 0.5f) == 1f, "blend: walking is a walk");
-        check(SteerRule.Blend(1.4f, 1.4f) == 1f, "blend: a metre of lag does not become a run");
-        check(SteerRule.Blend(1.4f, 1.6f) == 2f, "blend: a real lag runs");
-        check(SteerRule.Blend(3f, 0.5f) == 2f, "blend: a jog is a run");
+        check(SteerRule.Blend(1.4f, 0.3f) == 1f, "blend: on their heels it walks");
+        check(SteerRule.Blend(1.4f, 0.5f) == 2f, "blend: half a metre behind it runs, or it never closes");
+        check(SteerRule.Blend(3f, 0.3f) == 2f, "blend: a jog on their heels is a run");
+        check(SteerRule.Blend(3f, 0.5f) == 3f, "blend: a jog half a metre behind strides out");
         check(SteerRule.Blend(10f, 0.5f) == 3f, "blend: a sprint is a sprint");
         check(SteerRule.Blend(1.4f, 3f) == 3f, "blend: a far gap sprints whatever their speed");
-        check(SteerRule.Blend(10f, 1.5f) == 3f, "blend: nothing goes past a sprint");
+        check(SteerRule.Blend(10f, 0.5f) == 3f, "blend: nothing goes past a sprint");
 
         // How often a move is ordered again: slow enough for the copy to reach a walking pace.
         check(SteerRule.RetaskMs == 300, "steer: a move is re-ordered every 300 ms, not every frame");

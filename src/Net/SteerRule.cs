@@ -51,9 +51,10 @@ namespace RDR2Coop.Net
         {
             if (gap >= FarGap) return 3f;   // catching up on a real gap: do not dawdle at a walk
             float band = targetSpeed > 5.5f ? 3f : targetSpeed > 2.2f ? 2f : 1f;
-            // Striding up for a metre of lag made a run-then-stop limit cycle at walking pace: hold the
-            // partner's own gait until the gap is a real one.
-            if (gap > 1.5f && band < 3f) band += 1f;
+            // Any real deficit has to be run off: at the partner's own gait the copy travels exactly as fast
+            // as the point it is walking to, so a gap that exists stays for good (measured: pinned at 1.03 m
+            // with the copy at 1.4 m/s and the partner at 1.4).
+            if (gap > 0.4f && band < 3f) band += 1f;
             return band;
         }
     }
