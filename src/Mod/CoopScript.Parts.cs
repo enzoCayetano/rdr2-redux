@@ -193,13 +193,19 @@ namespace RDR2Coop.Mod
         }
 
         // The barrel of the gun in a ped's hand: where it points and where the bullet leaves.
-        internal static bool GunRay(int ped, out Vec3 from, out Vec3 dir)
+        //
+        // The direction comes from the weapon entity's own matrix. GET_ENTITY_FORWARD_VECTOR on that
+        // entity returns the ped's facing, not the gun's: a copy aiming square to its body measured 90
+        // degrees off its own aim point, while the matrix's forward sat 4-5 degrees from it (probe
+        // [DEBUG-b7c1], 09 Dec; the old aim error was that 90, not the playback).
+        internal static unsafe bool GunRay(int ped, out Vec3 from, out Vec3 dir)
         {
             from = new Vec3(0, 0, 0); dir = new Vec3(0, 0, 0);
             if (!Peds.Exists(ped)) return false;
             int gun = WEAPON.GET_CURRENT_PED_WEAPON_ENTITY_INDEX(ped, 0);
             if (!Peds.Exists(gun)) return false;
-            var fwd = ENTITY.GET_ENTITY_FORWARD_VECTOR(gun);
+            Vector3 right, fwd, up, at;
+            ENTITY.GET_ENTITY_MATRIX(gun, &right, &fwd, &up, &at);
             if (fwd.Length() < 0.1f) return false;
             dir = ToNet(fwd);
             int muzzle = ENTITY.GET_ENTITY_BONE_INDEX_BY_NAME(gun, "Gun_Muzzle");
