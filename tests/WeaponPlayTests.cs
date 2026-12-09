@@ -158,6 +158,25 @@ static class WeaponPlayTests
         p.Tick(1030, true, Lancaster);
         check(p.SecondKick(false, Unarmed), "kick: a new play has its own second kick");
 
+        // A 1 ms kick in the same frame as the soft request ends before the request registers (every play gave up
+        // in game, 09 Dec): kick again each tick until the swap task shows, for at most RetryKickMs.
+        p = new WeaponPlay();
+        p.Start(WeaponOrder.Draw, Lancaster, 1000);
+        check(p.KickAgain(1016, false), "retry: no swap task yet: kick again");
+        check(p.KickAgain(1000 + WeaponPlay.RetryKickMs, false), "retry: still at RetryKickMs");
+        check(!p.KickAgain(1001 + WeaponPlay.RetryKickMs, false), "retry: not after RetryKickMs");
+        p = new WeaponPlay();
+        p.Start(WeaponOrder.Draw, Lancaster, 0);
+        check(!p.KickAgain(16, true), "retry: not while the swap task runs");
+        p.Tick(16, true, Unarmed);
+        check(!p.KickAgain(40, false), "retry: not once the swap task was seen");
+        p = new WeaponPlay();
+        p.Start(WeaponOrder.Draw, Lancaster, 0);
+        p.Tick(16, false, Lancaster);
+        check(!p.KickAgain(30, false), "retry: not once the gun arrived");
+        p = new WeaponPlay();
+        check(!p.KickAgain(10, false), "retry: not when idle");
+
         // A new start forgets the last play's task sighting.
         p = new WeaponPlay();
         p.Start(WeaponOrder.Draw, Lancaster, 0);
