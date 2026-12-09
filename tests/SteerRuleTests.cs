@@ -26,22 +26,26 @@ static class SteerRuleTests
         check(SteerRule.Decide(8f, 1.4f, 1.4f, true, true) == SteerAct.Retask, "steer: eight metres in view still runs");
         check(SteerRule.Decide(8.01f, 1.4f, 1.4f, true, true) == SteerAct.Snap, "steer: past eight metres it is put there");
 
-        // The lead: nothing when they stop, and a tenth of a second while they move, so the gap a steady
-        // walk or jog leaves is a tenth of the speed (14 cm walking, 30 cm jogging), not half of it.
+        // The lead: nothing on a stop, and a third of a second while they move, because the copy has to
+        // accelerate from a stand each time its move is ordered again and would otherwise trail for good.
         check(SteerRule.LeadSeconds(0f) == 0f, "lead: standing still aims at them, not past them");
-        check(SteerRule.LeadSeconds(1.4f) == 0.1f, "lead: a walk leads by a tenth of a second");
-        check(SteerRule.LeadSeconds(3f) == 0.1f, "lead: a jog leads by the same");
-        check(SteerRule.LeadSeconds(10f) == 0.1f, "lead: and a sprint, so the gap stays the speed / 10");
+        check(SteerRule.LeadSeconds(1.4f) == 0.3f, "lead: a walk leads by a third of a second");
+        check(SteerRule.LeadSeconds(3f) == 0.3f, "lead: a jog leads by the same");
+        check(SteerRule.LeadSeconds(10f) == 0.3f, "lead: and a sprint");
 
         // A stop is not overshot: at the stop sample the lead point is their own position.
         check(SteerRule.LeadSeconds(0f) == 0f, "lead: the stop sample aims exactly at them");
 
         // Gaits.
         check(SteerRule.Blend(1.4f, 0.5f) == 1f, "blend: walking is a walk");
-        check(SteerRule.Blend(1.4f, 1.5f) == 2f, "blend: a walker a metre behind runs");
+        check(SteerRule.Blend(1.4f, 1.4f) == 1f, "blend: a metre of lag does not become a run");
+        check(SteerRule.Blend(1.4f, 1.6f) == 2f, "blend: a real lag runs");
         check(SteerRule.Blend(3f, 0.5f) == 2f, "blend: a jog is a run");
         check(SteerRule.Blend(10f, 0.5f) == 3f, "blend: a sprint is a sprint");
         check(SteerRule.Blend(1.4f, 3f) == 3f, "blend: a far gap sprints whatever their speed");
         check(SteerRule.Blend(10f, 1.5f) == 3f, "blend: nothing goes past a sprint");
+
+        // How often a move is ordered again: slow enough for the copy to reach a walking pace.
+        check(SteerRule.RetaskMs == 300, "steer: a move is re-ordered every 300 ms, not every frame");
     }
 }

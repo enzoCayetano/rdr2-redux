@@ -13,6 +13,13 @@ namespace RDR2Coop.Net
         public const float HoldGap = 0.3f, NudgeGap = 0.8f, FarGap = 3f, SnapGap = 8f, StillSpeed = 0.3f, MoveSpeed = 0.5f;
 
         /// <summary>
+        /// How often a move is ordered again on the new playback. The old 150 ms restarted the copy's
+        /// acceleration before it reached a walking pace (measured: speed swinging 0.4-2.4 m/s every
+        /// cycle), which left it a metre behind for good.
+        /// </summary>
+        public const int RetaskMs = 300;
+
+        /// <summary>
         /// gap: how far the copy is from where they are; targetSpeed: how fast the partner moves; copySpeed:
         /// how fast the copy itself moves; onScreen: whether the copy is in view; hasMoveTask: whether a move
         /// of theirs is still running this frame.
@@ -29,13 +36,14 @@ namespace RDR2Coop.Net
         }
 
         /// <summary>
-        /// How far ahead to aim. Not the old half second: that was to hide a fixed 70 ms buffer, and it left
-        /// the copy walking to a point 1.5 m past a partner who had already stopped (1.51 m of measured
-        /// drift). A tenth of a second keeps the walk continuous between orders and trails by speed / 10.
+        /// How far ahead to aim. The copy loses ground every time its move is ordered again (it has to
+        /// accelerate from a stand each time), so the point it walks to has to be about that far ahead of
+        /// where the partner was; that is what keeps the gap at the partner's own measure. Zero on a stop,
+        /// so it walks to them and not past them.
         /// </summary>
         public static float LeadSeconds(float targetSpeed)
         {
-            return targetSpeed < StillSpeed ? 0f : 0.1f;
+            return targetSpeed < StillSpeed ? 0f : 0.3f;
         }
 
         /// <summary>Gait: 1 walk, 2 run, 3 sprint. Falls to the old bands, one step up while it is behind.</summary>
@@ -43,7 +51,9 @@ namespace RDR2Coop.Net
         {
             if (gap >= FarGap) return 3f;   // catching up on a real gap: do not dawdle at a walk
             float band = targetSpeed > 5.5f ? 3f : targetSpeed > 2.2f ? 2f : 1f;
-            if (gap > 1f && band < 3f) band += 1f;
+            // Striding up for a metre of lag made a run-then-stop limit cycle at walking pace: hold the
+            // partner's own gait until the gap is a real one.
+            if (gap > 1.5f && band < 3f) band += 1f;
             return band;
         }
     }

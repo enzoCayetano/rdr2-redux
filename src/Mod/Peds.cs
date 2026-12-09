@@ -212,7 +212,7 @@ namespace RDR2Coop.Mod
                 standing = false;
                 return lastTaskMs;
             }
-            if (now - lastTaskMs < RetaskEveryMs) return lastTaskMs;
+            if (now - lastTaskMs < SteerRule.RetaskMs) return lastTaskMs;
             if (!PauseAll.Paused && _stuck.Check(ped, CoopScript.ToNet(Position(ped)), gap, now))
             {
                 ENTITY._SET_ENTITY_COORDS_AND_HEADING(ped, target, heading, false, false, false);
