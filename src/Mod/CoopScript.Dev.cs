@@ -193,7 +193,7 @@ namespace RDR2Coop.Mod
                     .Key("health").Num(ATTRIBUTE._GET_ATTRIBUTE_CORE_VALUE(ped, 0))
                     .Key("stamina").Num(ATTRIBUTE._GET_ATTRIBUTE_CORE_VALUE(ped, 1))
                     .Key("deadEye").Num(ATTRIBUTE._GET_ATTRIBUTE_CORE_VALUE(ped, 2)).End()
-                 .Key("weapon").Hex(Peds.CurrentWeapon(ped))
+                 .Key("weapon").Hex(WeaponInHand(ped))   // what partners are told we hold
                  .Key("mount").Num(mount).Key("mountModel").Hex(mount != 0 ? ENTITY.GET_ENTITY_MODEL(mount) : 0)
                  .Key("vehicle").Num(Peds.VehicleOf(ped))
                  .Key("dead").Bool(ENTITY.IS_ENTITY_DEAD(ped)).Key("down").Bool(_down.IsDown)

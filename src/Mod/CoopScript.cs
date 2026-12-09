@@ -2074,11 +2074,13 @@ namespace RDR2Coop.Mod
         }
 
         // The weapon in our hand (unarmed, or one in a holster, counts as none).
-        static unsafe uint WeaponInHand(int ped)
+        // This is the held one, not the equipped one: GET_CURRENT_PED_WEAPON keeps reporting the
+        // previous weapon (then unarmed) for up to 3 s after a switch, so our state named the gun we
+        // had just put away and every switch sent a spare holster and draw of its own.
+        static uint WeaponInHand(int ped)
         {
-            uint w = 0;
-            if (!WEAPON.GET_CURRENT_PED_WEAPON(ped, &w, true, 0, false)) return 0;
-            return w == MISC.GET_HASH_KEY("WEAPON_UNARMED") ? 0 : w;
+            uint w = WEAPON._GET_PED_CURRENT_HELD_WEAPON(ped);
+            return w == 0 || w == MISC.GET_HASH_KEY("WEAPON_UNARMED") ? 0 : w;
         }
 
         void OnKeyDown(object sender, KeyEventArgs e)

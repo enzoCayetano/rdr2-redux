@@ -27,6 +27,7 @@ namespace RDR2Coop.Mod
         long _spawnMs, _lastTickMs, _downedMs, _downedHeldMs, _aimLogMs, _driftAt, _aimAt;
         int _shotsAt = -1, _copyShots;
         uint _weaponAt, _appliedWeapon;
+        long _weaponTryMs;
 
         // The last 1024 aim samples, as a median and a share over 5 degrees; sampled at 20 Hz, so a
         // window covers 51 s and one read judges a whole hold and sweep, not the last half second.
@@ -190,7 +191,20 @@ namespace RDR2Coop.Mod
 
             var s = _interp.Sample(now);
             // What the real path does before Follow: the gun in their hand, so it can aim and fire here.
-            if (s.Weapon != _appliedWeapon && _puppet.ShowWeapon(s.Weapon, now)) _appliedWeapon = s.Weapon;
+            // Like the partner path, it also gives the gun back when the game has dropped it: a copy that
+            // lost its Lancaster stayed empty-handed while the state still named it, and aim was skipped.
+            uint hand = Peds.CurrentWeapon(_puppet.Handle);
+            bool disarmed = (WEAPON.IS_WEAPON_A_GUN(s.Weapon) || WEAPON.IS_WEAPON_BOW(s.Weapon)) && now - _weaponTryMs > 1000
+                && !WEAPON.IS_WEAPON_A_GUN(hand) && !WEAPON.IS_WEAPON_BOW(hand);
+            if (s.Weapon != _appliedWeapon || disarmed)
+            {
+                _weaponTryMs = now;
+                if (_puppet.ShowWeapon(s.Weapon, now))
+                {
+                    _appliedWeapon = s.Weapon;
+                    if (disarmed) CoopScript.Log($"echo: stand-in had lost {s.Weapon:X8} (held {hand:X8}); given again");
+                }
+            }
             _puppet.Follow(s, now, 0);
             Measure(me, s, now, dt);
         }
@@ -205,6 +219,7 @@ namespace RDR2Coop.Mod
             var at = CoopScript.ToGame(here + _offset);
             _puppet = Puppet.Spawn(ENTITY.GET_ENTITY_MODEL(me.Handle), ENTITY.GET_ENTITY_MODEL(me.Handle), at, me.Heading, "echo");
             _appliedWeapon = 0;
+            _weaponTryMs = 0;
             _copyShots = 0;
             if (_puppet != null)
             {
@@ -337,6 +352,7 @@ namespace RDR2Coop.Mod
             _shotsAt = -1;
             _weaponAt = 0;
             _appliedWeapon = 0;
+            _weaponTryMs = 0;
             _copyShots = 0;
             _offset = new Vec3(0, 0, 0);
             PartCount = EventCount = 0;
