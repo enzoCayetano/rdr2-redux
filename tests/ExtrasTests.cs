@@ -108,9 +108,14 @@ static class ExtrasTests
         var cache = new PartCache();
         var hp = MakeHealth(80, false);
         check(cache.Due(0x1001, PartKind.Health, hp, 0), "cache: the first one goes");
-        check(!cache.Due(0x1001, PartKind.Health, hp, 1000), "cache: an unchanged part waits");
+        check(cache.Due(0x1001, PartKind.Health, hp, 50) && cache.Due(0x1001, PartKind.Health, hp, 100),
+            "cache: a change rides the next two packets, so one lost packet does not hold it back");
+        check(!cache.Due(0x1001, PartKind.Health, hp, 150), "cache: an unchanged part waits");
         check(cache.Due(0x1001, PartKind.Health, hp, 2000), "cache: the heartbeat sends it again");
-        check(cache.Due(0x1001, PartKind.Health, MakeHealth(79, false), 2100), "cache: a change goes at once");
+        var lower = MakeHealth(79, false);
+        check(cache.Due(0x1001, PartKind.Health, lower, 2100), "cache: a change goes at once");
+        check(cache.Due(0x1001, PartKind.Health, lower, 2150) && cache.Due(0x1001, PartKind.Health, lower, 2200)
+              && !cache.Due(0x1001, PartKind.Health, lower, 2250), "cache: a second change restarts the repeats");
         check(cache.Due(0x1001, PartKind.Transform, MakeTransform(origin, 1f), 2101), "cache: a fast part goes every time");
         check(cache.Due(0x1001, PartKind.Transform, MakeTransform(origin, 1f), 2102), "cache: an unchanged fast part goes again, so a loss is made up");
         check(cache.Due(0x1001, PartKind.Transform, MakeTransform(origin, 1f), 2103), "cache: and again on the next packet");

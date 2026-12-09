@@ -23,6 +23,12 @@ namespace RDR2Coop.Net
                 default: return 2000;
             }
         }
+
+        /// <summary>
+        /// How many packets a change rides. One lost packet would otherwise hold it back until the next
+        /// heartbeat, which a peer sees as a delayed pose or health bar.
+        /// </summary>
+        public const int ChangeRepeats = 3;
     }
 
     /// <summary>What was last sent for each entity's part, so only changes go out.</summary>
@@ -32,6 +38,7 @@ namespace RDR2Coop.Net
         {
             public byte[] Body;
             public long At;
+            public int Repeats;   // packets this change still rides
         }
 
         readonly Dictionary<int, Slot> _sent = new Dictionary<int, Slot>();
@@ -40,13 +47,20 @@ namespace RDR2Coop.Net
         public bool Due(ushort entity, PartKind kind, byte[] body, long now)
         {
             int key = (entity << 8) | (int)kind;
-            if (_sent.TryGetValue(key, out Slot slot))
+            if (_sent.TryGetValue(key, out Slot slot) && Same(slot.Body, body))
             {
-                bool changed = !Same(slot.Body, body);
-                int hb = PartRates.HeartbeatMs(kind);
-                if (!changed && now - slot.At < hb) return false;   // 0: every packet, so a loss is made up at once
+                if (slot.Repeats > 0)
+                {
+                    slot.Repeats--;
+                    _sent[key] = slot;
+                    return true;                      // a change rides ChangeRepeats packets in all
+                }
+                if (now - slot.At < PartRates.HeartbeatMs(kind)) return false;   // 0: every packet, so a loss is made up at once
+                slot.At = now;
+                _sent[key] = slot;
+                return true;
             }
-            _sent[key] = new Slot { Body = body, At = now };
+            _sent[key] = new Slot { Body = body, At = now, Repeats = PartRates.ChangeRepeats - 1 };
             return true;
         }
 
