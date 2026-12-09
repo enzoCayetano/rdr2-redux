@@ -30,6 +30,7 @@ static partial class NetTests
         Run("draw/holster cue: one order per change, stale events still, the state last", () => WeaponCueTests.Run(Check));
         Run("draw/holster play: shown when the swap task ran or the gun arrived at an animation's pace", () => WeaponPlayTests.Run(Check));
         Run("weapon slots: the four carry points as a bit mask", () => WeaponSlotsTests.Run(Check));
+        Run("hat watch: knocked off and back on, a wardrobe change plays nothing", () => HatWatchTests.Run(Check));
         Run("NPC copies: trap health floor, fresh spawn after repeated deaths", CopyHealthRules);
         Run("world gate: no spawning while the story swaps or a loading screen is up", () => WorldGateTests.Run(Check));
         Run("stand-in missed after a load or a model change is made again", () => StandInRulesTests.Run(Check));
