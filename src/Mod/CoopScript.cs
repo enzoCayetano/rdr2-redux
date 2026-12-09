@@ -26,6 +26,7 @@ namespace RDR2Coop.Mod
         sealed class Remote
         {
             public Interpolator Interp;
+            public JitterBuffer Jitter;    // how far in the past this peer's stream is drawn
             public Puppet Puppet;
             public int FarBlip;            // their marker while too far for a puppet
             public long FarBlipMs;
@@ -596,6 +597,8 @@ namespace RDR2Coop.Mod
             _link.StateReceived += (from, s, extras, at) =>
             {
                 var r = RemoteFor(from);
+                r.Jitter.Push(at, false);
+                r.Interp.DelayMs = (int)r.Jitter.DelayMs;   // the fixed 70 ms is where the peer's jitter starts
                 if (!r.Interp.Push(s, at)) return;
                 r.Last = s;
                 r.HasLast = true;
@@ -886,7 +889,7 @@ namespace RDR2Coop.Mod
         Remote RemoteFor(byte id)
         {
             if (!_remotes.TryGetValue(id, out var r))
-                _remotes[id] = r = new Remote { Interp = new Interpolator(_smoothingMs) };
+                _remotes[id] = r = new Remote { Interp = new Interpolator(_smoothingMs), Jitter = new JitterBuffer() };
             return r;
         }
 

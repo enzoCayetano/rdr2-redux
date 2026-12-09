@@ -388,7 +388,8 @@ namespace RDR2Coop.Mod
                         }
                         j.Key("cutsceneHidden").Bool(r.CutsceneHid);
                         j.Key("parts").Num(r.PartCount).Key("events").Num(r.EventCount)
-                         .Key("selfNetId").Num(r.Extras?.SelfId ?? 0);
+                         .Key("selfNetId").Num(r.Extras?.SelfId ?? 0)
+                         .Key("bufferMs").Num(r.Interp.DelayMs).Key("jitterMs").Num(r.Jitter?.JitterMs ?? 0f, "0.#");
                     }
                     j.End();
                 }
