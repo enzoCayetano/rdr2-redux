@@ -225,19 +225,20 @@ namespace RDR2Coop.Mod
                 standing = false;
                 return 0;
             }
-            var ahead = CoopScript.ToGame(position + velocity * SteerRule.LeadSeconds(speed, gap));
+            var ahead = CoopScript.ToGame(position + velocity * SteerRule.LeadSeconds(speed));
             TASK.TASK_GO_STRAIGHT_TO_COORD(ped, ahead, SteerRule.Blend(speed, gap), -1, heading, 0.2f, 0);
             standing = false;
             return now;
         }
 
-        // A fraction of the remaining gap, applied to the position on top of the walk task. Off when the copy
-        // is close enough to leave alone, or far enough that the order and snap rules should do the work.
+        // A fraction of the remaining gap, applied to the position on top of the walk task, tapered so the
+        // correction hands over to the order and snap rules instead of switching on and off at a line (a
+        // hard edge made the copy jump between 0.3 and 5.2 m/s as the gap crossed it).
         static void Correct(int ped, Vector3 target, float gap)
         {
-            if (gap < 0.2f || gap > 2f) return;
+            if (gap < 0.15f || gap > 2.5f) return;
+            float k = gap <= 0.6f ? 0.12f : 0.12f * (2.5f - gap) / 1.9f;
             var p = Position(ped);
-            float k = 0.12f;
             float dx = (target.X - p.X) * k, dy = (target.Y - p.Y) * k;
             float len = (float)System.Math.Sqrt(dx * dx + dy * dy);
             if (len < 0.001f) return;

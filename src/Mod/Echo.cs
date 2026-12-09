@@ -126,8 +126,8 @@ namespace RDR2Coop.Mod
         {
             var tape = EchoTape.Load(TapePath);
             if (tape.Frames.Count == 0) { CoopScript.Log($"echo: no recording at {TapePath}"); return false; }
-            _tape.Frames.Clear();
-            _tape.Frames.AddRange(tape.Frames);
+            _tape.Clear();
+            foreach (var f in tape.Frames) _tape.Add(f.DtMs, f.Packet);
             _recording = false;
             _replaying = true;
             _tapeAt = 0;

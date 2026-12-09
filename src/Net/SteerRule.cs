@@ -37,17 +37,14 @@ namespace RDR2Coop.Net
         }
 
         /// <summary>
-        /// How far ahead to aim, in seconds. The copy loses ground every time its move is ordered again, and
-        /// a point that lands on or behind it makes the task complete and the ped stop (measured: a stalled
-        /// copy at 0.1 m/s with a 25 ms old order). So the point always keeps at least half a metre in front
-        /// of the copy, whatever the gap. Zero on a stop, so it walks to them and not past them.
+        /// How far ahead to aim, in seconds. Small and fixed: a lead that grows with the gap makes the copy
+        /// leapfrog (measured: gap 2.0-3.0 m with the copy at 0.3-5.2 m/s and the partner at 1.4). The
+        /// position correction is what holds it on the target; the task only has to keep it walking.
+        /// Zero on a stop, so it walks to them and not past them.
         /// </summary>
-        public static float LeadSeconds(float targetSpeed, float gap)
+        public static float LeadSeconds(float targetSpeed)
         {
-            if (targetSpeed < StillSpeed) return 0f;
-            float metres = gap + 0.5f;                 // room to walk before the point is reached
-            float seconds = metres / targetSpeed;
-            return seconds < 0.3f ? 0.3f : seconds;
+            return targetSpeed < StillSpeed ? 0f : 0.15f;
         }
 
         /// <summary>
@@ -59,7 +56,7 @@ namespace RDR2Coop.Net
         {
             if (gap >= FarGap) return 3f;   // catching up on a real gap: do not dawdle at a walk
             float band = targetSpeed > 5.5f ? 3f : targetSpeed > 2.2f ? 2f : 1f;
-            float blend = band + gap / 1.5f;
+            float blend = band + gap / 3f;
             return blend > 3f ? 3f : blend;
         }
     }

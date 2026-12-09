@@ -24,25 +24,19 @@ static class SteerRuleTests
         check(SteerRule.Decide(8f, 1.4f, 1.4f, true) == SteerAct.Retask, "steer: eight metres in view still runs");
         check(SteerRule.Decide(8.01f, 1.4f, 1.4f, true) == SteerAct.Snap, "steer: past eight metres it is put there");
 
-        // The lead: nothing on a stop; while they move, the point stays at least half a metre in front of
-        // the copy, so the ordered task never lands on it and stops it dead.
-        check(SteerRule.LeadSeconds(0f, 0.5f) == 0f, "lead: standing still aims at them, not past them");
-        check(Near(SteerRule.LeadSeconds(1.4f, 0.4f), 0.9f / 1.4f), "lead: the gap plus half a metre, in seconds");
-        check(SteerRule.LeadSeconds(10f, 0.4f) == 0.3f, "lead: never less than a third of a second");
-        bool room = true;
-        foreach (float g in new[] { 0f, 0.2f, 0.4f, 1f, 2.9f })
-            foreach (float v in new[] { 0.4f, 1.4f, 3f, 9f })
-                if (v * SteerRule.LeadSeconds(v, g) - g < 0.5f - 0.001f) room = false;
-        check(room, "lead: half a metre of walking room in front of the copy, at every gap and speed");
-        check(SteerRule.LeadSeconds(0f, 2f) == 0f, "lead: the stop sample aims exactly at them");
+        // The lead: nothing on a stop, and a small fixed one while they move. It must not grow with the gap:
+        // that made the copy leapfrog past the target and back (measured, from a replay: gap 2.0-3.0 m with
+        // the copy at 0.3-5.2 m/s and the partner at 1.4).
+        check(SteerRule.LeadSeconds(0f) == 0f, "lead: standing still aims at them, not past them");
+        check(SteerRule.LeadSeconds(1.4f) == 0.15f, "lead: a walk leads by a small fixed amount");
+        check(SteerRule.LeadSeconds(10f) == 0.15f, "lead: and so does a sprint");
 
         // The gait rises with the gap instead of stepping, or it flip-flops every time the gap crosses a
         // step: measured on the copy as 0.7 -> 2.3 -> 0.5 m/s while the partner walked at a steady 1.4.
         check(Near(SteerRule.Blend(1.4f, 0f), 1f), "blend: on their heels a walk");
-        check(Near(SteerRule.Blend(1.4f, 0.3f), 1.2f), "blend: a third of the way to a run at 0.3 m");
-        check(Near(SteerRule.Blend(1.4f, 1.5f), 2f), "blend: a full gait up at a metre and a half");
+        check(Near(SteerRule.Blend(1.4f, 0.3f), 1.1f), "blend: a tenth up at 0.3 m");
         check(SteerRule.Blend(1.4f, 0.6f) > SteerRule.Blend(1.4f, 0.2f), "blend: more gap, more pace");
-        check(Near(SteerRule.Blend(3f, 0.3f), 2.2f), "blend: a jog keeps its run");
+        check(Near(SteerRule.Blend(3f, 0.3f), 2.1f), "blend: a jog keeps its run");
         check(SteerRule.Blend(10f, 0.3f) == 3f, "blend: a sprint is a sprint");
         check(SteerRule.Blend(1.4f, 3f) == 3f, "blend: a far gap sprints whatever their speed");
         check(SteerRule.Blend(10f, 2.9f) == 3f, "blend: nothing goes past a sprint");
