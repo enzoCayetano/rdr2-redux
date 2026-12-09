@@ -11,7 +11,11 @@ namespace RDR2Coop.Net
 
     public sealed class DriftStats
     {
-        public const int Window = 128;      // about 6 s of samples at 20 Hz
+        /// <summary>
+        /// Every sample since the counters were reset (about 16 minutes at 20 Hz), not a short window: a
+        /// window of 128 frames covered barely two seconds, so a walking run was judged on its last stretch.
+        /// </summary>
+        public const int Window = 20000;
         public const int SettleMs = 1000;   // how long after the target stops still counts as settling
 
         sealed class Ring

@@ -13,9 +13,10 @@ static class DriftTests
 
         // A window holds the newest samples only.
         var w = new DriftStats();
-        w.Add(99f, 2f, 0);
-        for (int i = 0; i < DriftStats.Window; i++) w.Add(1f, 2f, 50 + i * 50);
-        check(w.P95(DriftPhase.Moving) == 1f && w.Max(DriftPhase.Moving) == 1f, "drift: the old peak rolls out of the window");
+        w.Add(9f, 2f, 0);
+        for (int i = 0; i < 5000; i++) w.Add(1f, 2f, 50 + i * 50);
+        check(w.Max(DriftPhase.Moving) == 9f && w.Count(DriftPhase.Moving) == 5001,
+            "drift: an early bad stretch is still counted 4 minutes later");
 
         // Phases: walking, then settling for a second after the target stops, then still.
         var p = new DriftStats();

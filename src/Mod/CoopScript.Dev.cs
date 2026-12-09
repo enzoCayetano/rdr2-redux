@@ -491,6 +491,9 @@ namespace RDR2Coop.Mod
                 if (what == "on") { Echo.On = true; Log("echo: on"); return true; }
                 if (what == "off") { _echo.Clear(); Echo.On = false; Log("echo: off"); return true; }
                 if (what == "reset") { _echo.Reset(); return true; }
+                if (what == "rec") { _echo.StartRecording(); return true; }
+                if (what == "save") { _echo.SaveRecording(); return true; }
+                if (what == "play") { _echo.StartReplay(_clock.ElapsedMilliseconds); return true; }
                 return false;
             }
             if (verb != "netsim") return false;

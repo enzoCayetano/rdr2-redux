@@ -24,7 +24,7 @@ namespace RDR2Coop.Mod
         readonly List<byte[]> _arrived = new List<byte[]>();
         Puppet _puppet;
         Vec3 _offset;
-        long _spawnMs, _lastTickMs, _downedMs, _downedHeldMs, _aimLogMs;
+        long _spawnMs, _lastTickMs, _downedMs, _downedHeldMs, _aimLogMs, _driftAt;
         int _shotsAt = -1, _copyShots;
         uint _weaponAt, _appliedWeapon;
 
@@ -63,22 +63,73 @@ namespace RDR2Coop.Mod
         public int ShotsSent, ShotsShown, WeaponChanges;
         public int BufferMs { get { return _interp.DelayMs; } }
 
+        readonly EchoTape _tape = new EchoTape();
+        bool _recording, _replaying;
+        int _tapeAt;
+        long _recMs, _tapeStart;
+        public const string TapePath = "scripts\\RDR2Coop.echotape";
+
         public void Push(PlayerState s, StateExtras extras, long now)
         {
-            if (!On) return;
+            if (!On || _replaying) return;   // a replay drives the copy instead
             var moved = s;
             moved.Position = s.Position + _offset;
             moved.MountPosition = s.MountPosition + _offset;
             moved.AimAt = s.AimAt + _offset;   // the copy aims at the spot we aim at, not one a metre to the side
+            byte[] bytes;
             if (extras != null)
             {
                 var origin = extras.Origin;
-                try { extras.Origin = origin + _offset; _net.Send(Protocol.State(moved, extras), now); }
+                try { extras.Origin = origin + _offset; bytes = Protocol.State(moved, extras); }
                 finally { extras.Origin = origin; }   // the shared object is also what the real peers get
             }
-            else _net.Send(Protocol.State(moved), now);
+            else bytes = Protocol.State(moved);
+            if (_recording)
+            {
+                _tape.Add((int)(now - _recMs), bytes);
+                _recMs = now;
+            }
+            _net.Send(bytes, now);
             Sends++;
         }
+
+        /// <summary>Starts recording every packet the echo sends, from now.</summary>
+        public void StartRecording()
+        {
+            _tape.Clear();
+            _recording = true;
+            _replaying = false;
+            _recMs = 0;
+            CoopScript.Log("echo: recording every packet it sends; 'echo save' writes the walk");
+        }
+
+        public void SaveRecording()
+        {
+            if (_tape.Frames.Count == 0) { CoopScript.Log("echo: nothing recorded yet"); return; }
+            _recording = false;
+            _tape.Save(TapePath);
+            CoopScript.Log($"echo: recorded {_tape.Frames.Count} packets over {_tape.EndMs / 1000.0:0.0} s in {TapePath}");
+        }
+
+        /// <summary>Plays the recorded walk into the copy again. False when there is nothing to play.</summary>
+        public bool StartReplay(long now)
+        {
+            var tape = EchoTape.Load(TapePath);
+            if (tape.Frames.Count == 0) { CoopScript.Log($"echo: no recording at {TapePath}"); return false; }
+            _tape.Frames.Clear();
+            _tape.Frames.AddRange(tape.Frames);
+            _recording = false;
+            _replaying = true;
+            _tapeAt = 0;
+            _tapeStart = now;
+            CoopScript.Log($"echo: replaying {_tape.Frames.Count} packets over {_tape.EndMs / 1000.0:0.0} s");
+            return true;
+        }
+
+        public bool Recording { get { return _recording; } }
+        public bool Replaying { get { return _replaying; } }
+        public int TapeFrames { get { return _tape.Frames.Count; } }
+        public int TapeEndMs { get { return _tape.EndMs; } }
 
         /// <summary>Every frame: deliver what arrived, then drive the stand-in from it.</summary>
         public void Tick(Ped me, long now)
@@ -87,6 +138,15 @@ namespace RDR2Coop.Mod
             _interp.BySenderTime = Puppet.NewPlayback;   // the ini is read after this object exists
             float dt = _lastTickMs == 0 ? 0f : now - _lastTickMs;
             _lastTickMs = now;
+
+            if (_replaying)
+            {
+                // The recorded walk goes out through the same simulated link, so latency, jitter and loss
+                // are the same as for a live run.
+                while (_tapeAt < _tape.Frames.Count && _tape.Frames[_tapeAt].Ms <= now - _tapeStart)
+                    _net.Send(_tape.Frames[_tapeAt++].Packet, now);
+                if (_tapeAt >= _tape.Frames.Count) { _replaying = false; CoopScript.Log("echo: replay finished"); }
+            }
 
             _net.Pump(now, _arrived);
             foreach (var bytes in _arrived)
@@ -147,7 +207,7 @@ namespace RDR2Coop.Mod
             float dx = _puppet.Position.X - target.X;
             float dy = _puppet.Position.Y - target.Y;
             Drift = (float)Math.Sqrt(dx * dx + dy * dy);
-            _drift.Add(Drift, s.Velocity.Length, now);
+            if (now - _driftAt >= 50) { _driftAt = now; _drift.Add(Drift, s.Velocity.Length, now); }   // 20 Hz, as the window assumes
 
             // Shots: what we counted against the bullets that left the copy's gun.
             if (_shotsAt < 0) _shotsAt = s.Shots;
@@ -241,7 +301,7 @@ namespace RDR2Coop.Mod
 
         public void Reset()
         {
-            _drift.Clear(); AimErrorMaxDeg = 0f; ShotsSent = ShotsShown = 0; WeaponChanges = 0;
+            _drift.Clear(); _driftAt = 0; AimErrorMaxDeg = 0f; ShotsSent = ShotsShown = 0; WeaponChanges = 0;
             Sends = Arrivals = PartCount = EventCount = 0; _downedMs = _downedHeldMs = 0;
             _aimEndToEnd.Clear(); _aimPlayback.Clear();
             CoopScript.Log("echo: counters reset");
