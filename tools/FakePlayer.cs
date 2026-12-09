@@ -465,7 +465,7 @@ static class FakePlayer
                 "long=" + ToolUtil.Joaat("weapon_repeater_carbine"), "crew=2"));
             Console.WriteLine($"sent a far-away ambush plan to {guest.Name}; waiting for the outcome");
         };
-        link.StateReceived += (from, s, t) =>
+        link.StateReceived += (from, s, extras, t) =>
         {
             control?.RecordState(from, s);
             if (control != null && from != control.Anchor(link)) return;

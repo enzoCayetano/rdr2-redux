@@ -17,6 +17,8 @@ namespace RDR2Coop.Mod
         static bool _wasShooting;
         static int _counted;     // diagnostics: shots counted since the last log line
         static long _loggedMs;
+        /// <summary>The game entity we are locked on to or free-aiming at (0: none), for the aim part.</summary>
+        public static int LastTarget;
 
         // Every frame: IS_PED_SHOOTING is true only around the frame a shot leaves.
         public static void CountShots(int me, long now)
@@ -40,6 +42,7 @@ namespace RDR2Coop.Mod
         {
             if (!Visuals.Aiming) return;
             s.Shots = _shots;
+            LastTarget = 0;
             if (s.Weapon == 0) return;   // aiming empty-handed only picks someone to talk to
             // The gun is being reloaded: their stand-in plays the reload (Puppet.ShowReload). Sent while
             // not aiming too, since a reload usually happens with the gun down.
@@ -47,10 +50,11 @@ namespace RDR2Coop.Mod
             if (ped != 0 && WEAPON.IS_WEAPON_A_GUN(s.Weapon) && PED.IS_PED_RELOADING(ped)) s.Pose |= PoseFlags.Reloading;
             int player = Game.Player.Handle;
             bool locked = PLAYER.IS_PLAYER_TARGETTING_ANYTHING(player);
-            if (!locked && !PLAYER.IS_PLAYER_FREE_AIMING(player)) return;
+            if (!locked && !PLAYER.IS_PLAYER_FREE_AIMING(player)) { LastTarget = 0; return; }
             s.Pose |= PoseFlags.Aiming;
             int target = 0;
             bool on = locked ? PLAYER.GET_PLAYER_TARGET_ENTITY(player, &target) : PLAYER.GET_ENTITY_PLAYER_IS_FREE_AIMING_AT(player, &target);
+            LastTarget = on && Peds.Exists(target) ? target : 0;
             s.AimAt = on && Peds.Exists(target) ? CoopScript.ToNet(Peds.Position(target))
                     : Aim.Along(CoopScript.ToNet(CAM.GET_GAMEPLAY_CAM_COORD()), CoopScript.ToNet(CAM.GET_GAMEPLAY_CAM_ROT(2)));
             // The "target" can be our own horse or wagon (aiming from the saddle or a seat): that's a point on

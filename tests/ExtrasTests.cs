@@ -1,0 +1,142 @@
+// The blocks behind a State packet's fixed fields (plan step 3.2): parts, events, and an older reader
+// that knows none of them.
+// Pure, so the tests run without the game; src/Net/StateExtras.cs and PartCache.cs use them.
+using System;
+using RDR2Coop.Net;
+
+static class ExtrasTests
+{
+    public static void Run(Action<bool, string> check)
+    {
+        var s = new PlayerState
+        {
+            Seq = 7, TimeMs = 1234, Flags = StateFlags.Mounted, PedModel = 0x12345,
+            Position = new Vec3(-283f, 790f, 118f), Heading = 90f, Velocity = new Vec3(0f, 1f, 0f),
+            Weapon = 0x28A56A2A, Health = 200, Honor = 3,
+        };
+        var origin = new Vec3(-283f, 790f, 118f);
+        var x = new StateExtras { SelfId = 0x1001, Origin = origin };
+        AddPart(x, 0x1001, PartKind.Transform, MakeTransform(origin, 90f));
+        AddPart(x, 0x1002, PartKind.Transform, MakeTransform(origin + new Vec3(1f, 0, 0), 45f));
+        AddPart(x, 0x1001, PartKind.Aim, MakeAim(10.3f, -4.2f));
+        AddPart(x, 0x1001, PartKind.Health, MakeHealth(78, true));
+        AddPart(x, 0x1001, PartKind.Weapon, MakeWeapon(0x28A56A2A, true));
+        AddPart(x, 0x1001, PartKind.Looks, MakeLooks(0x12345, 0x999));
+        AddPart(x, 0x1001, PartKind.Ride, MakeRide(0x1002, 0));
+        for (int i = 1; i <= 8; i++)
+            x.Events.Add(new EventBlob
+            {
+                Seq = (uint)i,
+                Payload = SyncEventCodec.Write(new SyncEvent
+                {
+                    Kind = SyncEventKind.Shot, Entity = 0x1001, Weapon = 0x28A56A2A,
+                    Origin = origin, Direction = new Vec3(0f, 1f, 0f), TimeMs = 500 + i,
+                }),
+            });
+
+        var full = Protocol.State(s, x);
+        var plain = Protocol.State(s);
+        check(full.Length > plain.Length, "extras: the packet grows with its blocks");
+        check(full.Length <= Protocol.WorldPartBudget, $"extras: all parts and eight shots stay under the cap ({full.Length} bytes)");
+
+        // A newer reader: every part and event comes back.
+        var got = Protocol.Read(full, full.Length);
+        check(got != null && got.Extras != null, "extras: the block is read");
+        check(got.Extras.SelfId == 0x1001, "extras: the sender's own net id");
+        check(got.Extras.Parts.Count == 7, "extras: seven parts");
+        check(got.Extras.Events.Count == 8, "extras: eight events");
+        check(got.State.Position.X == -283f && got.State.Weapon == 0x28A56A2A && got.State.Health == 200,
+            "extras: the fixed fields survive the blocks");
+
+        byte[] body;
+        check(got.Extras.TryPart(0x1002, PartKind.Transform, out body), "extras: the horse's transform is there");
+        TransformPart horse;
+        PartCodec.Read(body, 0, origin, out horse);
+        check(Math.Abs(horse.X - (-282f)) <= 0.01f && Math.Abs(horse.Heading - 45f) <= 0.5f, "extras: a part keeps its values");
+
+        check(got.Extras.TryPart(0x1001, PartKind.Aim, out body), "extras: aim");
+        AimPart aim;
+        PartCodec.Read(body, 0, out aim);
+        check(Math.Abs(aim.Yaw - 10.5f) < 0.01f && Math.Abs(aim.Pitch + 4.0f) <= 0.5f, "extras: aim angles survive the block");
+
+        SyncEvent shot;
+        check(SyncEventCodec.TryRead(got.Extras.Events[3].Payload, out shot) && shot.Kind == SyncEventKind.Shot
+              && shot.Entity == 0x1001 && shot.TimeMs == 504, "extras: an event payload survives");
+        check(Math.Abs(shot.Direction.Y - 1f) < 0.001f, "extras: the shot direction survives");
+
+        // An older reader stops at the end of the fixed fields and ignores the rest.
+        var old = Protocol.Read(full, plain.Length);
+        check(old != null && old.Extras == null, "extras: a reader without the block sees none");
+        check(old.State.Position.X == -283f && old.State.Weapon == 0x28A56A2A && old.State.ActState == 0,
+            "extras: it reads the same fields an old build wrote");
+
+        // A garbled block costs the blocks, never the state.
+        var broken = (byte[])full.Clone();
+        broken[plain.Length] = 0x00;   // the block marker
+        var either = Protocol.Read(broken, broken.Length);
+        check(either != null && either.Extras == null && either.State.Seq == 7, "extras: a bad marker keeps the state");
+
+        // Parts go out on change, and again on their heartbeat.
+        var cache = new PartCache();
+        var hp = MakeHealth(80, false);
+        check(cache.Due(0x1001, PartKind.Health, hp, 0), "cache: the first one goes");
+        check(!cache.Due(0x1001, PartKind.Health, hp, 1000), "cache: an unchanged part waits");
+        check(cache.Due(0x1001, PartKind.Health, hp, 2000), "cache: the heartbeat sends it again");
+        check(cache.Due(0x1001, PartKind.Health, MakeHealth(79, false), 2100), "cache: a change goes at once");
+        check(cache.Due(0x1001, PartKind.Transform, MakeTransform(origin, 1f), 2101), "cache: a fast part goes every time");
+        check(!cache.Due(0x1001, PartKind.Transform, MakeTransform(origin, 1f), 2102), "cache: but only when it changed");
+        cache.Forget(0x1001);
+        check(cache.Due(0x1001, PartKind.Health, hp, 2103), "cache: a forgotten entity starts again");
+    }
+
+    static void AddPart(StateExtras x, ushort entity, PartKind kind, byte[] body) =>
+        x.Parts.Add(new PartBlob { Entity = entity, Kind = kind, Body = body });
+
+    static byte[] MakeTransform(Vec3 at, float heading)
+    {
+        var p = TransformPart.From(at.X, at.Y, at.Z, 0f, 1f, 0f, heading, 0);
+        var body = new byte[PartCodec.Size(PartKind.Transform)];
+        PartCodec.Write(body, 0, PartKind.Transform, ref p, new Vec3(-283f, 790f, 118f));
+        return body;
+    }
+
+    static byte[] MakeAim(float yaw, float pitch)
+    {
+        var p = AimPart.From(yaw, pitch, 0, true, true);
+        var body = new byte[PartCodec.Size(PartKind.Aim)];
+        PartCodec.Write(body, 0, PartKind.Aim, ref p);
+        return body;
+    }
+
+    static byte[] MakeHealth(int percent, bool downed)
+    {
+        var p = HealthPart.From(percent, downed, false, false, downed);
+        var body = new byte[PartCodec.Size(PartKind.Health)];
+        PartCodec.Write(body, 0, PartKind.Health, ref p);
+        return body;
+    }
+
+    static byte[] MakeWeapon(uint inHand, bool reloading)
+    {
+        var p = WeaponPart.From(inHand, 0, reloading);
+        var body = new byte[PartCodec.Size(PartKind.Weapon)];
+        PartCodec.Write(body, 0, PartKind.Weapon, ref p);
+        return body;
+    }
+
+    static byte[] MakeLooks(uint model, uint outfit)
+    {
+        var p = LooksPart.From(model, outfit, true, false, false);
+        var body = new byte[PartCodec.Size(PartKind.Looks)];
+        PartCodec.Write(body, 0, PartKind.Looks, ref p);
+        return body;
+    }
+
+    static byte[] MakeRide(ushort mount, int seat)
+    {
+        var p = RidePart.From(mount, seat);
+        var body = new byte[PartCodec.Size(PartKind.Ride)];
+        PartCodec.Write(body, 0, PartKind.Ride, ref p);
+        return body;
+    }
+}

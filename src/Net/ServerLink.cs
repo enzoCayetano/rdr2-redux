@@ -52,7 +52,7 @@ namespace RDR2Coop.Net
         public event Action Joined;
         public event Action<string> Disconnected;
         public event Action RosterChanged;
-        public event Action<byte, PlayerState, long> StateReceived;
+        public event Action<byte, PlayerState, StateExtras, long> StateReceived;
         public event Action<byte, WorldSnapshot, long> WorldReceived;
         public event Action<byte, Hit> HitReceived;
         public event Action<byte, PartyMsg> PartyReceived;
@@ -274,6 +274,12 @@ namespace RDR2Coop.Net
 
         public void SendState(PlayerState s) { if (State == LinkState.Connected) Send(Protocol.State(s)); }
 
+        public void SendState(PlayerState s, StateExtras extras)
+        {
+            if (State != LinkState.Connected) return;
+            Send(extras == null ? Protocol.State(s) : Protocol.State(s, extras));
+        }
+
         public void SendWorld(WorldSnapshot w)
         {
             if (State != LinkState.Connected) return;
@@ -367,7 +373,7 @@ namespace RDR2Coop.Net
             }
 
             if (State != LinkState.Connected || p.From == 0 || p.From == MyId) return;
-            if (p.Type == PacketType.State) StateReceived?.Invoke(p.From, p.State, nowMs);
+            if (p.Type == PacketType.State) StateReceived?.Invoke(p.From, p.State, p.Extras, nowMs);
             else if (p.Type == PacketType.World && _assembler.Add(p.From, p.World, out var whole)) WorldReceived?.Invoke(p.From, whole, nowMs);
             else if (p.Type == PacketType.Hit && FirstTime(p.From, p.Hit.Seq)) HitReceived?.Invoke(p.From, p.Hit);
             else if (p.Type == PacketType.Party) PartyReceived?.Invoke(p.From, p.Party);

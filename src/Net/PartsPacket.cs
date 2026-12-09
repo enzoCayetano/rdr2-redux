@@ -30,40 +30,40 @@ namespace RDR2Coop.Net
         public const int MaxParts = 200;
 
         // Acks: count in byte 0, then one entry each. The spare entries and the origin follow.
-        public static int WriteHeader(byte[] buf, List<AckEntry> acks, Vec3 origin)
+        public static int WriteHeader(byte[] buf, int at, List<AckEntry> acks, Vec3 origin)
         {
             int n = acks == null ? 0 : Math.Min(acks.Count, MaxAcks);
-            buf[0] = (byte)n;
+            buf[at] = (byte)n;
             for (int i = 0; i < n; i++)
             {
-                int at = 1 + i * AckSize;
-                buf[at] = acks[i].Peer;
-                U32(buf, at + 1, acks[i].Seq);
+                int e = at + 1 + i * AckSize;
+                buf[e] = acks[i].Peer;
+                U32(buf, e + 1, acks[i].Seq);
             }
             for (int i = n; i < MaxAcks; i++)
             {
-                int at = 1 + i * AckSize;
-                buf[at] = 0;
-                U32(buf, at + 1, 0);
+                int e = at + 1 + i * AckSize;
+                buf[e] = 0;
+                U32(buf, e + 1, 0);
             }
-            int o = AckOffset;
+            int o = at + AckOffset;
             F32(buf, o, origin.X); F32(buf, o + 4, origin.Y); F32(buf, o + 8, origin.Z);
-            return HeaderSize;
+            return at + HeaderSize;
         }
 
         static int AckOffset { get { return 1 + MaxAcks * AckSize; } }
 
-        public static int ReadAckCount(byte[] buf) { return Math.Min((int)buf[0], MaxAcks); }
+        public static int ReadAckCount(byte[] buf, int at) { return Math.Min((int)buf[at], MaxAcks); }
 
-        public static AckEntry ReadAck(byte[] buf, int i)
+        public static AckEntry ReadAck(byte[] buf, int at, int i)
         {
-            int at = 1 + i * AckSize;
-            return new AckEntry { Peer = buf[at], Seq = GetU32(buf, at + 1) };
+            int e = at + 1 + i * AckSize;
+            return new AckEntry { Peer = buf[e], Seq = GetU32(buf, e + 1) };
         }
 
-        public static Vec3 ReadOrigin(byte[] buf)
+        public static Vec3 ReadOrigin(byte[] buf, int at)
         {
-            int o = AckOffset;
+            int o = at + AckOffset;
             return new Vec3(R32(buf, o), R32(buf, o + 4), R32(buf, o + 8));
         }
 

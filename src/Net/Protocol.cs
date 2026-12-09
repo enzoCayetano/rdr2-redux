@@ -251,6 +251,7 @@ namespace RDR2Coop.Net
         public byte MyId, HostId;
         public List<RosterEntry> Roster;
         public PlayerState State;
+        public StateExtras Extras;   // behind the fixed State fields; null from a peer that sends none
         public WorldSnapshot World;
         public Hit Hit;
         public PartyMsg Party;
@@ -278,6 +279,8 @@ namespace RDR2Coop.Net
         }
 
         public static byte[] State(PlayerState s) => Write(new Packet { Type = PacketType.State, State = s });
+
+        public static byte[] State(PlayerState s, StateExtras extras) => Write(new Packet { Type = PacketType.State, State = s, Extras = extras });
 
         public static byte[] Bye() => Write(new Packet { Type = PacketType.Bye });
 
@@ -387,6 +390,8 @@ namespace RDR2Coop.Net
                         break;
                     case PacketType.State:
                         WriteState(w, p.State);
+                        if (p.Extras != null)
+                            foreach (var block in StateExtrasCodec.Blocks(p.Extras)) w.Write(block);
                         break;
                     case PacketType.World:
                         var list = p.World.Entities ?? new List<EntityState>();
@@ -496,6 +501,7 @@ namespace RDR2Coop.Net
                             break;
                         case PacketType.State:
                             p.State = ReadState(r);
+                            p.Extras = StateExtrasCodec.TryDecode(r);   // absent from builds before the parts block
                             break;
                         case PacketType.Bye:
                             break;

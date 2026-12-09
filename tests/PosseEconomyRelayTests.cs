@@ -140,7 +140,7 @@ static partial class NetTests
             Link = link;
             ulong ticket = (ulong)Id << 32;
             Loot = new PosseLootLedger(Id, () => ++ticket);
-            Link.StateReceived += (from, state, at) => States[from] = state;
+            Link.StateReceived += (from, state, extras, at) => States[from] = state;
             Link.NoticeReceived += Receive;
         }
         public void Move(float x)

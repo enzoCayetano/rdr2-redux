@@ -20,6 +20,7 @@ static partial class NetTests
         Run("net ids, handover and the reliable event channel", () => SyncCoreTests.Run(Check));
         Run("timing and packet assembly for the state stream", () => StreamTests.Run(Check));
         Run("simulated link for the in-game echo check", () => NetSimTests.Run(Check));
+        Run("player parts and events behind a State packet", () => ExtrasTests.Run(Check));
         Run("aim angles: relative yaw, wrap and short-way blending", () => AimMathTests.Run(Check));        Run("NPC copies: trap health floor, fresh spawn after repeated deaths", CopyHealthRules);
         Run("world gate: no spawning while the story swaps or a loading screen is up", () => WorldGateTests.Run(Check));
         Run("stand-in missed after a load or a model change is made again", () => StandInRulesTests.Run(Check));
@@ -5349,7 +5350,7 @@ static partial class NetTests
         var hits = new System.Collections.Generic.List<(string, byte, Hit)>();
         foreach (var (l, n) in new[] { (a, "a"), (b, "b"), (c, "c") })
         {
-            l.StateReceived += (from, s, t) => states.Add((n, from));
+            l.StateReceived += (from, s, extras, t) => states.Add((n, from));
             l.WorldReceived += (from, w, t) => worlds.Add((n, from));
             l.HitReceived += (from, h) => hits.Add((n, from, h));
         }
@@ -5489,7 +5490,7 @@ static partial class NetTests
         Check(PumpUntil(() => a.Roster.Count == 2 && b.State == LinkState.Connected, a, b), "both in");
         PlayerState? seen = null;
         var hits = new System.Collections.Generic.List<Hit>();
-        b.StateReceived += (from, st, t) => seen = st;
+        b.StateReceived += (from, st, extras, t) => seen = st;
         b.HitReceived += (from, h) => hits.Add(h);
         var s = At(1, 5);
         s.Pose |= PoseFlags.FriendlyFire | PoseFlags.Aiming;
@@ -5540,7 +5541,7 @@ static partial class NetTests
         string aLost = null; int aJoined = 0, aStates = 0;
         a.Disconnected += r => aLost = r;
         a.Joined += () => aJoined++;
-        a.StateReceived += (from, s, t) => aStates++;
+        a.StateReceived += (from, s, extras, t) => aStates++;
         Check(PumpUntil(() => a.State == LinkState.Connected && b.State == LinkState.Connected && a.Roster.Count == 2 && b.Roster.Count == 2, a, b), "both in");
         Check(a.IAmHost, "a hosts");
         byte aId = a.MyId;

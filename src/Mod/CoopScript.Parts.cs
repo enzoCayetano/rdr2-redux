@@ -1,0 +1,201 @@
+// Our own state as parts and events (plan step 3.2): the owner side of the new sync core. The parts go
+// behind the fixed PlayerState fields of the same State packet, so nothing new has to be recognised by the
+// relay and an older reader simply stops before them.
+using System;
+using System.Collections.Generic;
+using RDR2;
+using RDR2.Math;
+using RDR2.Native;
+using RDR2Coop.Net;
+
+namespace RDR2Coop.Mod
+{
+    public partial class CoopScript
+    {
+        readonly NetEntities _entities = new NetEntities();   // net ids we own
+        readonly PartCache _parts = new PartCache();          // what was last sent, part by part
+        ushort _myNetId, _myHorseNetId;
+        uint _eventSeq;
+        uint _partsOutfit;                                    // our look's signature, from the look block
+        bool _netIdWarned;
+
+        StateExtras CaptureParts(Ped me, PlayerState s, long now)
+        {
+            if (_link == null) return null;
+            if (_myNetId == 0)
+            {
+                _myNetId = _entities.Add(_link.MyId, EntityKind.Ped, now);
+                if (_myNetId == 0 && !_netIdWarned)
+                {
+                    _netIdWarned = true;
+                    Log($"parts: no net id for player {_link.MyId} (a session id above {NetEntities.MaxOwners} has no room in one)");
+                }
+            }
+            if (_myNetId == 0) return null;
+
+            var x = new StateExtras { SelfId = _myNetId, Origin = s.Position };
+            AddTransform(x, _myNetId, s.Position, s.Velocity, s.Heading, (byte)(s.Mounted ? 1 : 0), now);
+            AddAim(x, me, s, now);
+            AddHealth(x, me, s, now);
+            AddWeapon(x, s, now);
+            AddLooks(x, s, now);
+            AddRide(x, s, now);
+            AddEvents(x, me, s, now);
+            return x;
+        }
+
+        void AddTransform(StateExtras x, ushort entity, Vec3 at, Vec3 velocity, float heading, byte state, long now)
+        {
+            var p = TransformPart.From(at.X, at.Y, at.Z, velocity.X, velocity.Y, velocity.Z, heading, state);
+            var body = new byte[PartCodec.Size(PartKind.Transform)];
+            PartCodec.Write(body, 0, PartKind.Transform, ref p, x.Origin);
+            Add(x, entity, PartKind.Transform, body, now);
+        }
+
+        void AddAim(StateExtras x, Ped me, PlayerState s, long now)
+        {
+            // The aim point is what we aim at or along the camera; the part keeps it as angles from our heading.
+            var eye = s.Position + new Vec3(0f, 0f, 1.5f);
+            var to = new Vec3(s.AimAt.X - eye.X, s.AimAt.Y - eye.Y, s.AimAt.Z - eye.Z);
+            float flat = (float)Math.Sqrt(to.X * to.X + to.Y * to.Y);
+            float yaw = flat < 0.01f ? s.Heading : (float)(Math.Atan2(-to.X, to.Y) * 180.0 / Math.PI);
+            float pitch = flat < 0.01f ? 0f : (float)(Math.Atan2(to.Z, flat) * 180.0 / Math.PI);
+            var p = AimPart.From(AimMath.ToRelative(s.Heading, yaw), pitch, TargetId(s.AimAt), (s.Pose & PoseFlags.Aiming) != 0, s.Weapon != 0);
+            var body = new byte[PartCodec.Size(PartKind.Aim)];
+            PartCodec.Write(body, 0, PartKind.Aim, ref p);
+            Add(x, _myNetId, PartKind.Aim, body, now);
+        }
+
+        // A target is only a net id for another player; anything else (an NPC, a spot on the ground) is
+        // angles alone until NPCs have ids in step 5.
+        readonly Dictionary<byte, ushort> _netIdOfPlayer = new Dictionary<byte, ushort>();   // from each peer's block
+
+        ushort TargetId(Vec3 aimAt)
+        {
+            int target = AimSender.LastTarget;
+            if (target == 0) return 0;
+            foreach (var kv in _remotes)
+                if (kv.Value.Puppet != null && kv.Value.Puppet.Exists && kv.Value.Puppet.Handle == target
+                    && _netIdOfPlayer.TryGetValue(kv.Key, out ushort id)) return id;
+            return 0;
+        }
+
+        void AddHealth(StateExtras x, Ped me, PlayerState s, long now)
+        {
+            int percent = s.Health * 100 / 255;
+            bool downed = (s.Flags & StateFlags.Downed) != 0;
+            bool dead = (s.Flags & StateFlags.Dead) != 0;
+            bool ragdoll = Peds.Exists(me.Handle) && PED.IS_PED_RAGDOLL(me.Handle);
+            var p = HealthPart.From(percent, downed, dead, ragdoll, downed);
+            var body = new byte[PartCodec.Size(PartKind.Health)];
+            PartCodec.Write(body, 0, PartKind.Health, ref p);
+            Add(x, _myNetId, PartKind.Health, body, now);
+        }
+
+        void AddWeapon(StateExtras x, PlayerState s, long now)
+        {
+            // The slot mask waits for a way to read the holsters (step 3.5): the hand and the reload are enough for now.
+            var p = WeaponPart.From(s.Weapon, 0, (s.Pose & PoseFlags.Reloading) != 0);
+            var body = new byte[PartCodec.Size(PartKind.Weapon)];
+            PartCodec.Write(body, 0, PartKind.Weapon, ref p);
+            Add(x, _myNetId, PartKind.Weapon, body, now);
+        }
+
+        void AddLooks(StateExtras x, PlayerState s, long now)
+        {
+            if (_partsOutfit == 0) return;   // the look block hasn't read our clothes yet
+            var p = LooksPart.From(s.PedModel, _partsOutfit, false, false, false);   // hat flags: step 3.6
+            var body = new byte[PartCodec.Size(PartKind.Looks)];
+            PartCodec.Write(body, 0, PartKind.Looks, ref p);
+            Add(x, _myNetId, PartKind.Looks, body, now);
+        }
+
+        void AddRide(StateExtras x, PlayerState s, long now)
+        {
+            if (!s.Mounted || s.MountModel == 0)
+            {
+                if (_myHorseNetId != 0)
+                {
+                    _entities.Remove(_myHorseNetId);
+                    _parts.Forget(_myHorseNetId);
+                    _myHorseNetId = 0;
+                }
+                var none = RidePart.From(0, 0);
+                var empty = new byte[PartCodec.Size(PartKind.Ride)];
+                PartCodec.Write(empty, 0, PartKind.Ride, ref none);
+                Add(x, _myNetId, PartKind.Ride, empty, now);
+                return;
+            }
+            if (_myHorseNetId == 0) _myHorseNetId = _entities.Add(_link.MyId, EntityKind.Horse, now);
+            if (_myHorseNetId == 0) return;
+            // The horse is its own entity with its own place; the part only says who is on it and where.
+            AddTransform(x, _myHorseNetId, s.MountPosition, s.Velocity, s.MountHeading, 1, now);
+            var p = RidePart.From(_myHorseNetId, 0);
+            var body = new byte[PartCodec.Size(PartKind.Ride)];
+            PartCodec.Write(body, 0, PartKind.Ride, ref p);
+            Add(x, _myNetId, PartKind.Ride, body, now);
+        }
+
+        // Shots and the weapon in the hand: what a frame-by-frame comparison can't tell from the state alone.
+        int _lastShotsSent = -1;
+        uint _lastWeaponSent;
+
+        void AddEvents(StateExtras x, Ped me, PlayerState s, long now)
+        {
+            if (_lastShotsSent < 0) _lastShotsSent = s.Shots;
+            int shots = Shots.NewShots(_lastShotsSent, s.Shots);
+            _lastShotsSent = s.Shots;
+            for (int i = 0; i < shots && i < 8; i++)
+            {
+                GunRay(me.Handle, out Vec3 from, out Vec3 dir);
+                if (dir.Length < 0.01f)
+                {
+                    var to = new Vec3(s.AimAt.X - s.Position.X, s.AimAt.Y - s.Position.Y, s.AimAt.Z - s.Position.Z - 1.5f);
+                    float len = to.Length;
+                    dir = len < 0.01f ? new Vec3(0f, 1f, 0f) : new Vec3(to.X / len, to.Y / len, to.Z / len);
+                }
+                AddEvent(x, new SyncEvent { Kind = SyncEventKind.Shot, Entity = _myNetId, Weapon = s.Weapon, Origin = from, Direction = dir, TimeMs = (int)now });
+            }
+            if (s.Weapon != _lastWeaponSent)
+            {
+                var kind = s.Weapon == 0 ? SyncEventKind.Holster : SyncEventKind.Draw;
+                if (_lastWeaponSent != 0 || s.Weapon != 0)
+                    AddEvent(x, new SyncEvent { Kind = kind, Entity = _myNetId, Weapon = s.Weapon, TimeMs = (int)now });
+                _lastWeaponSent = s.Weapon;
+            }
+        }
+
+        void AddEvent(StateExtras x, SyncEvent e) => x.Events.Add(new EventBlob { Seq = ++_eventSeq, Payload = SyncEventCodec.Write(e) });
+
+        void Add(StateExtras x, ushort entity, PartKind kind, byte[] body, long now)
+        {
+            if (_parts.Due(entity, kind, body, now)) x.Parts.Add(new PartBlob { Entity = entity, Kind = kind, Body = body });
+        }
+
+        // The barrel of the gun in a ped's hand: where it points and where the bullet leaves.
+        internal static bool GunRay(int ped, out Vec3 from, out Vec3 dir)
+        {
+            from = new Vec3(0, 0, 0); dir = new Vec3(0, 0, 0);
+            if (!Peds.Exists(ped)) return false;
+            int gun = WEAPON.GET_CURRENT_PED_WEAPON_ENTITY_INDEX(ped, 0);
+            if (!Peds.Exists(gun)) return false;
+            var fwd = ENTITY.GET_ENTITY_FORWARD_VECTOR(gun);
+            if (fwd.Length() < 0.1f) return false;
+            dir = ToNet(fwd);
+            int muzzle = ENTITY.GET_ENTITY_BONE_INDEX_BY_NAME(gun, "Gun_Muzzle");
+            from = muzzle >= 0 ? ToNet(ENTITY.GET_WORLD_POSITION_OF_ENTITY_BONE(gun, muzzle)) : ToNet(Peds.Position(ped));
+            return true;
+        }
+
+        void ResetParts()
+        {
+            _entities.Clear();
+            _parts.Clear();
+            _myNetId = _myHorseNetId = 0;
+            _eventSeq = 0;
+            _lastShotsSent = -1;
+            _lastWeaponSent = 0;
+            _netIdOfPlayer.Clear();
+        }
+    }
+}

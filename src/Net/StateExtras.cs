@@ -1,0 +1,177 @@
+// The extra blocks a State packet can carry behind its fixed fields (plan step 3): the sender's state
+// parts, and its reliable events. Each block is `marker, type, length` then its body, so an older
+// reader stops after the fixed fields and a newer one skips a block type it does not know.
+//
+// Pure and hand written like Protocol.cs.
+using System.Collections.Generic;
+using System.IO;
+
+namespace RDR2Coop.Net
+{
+    public struct PartBlob
+    {
+        public ushort Entity;
+        public PartKind Kind;
+        public byte[] Body;
+    }
+
+    public struct EventBlob
+    {
+        public uint Seq;
+        public byte[] Payload;
+    }
+
+    /// <summary>What a player's State packet carries beyond PlayerState.</summary>
+    public sealed class StateExtras
+    {
+        public ushort SelfId;                  // the net id the sender uses for their own ped
+        public Vec3 Origin;                    // parts are stored relative to it (the sender's position)
+        public readonly List<AckEntry> Acks = new List<AckEntry>();
+        public readonly List<PartBlob> Parts = new List<PartBlob>();
+        public readonly List<EventBlob> Events = new List<EventBlob>();
+
+        public int Bytes { get { return Parts.Count + Events.Count; } }
+        public void Clear() { Acks.Clear(); Parts.Clear(); Events.Clear(); }
+
+        public bool TryPart(ushort entity, PartKind kind, out byte[] body)
+        {
+            body = null;
+            for (int i = 0; i < Parts.Count; i++)
+                if (Parts[i].Entity == entity && Parts[i].Kind == kind) { body = Parts[i].Body; return true; }
+            return false;
+        }
+    }
+
+    public static class StateExtrasCodec
+    {
+        public const byte Marker = 0x53;     // 'S'
+        public const byte TypeParts = 1, TypeEvents = 2;
+        public const int BlockHead = 4;      // marker, type, length
+        public const int MaxBlockBytes = 1200;
+
+        public static byte[] PartsBlock(StateExtras x)
+        {
+            if (x.Parts.Count == 0 && x.Acks.Count == 0) return null;
+            using (var ms = new MemoryStream(64))
+            using (var w = new BinaryWriter(ms))
+            {
+                w.Write(x.SelfId);
+                var head = new byte[PartsPacket.HeaderSize];
+                PartsPacket.WriteHeader(head, 0, x.Acks, x.Origin);
+                w.Write(head);
+                foreach (var p in x.Parts)
+                {
+                    var body = p.Body ?? new byte[PartCodec.Size(p.Kind)];
+                    w.Write(p.Entity);
+                    w.Write((byte)p.Kind);
+                    w.Write((byte)1);                  // layout version
+                    w.Write(body);
+                }
+                return ms.ToArray();
+            }
+        }
+
+        public static byte[] EventsBlock(StateExtras x)
+        {
+            if (x.Events.Count == 0) return null;
+            using (var ms = new MemoryStream(64))
+            using (var w = new BinaryWriter(ms))
+            {
+                w.Write((ushort)x.Events.Count);
+                foreach (var e in x.Events)
+                {
+                    w.Write(e.Seq);
+                    w.Write((ushort)e.Payload.Length);
+                    w.Write(e.Payload);
+                }
+                return ms.ToArray();
+            }
+        }
+
+        /// <summary>Every block, envelope included: what goes behind the fixed State fields.</summary>
+        public static List<byte[]> Blocks(StateExtras x)
+        {
+            var blocks = new List<byte[]>();
+            Add(blocks, TypeParts, PartsBlock(x));
+            Add(blocks, TypeEvents, EventsBlock(x));
+            return blocks;
+        }
+
+        static void Add(List<byte[]> blocks, byte type, byte[] body)
+        {
+            if (body == null || body.Length == 0 || body.Length > MaxBlockBytes) return;
+            var block = new byte[BlockHead + body.Length];
+            block[0] = Marker; block[1] = type;
+            block[2] = (byte)body.Length; block[3] = (byte)(body.Length >> 8);
+            System.Buffer.BlockCopy(body, 0, block, BlockHead, body.Length);
+            blocks.Add(block);
+        }
+
+        /// <summary>
+        /// The blocks behind the fixed fields, or null when there are none. Garbage and unknown block
+        /// types are skipped, so one bad block never costs the state that came with it.
+        /// </summary>
+        public static StateExtras TryDecode(BinaryReader r)
+        {
+            StateExtras x = null;
+            while (r.BaseStream.Length - r.BaseStream.Position >= BlockHead)
+            {
+                byte marker = r.ReadByte();
+                if (marker != Marker) return x;          // not ours: stop, keep what was read
+                byte type = r.ReadByte();
+                int len = r.ReadByte() | (r.ReadByte() << 8);
+                if (len <= 0 || r.BaseStream.Length - r.BaseStream.Position < len) return x;
+                var body = r.ReadBytes(len);
+                if (x == null) x = new StateExtras();
+                if (type == TypeParts) ReadParts(body, x);
+                else if (type == TypeEvents) ReadEvents(body, x);
+                // any other type: its length was enough to skip it
+            }
+            return x;
+        }
+
+        static void ReadParts(byte[] body, StateExtras x)
+        {
+            if (body.Length < 2 + PartsPacket.HeaderSize) return;
+            int at = 0;
+            x.SelfId = (ushort)(body[0] | (body[1] << 8));
+            at = 2;
+            int acks = PartsPacket.ReadAckCount(body, at);
+            for (int i = 0; i < acks; i++) x.Acks.Add(PartsPacket.ReadAck(body, at, i));
+            x.Origin = PartsPacket.ReadOrigin(body, at);
+            at += PartsPacket.HeaderSize;
+            while (at < body.Length)
+            {
+                if (at + 4 > body.Length) return;
+                ushort entity = (ushort)(body[at] | (body[at + 1] << 8));
+                var kind = (PartKind)body[at + 2];
+                at += 4;
+                int size = PartCodec.Size(kind);
+                if (size == 0 || at + size > body.Length) return;
+                var part = new byte[size];
+                System.Buffer.BlockCopy(body, at, part, 0, size);
+                at += size;
+                x.Parts.Add(new PartBlob { Entity = entity, Kind = kind, Body = part });
+            }
+        }
+
+        static void ReadEvents(byte[] body, StateExtras x)
+        {
+            if (body.Length < 2) return;
+            int count = body[0] | (body[1] << 8);
+            int at = 2;
+            for (int i = 0; i < count; i++)
+            {
+                if (at + 6 > body.Length) return;
+                uint seq = (uint)(body[at] | (body[at + 1] << 8) | (body[at + 2] << 16) | (body[at + 3] << 24));
+                int len = body[at + 4] | (body[at + 5] << 8);
+                at += 6;
+                if (len <= 0 || at + len > body.Length) return;
+                var payload = new byte[len];
+                System.Buffer.BlockCopy(body, at, payload, 0, len);
+                at += len;
+                x.Events.Add(new EventBlob { Seq = seq, Payload = payload });
+            }
+        }
+    }
+}

@@ -387,6 +387,8 @@ namespace RDR2Coop.Mod
                             if (mePed != null && mePed.Exists()) j.Key("puppetDist").Num(Vec3.Distance(ToNet(r.Puppet.Position), ToNet(mePed.Position)), "0.#");
                         }
                         j.Key("cutsceneHidden").Bool(r.CutsceneHid);
+                        j.Key("parts").Num(r.PartCount).Key("events").Num(r.EventCount)
+                         .Key("selfNetId").Num(r.Extras?.SelfId ?? 0);
                     }
                     j.End();
                 }
@@ -409,6 +411,7 @@ namespace RDR2Coop.Mod
              .Key("downedMs").Num(_echo.DownedMs).Key("downedHeldMs").Num(_echo.DownedHeldMs)
              .Key("bufferMs").Num(_echo.BufferMs)
              .Key("sends").Num(_echo.Sends).Key("arrivals").Num(_echo.Arrivals).Key("inFlight").Num(_echo.InFlight)
+             .Key("parts").Num(_echo.PartCount).Key("events").Num(_echo.EventCount)
              .Key("lat").Num(_echo.LatencyMs).Key("jitter").Num(_echo.JitterMs).Key("loss").Num(_echo.LossPct)
              .End();
         }

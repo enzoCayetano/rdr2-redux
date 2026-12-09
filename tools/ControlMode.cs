@@ -201,7 +201,7 @@ static class ControlMode
                 $"{{\"id\":{e.Id},\"name\":{Q(e.Name)},\"host\":{(e.Role == PlayerRole.Host ? "true" : "false")}}}")) + "]"));
             l.Disconnected += r => Emit("disconnected", "reason", r);
             l.NoAnswer += r => Emit("error", "error", r);
-            l.StateReceived += (from, s, t) =>
+            l.StateReceived += (from, s, extras, t) =>
             {
                 if (from == l.MyId) return;
                 if (other == 0 || other == from) { other = from; otherState = s; }

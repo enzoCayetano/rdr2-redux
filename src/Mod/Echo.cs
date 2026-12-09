@@ -27,19 +27,20 @@ namespace RDR2Coop.Mod
         uint _weaponAt;
         bool _copyShooting;
 
-        public int Sends, Arrivals;
+        public int Sends, Arrivals, PartCount, EventCount;
         public float Drift, DriftMax;
         public float AimErrorDeg = -1f, AimErrorMaxDeg;
         public int ShotsSent, ShotsShown, WeaponChanges;
         public int BufferMs = 70;
 
-        public void Push(PlayerState s, long now)
+        public void Push(PlayerState s, StateExtras extras, long now)
         {
             if (!On) return;
             var moved = s;
             moved.Position = s.Position + _offset;
             moved.MountPosition = s.MountPosition + _offset;
-            _net.Send(Protocol.State(moved), now);
+            if (extras != null) extras.Origin = extras.Origin + _offset;   // parts are stored relative to it
+            _net.Send(Protocol.State(moved, extras), now);
             Sends++;
         }
 
@@ -55,6 +56,7 @@ namespace RDR2Coop.Mod
             {
                 var p = Protocol.Read(bytes, bytes.Length);
                 if (p == null || p.Type != PacketType.State) continue;
+                if (p.Extras != null) { PartCount += p.Extras.Parts.Count; EventCount += p.Extras.Events.Count; }
                 if (_interp.Push(p.State, now)) Arrivals++;
             }
 
@@ -109,12 +111,12 @@ namespace RDR2Coop.Mod
             AimErrorDeg = -1f;
             if ((s.Pose & PoseFlags.Aiming) != 0 && s.Weapon != 0 && Peds.Exists(ped))
             {
-                if (GunForward(me.Handle, out Vec3 mine) && GunForward(ped, out Vec3 theirs))
+                if (CoopScript.GunRay(me.Handle, out Vec3 mine, out Vec3 mdir) && CoopScript.GunRay(ped, out Vec3 theirs, out Vec3 tdir))
                 {
-                    float both = mine.Length * theirs.Length;
+                    float both = mdir.Length * tdir.Length;
                     if (both > 0.0001f)
                     {
-                        float dot = (mine.X * theirs.X + mine.Y * theirs.Y + mine.Z * theirs.Z) / both;
+                        float dot = (mdir.X * tdir.X + mdir.Y * tdir.Y + mdir.Z * tdir.Z) / both;
                         if (dot > 1f) dot = 1f;
                         if (dot < -1f) dot = -1f;
                         AimErrorDeg = (float)(Math.Acos(dot) * 180.0 / Math.PI);
@@ -135,17 +137,6 @@ namespace RDR2Coop.Mod
         }
 
         // The barrel direction of the gun in a ped's hand, as its own weapon entity points.
-        static bool GunForward(int ped, out Vec3 dir)
-        {
-            dir = new Vec3(0, 0, 0);
-            if (!Peds.Exists(ped)) return false;
-            int gun = WEAPON.GET_CURRENT_PED_WEAPON_ENTITY_INDEX(ped, 0);
-            if (!Peds.Exists(gun)) return false;
-            var fwd = ENTITY.GET_ENTITY_FORWARD_VECTOR(gun);
-            if (fwd.Length() < 0.1f) return false;
-            dir = CoopScript.ToNet(fwd);
-            return true;
-        }
 
         public long DownedMs { get { return _downedMs; } }
         public long DownedHeldMs { get { return _downedHeldMs; } }
@@ -159,7 +150,7 @@ namespace RDR2Coop.Mod
         public void Reset()
         {
             DriftMax = 0f; AimErrorMaxDeg = 0f; ShotsSent = ShotsShown = 0; WeaponChanges = 0;
-            Sends = Arrivals = 0; _downedMs = _downedHeldMs = 0;
+            Sends = Arrivals = PartCount = EventCount = 0; _downedMs = _downedHeldMs = 0;
             CoopScript.Log("echo: counters reset");
         }
 
@@ -173,6 +164,7 @@ namespace RDR2Coop.Mod
             _weaponAt = 0;
             _copyShooting = false;
             _offset = new Vec3(0, 0, 0);
+            PartCount = EventCount = 0;
         }
     }
 }

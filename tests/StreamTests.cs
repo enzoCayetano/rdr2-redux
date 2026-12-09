@@ -38,7 +38,7 @@ static class StreamTests
             new AckEntry { Peer = 2, Seq = 4242 },
             new AckEntry { Peer = 3, Seq = 99 },
         };
-        int at = PartsPacket.WriteHeader(buf, acks, origin);
+        int at = PartsPacket.WriteHeader(buf, 0, acks, origin);
         check(at == PartsPacket.HeaderSize, "packet: header written");
 
         var tp = TransformPart.From(-280f, 793f, 119f, 0f, 0f, 0f, 90f, 1);
@@ -51,10 +51,10 @@ static class StreamTests
         PartCodec.Write(hpBytes, 0, PartKind.Health, ref hp);
         int end = PartsPacket.WritePart(buf, at, 0x1005, PartKind.Health, hpBytes, hpBytes.Length);
 
-        check(PartsPacket.ReadAckCount(buf) == 2, "packet: ack count");
-        check(PartsPacket.ReadAck(buf, 0).Peer == 2 && PartsPacket.ReadAck(buf, 0).Seq == 4242u, "packet: first ack");
-        check(PartsPacket.ReadAck(buf, 1).Peer == 3 && PartsPacket.ReadAck(buf, 1).Seq == 99u, "packet: second ack, per peer");
-        var o = PartsPacket.ReadOrigin(buf);
+        check(PartsPacket.ReadAckCount(buf, 0) == 2, "packet: ack count");
+        check(PartsPacket.ReadAck(buf, 0, 0).Peer == 2 && PartsPacket.ReadAck(buf, 0, 0).Seq == 4242u, "packet: first ack");
+        check(PartsPacket.ReadAck(buf, 0, 1).Peer == 3 && PartsPacket.ReadAck(buf, 0, 1).Seq == 99u, "packet: second ack, per peer");
+        var o = PartsPacket.ReadOrigin(buf, 0);
         check(o.X == -283f && o.Y == 790f && o.Z == 118f, "packet: origin kept");
 
         int read = PartsPacket.HeaderSize;

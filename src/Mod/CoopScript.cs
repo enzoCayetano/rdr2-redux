@@ -55,6 +55,8 @@ namespace RDR2Coop.Mod
             public long ShownCheckMs;      // ShowStandIn: when we last looked whether their stand-in is still on screen
             public int ReShown;            // ...and how often in a row it had to be shown again
             public int Rebuilds, ShownLogs;
+            public StateExtras Extras;      // the parts and events that came with their last State packet
+            public int PartCount, EventCount;
         }
 
         const int WeaponSlowRetryMs = 10000;   // a weapon the stand-in won't take (#7): retried this often after 5 s of misses
@@ -591,13 +593,20 @@ namespace RDR2Coop.Mod
                 Say(ConnectHelp.Explain(reason, !string.IsNullOrEmpty(password), menuKey));   // what to do about it, not just the reason
                 Log("disconnected: " + reason + (_link.DropDetail is string detail && reason == ConnectHelp.NotAnswering ? " (" + detail + ")" : ""));
             };
-            _link.StateReceived += (from, s, at) =>
+            _link.StateReceived += (from, s, extras, at) =>
             {
                 var r = RemoteFor(from);
                 if (!r.Interp.Push(s, at)) return;
                 r.Last = s;
                 r.HasLast = true;
                 r.HeardMs = at;
+                if (extras != null)
+                {
+                    r.Extras = extras;
+                    r.PartCount += extras.Parts.Count;
+                    r.EventCount += extras.Events.Count;
+                    if (extras.SelfId != 0) _netIdOfPlayer[from] = extras.SelfId;
+                }
             };
             _link.WorldReceived += (from, w, at) =>
             {
@@ -771,6 +780,7 @@ namespace RDR2Coop.Mod
             _jobs.Clear();
             _loot.Clear();
             _localState = null;
+            ResetParts();   // net ids and part memory belong to the session
             Melee.Clear();   // our melee defence back to full
             _doors.Clear();
             _tables.Clear();
@@ -1288,9 +1298,10 @@ namespace RDR2Coop.Mod
                     }
                 }
                 Activities.Outgoing(ref s);
-                _link.SendState(s);
+                var extras = CaptureParts(me, s, now);
+                _link.SendState(s, extras);
                 _localState = s;
-                if (Echo.On) _echo.Push(s, now);
+                if (Echo.On) _echo.Push(s, extras, now);
             }
 
             Trace("tick: look");
@@ -1299,6 +1310,7 @@ namespace RDR2Coop.Mod
             {
                 _lastLookCheck = now;
                 var look = Looks.Capture(me.Handle);
+                _partsOutfit = look.Signature();
                 if (_lookSender.ShouldSend(look.Signature(), now, out bool changed))
                 {
                     if (changed) Log($"our look: {look.Tags.Count} pieces");
@@ -2259,6 +2271,7 @@ namespace RDR2Coop.Mod
             _disguise.Disable();
             _loot.Clear();
             _localState = null;
+            ResetParts();
             _assist?.Clear();
             _missionBlock.Restore();   // a guest's own missions back before the mod goes
             _doors.Clear();    // doors back as our own game had them
