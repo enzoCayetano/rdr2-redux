@@ -130,6 +130,13 @@ namespace RDR2Coop.Mod
             if (_play.Playing)
             {
                 var step = _play.Tick(now, TASK.GET_IS_TASK_ACTIVE(_ped, TaskSwapWeapon), Peds.CurrentWeapon(_ped));
+                if (step == PlayStep.Wait && _play.Arrived && !_kickCleared)
+                {
+                    // The aim raised the copy's gun for half a second after the draw: drop it once the
+                    // weapon is in hand and let the swap task finish on its own.
+                    TASK.CLEAR_PED_TASKS(_ped, false, false);
+                    _kickCleared = true;
+                }
                 if (step == PlayStep.Wait && !CanAnimate(_play.Target))
                 {
                     _play.Cancel();
@@ -142,7 +149,7 @@ namespace RDR2Coop.Mod
                 }
                 if (step == PlayStep.Done)
                 {
-                    TASK.CLEAR_PED_TASKS(_ped, false, false);   // the swap is over: the gun stays in hand
+                    if (!_kickCleared) TASK.CLEAR_PED_TASKS(_ped, false, false);   // the swap is over: the gun stays in hand
                     _lastTaskMs = 0;
                     _equipFor = _play.Target;
                     if (_play.Shown)
@@ -157,10 +164,10 @@ namespace RDR2Coop.Mod
                 if (step == PlayStep.GaveUp)
                 {
                     WeaponPlaysGivenUp++;
-                    TASK.CLEAR_PED_TASKS(_ped, false, false);
+                    if (!_kickCleared) TASK.CLEAR_PED_TASKS(_ped, false, false);
                     _lastTaskMs = 0;
                     ShowWeapon(latestInHand, now);   // never arrived: the newest state is equipped instead
-                    CoopScript.Log($"weapon play: {_name} {_play.Order} to {_play.Target:X8} gave up after {WeaponPlay.TimeoutMs} ms; equipped instantly");
+                    CoopScript.Log($"weapon play: {_name} {_play.Order} to {_play.Target:X8} gave up after {WeaponPlay.TimeoutMs} ms; equipped instantly, held {Peds.CurrentWeapon(_ped):X8}");
                     return true;
                 }
                 return true;   // Wait: the caller's instant path runs again next tick, once the hand agrees
@@ -185,6 +192,7 @@ namespace RDR2Coop.Mod
             var ahead = ENTITY.GET_ENTITY_COORDS(_ped, true, true) + ENTITY.GET_ENTITY_FORWARD_VECTOR(_ped) * 10f;
             TASK.TASK_AIM_GUN_AT_COORD(_ped, ahead.X, ahead.Y, ahead.Z, 4000, false, false);
             _play.Start(order, target, now);
+            _kickCleared = false;
             _lastTaskMs = 0;
             return true;
         }
@@ -343,6 +351,7 @@ namespace RDR2Coop.Mod
         readonly ReloadCue _reload = new ReloadCue();   // their reload, once per reload (src/Net/ReloadCue.cs)
         readonly WeaponCue _cue = new WeaponCue();      // their draw or holster, once per change (src/Net/WeaponCue.cs)
         readonly WeaponPlay _play = new WeaponPlay();   // the stand-in's animated draw or holster (src/Net/WeaponPlay.cs)
+        bool _kickCleared;                             // the aim kick was dropped once the weapon arrived; the swap task ends alone
         /// <summary>Testing (the in-game echo check): how the stand-in's weapon plays really ended.</summary>
         public int DrawsShown, HolstersShown, SwapsShown, WeaponPlaysGivenUp, WeaponPlaysCancelled;
         uint _actItem, _actState;   // the item use it last started (src/Mod/PartnerActions.cs)
