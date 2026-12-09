@@ -77,7 +77,7 @@ namespace RDR2Coop.Mod
         int _aimedEntity;
         public bool AtPlayer;   // friendly fire on with this partner: aiming at our player locks onto them
         Vec3 _aimedAt, _mountAimedAt;
-        long _seenMs, _nextMs, _mountNextMs, _mountRenewMs;
+        long _seenMs, _nextMs, _mountNextMs, _mountRenewMs, _stillNextMs;
 
         // On foot: true while it aims (its aim order then also walks it, in place of Steer's).
         public bool OnFoot(int ped, PlayerState s, long now, ref long lastTaskMs)
@@ -131,8 +131,13 @@ namespace RDR2Coop.Mod
                 else
                 {
                     if (_aiming && _still && !dropped && _aimedEntity == 0 && !Aim.Moved(from, _aimedAt, s.AimAt)) return true;
+                    // A two-handed gun (rifle, bow) turns the whole body, and every new aim order restarts
+                    // that turn: at the walking cadence one sat 30-60 degrees off and swung around while
+                    // the point moved. Give the turn 300 ms, as walking does.
+                    if (_aiming && !dropped && now < _stillNextMs) return true;
                     if (dropped) TASK.CLEAR_PED_TASKS(ped, true, true);
                     TASK.TASK_AIM_GUN_AT_COORD(ped, s.AimAt.X, s.AimAt.Y, s.AimAt.Z, -1, true, false);
+                    _stillNextMs = now + 300;
                     _aimedEntity = 0;
                 }
             }
