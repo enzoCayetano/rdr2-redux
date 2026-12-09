@@ -29,6 +29,7 @@ namespace RDR2Coop.Mod
         {
             _devIni = ini.Get("Testing", "DevBridge", "No").Trim().StartsWith("y", StringComparison.OrdinalIgnoreCase);
             _watchIni = ini.Get("Testing", "Watchdog", "No").Trim().StartsWith("y", StringComparison.OrdinalIgnoreCase);
+            Echo.On = ini.Get("Testing", "SyncEcho", "No").Trim().StartsWith("y", StringComparison.OrdinalIgnoreCase);
             int port = ini.Get("Testing", "DevBridgePort", DevHttp.DefaultPort);
             _devPort = port >= 1024 && port <= 65535 ? port : DevHttp.DefaultPort;
         }
@@ -391,7 +392,25 @@ namespace RDR2Coop.Mod
                 }
             j.End().Key("notices").Arr();
             foreach (var n in _devNotices) j.Str(n);
-            return j.End().End();
+            j.End();
+            if (Echo.On) EchoStats(j);
+            return j.End();
+        }
+
+        // Testing (plan step 3.1): what the echo copy shows against what we sent.
+        void EchoStats(Json j)
+        {
+            j.Key("echo").Obj()
+             .Key("on").Bool(true).Key("ped").Num(_echo.Ped)
+             .Key("drift").Num(_echo.Drift, "0.##").Key("driftMax").Num(_echo.DriftMax, "0.##")
+             .Key("aimErrorDeg").Num(_echo.AimErrorDeg, "0.#").Key("aimErrorMaxDeg").Num(_echo.AimErrorMaxDeg, "0.#")
+             .Key("shotsSent").Num(_echo.ShotsSent).Key("shotsShown").Num(_echo.ShotsShown)
+             .Key("weaponChanges").Num(_echo.WeaponChanges)
+             .Key("downedMs").Num(_echo.DownedMs).Key("downedHeldMs").Num(_echo.DownedHeldMs)
+             .Key("bufferMs").Num(_echo.BufferMs)
+             .Key("sends").Num(_echo.Sends).Key("arrivals").Num(_echo.Arrivals).Key("inFlight").Num(_echo.InFlight)
+             .Key("lat").Num(_echo.LatencyMs).Key("jitter").Num(_echo.JitterMs).Key("loss").Num(_echo.LossPct)
+             .End();
         }
 
         Json DevWatchdog()
@@ -441,10 +460,40 @@ namespace RDR2Coop.Mod
             var j = new Json().Obj().Key("ok").Bool(true).Key("ran").Arr();
             foreach (var l in lines)
             {
+                if (EchoLine(l)) { j.Str(l); continue; }   // testing: echo and netsim are ours, not the game's
                 TestBridge.RunCommand(l, BridgeSnapshot, m => { _goToMission = m; GoToMission(); }, TravelTo);
                 j.Str(l);
             }
             return Ok(j.End().End());
+        }
+
+        // Testing (plan step 3.1): echo on|off|reset, netsim lat=150 jitter=30 loss=2.
+        bool EchoLine(string line)
+        {
+            var parts = line.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length == 0) return false;
+            string verb = parts[0].ToLowerInvariant();
+            if (verb == "echo")
+            {
+                string what = parts.Length > 1 ? parts[1].ToLowerInvariant() : "";
+                if (what == "on") { Echo.On = true; Log("echo: on"); return true; }
+                if (what == "off") { _echo.Clear(); Echo.On = false; Log("echo: off"); return true; }
+                if (what == "reset") { _echo.Reset(); return true; }
+                return false;
+            }
+            if (verb != "netsim") return false;
+            int lat = _echo.LatencyMs, jitter = _echo.JitterMs, loss = _echo.LossPct;
+            foreach (var p in parts)
+            {
+                var kv = p.Split('=');
+                if (kv.Length != 2 || !int.TryParse(kv[1], out int v)) continue;
+                if (kv[0].Equals("lat", StringComparison.OrdinalIgnoreCase)) lat = Math.Max(0, Math.Min(v, 1000));
+                else if (kv[0].Equals("jitter", StringComparison.OrdinalIgnoreCase)) jitter = Math.Max(0, Math.Min(v, 500));
+                else if (kv[0].Equals("loss", StringComparison.OrdinalIgnoreCase)) loss = Math.Max(0, Math.Min(v, 100));
+            }
+            _echo.Sim(lat, jitter, loss);
+            Log($"echo: netsim lat {lat} ms, jitter {jitter} ms, loss {loss}%");
+            return true;
         }
     }
 }

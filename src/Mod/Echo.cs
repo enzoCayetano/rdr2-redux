@@ -1,0 +1,178 @@
+// Testing only ([Testing] SyncEcho=Yes, plan step 3.1): our own player state goes out through a simulated
+// link and is played back on a stand-in beside us, so drift, aim error and shots can be measured without a
+// second player. The stand-in is ours alone: nothing here is sent to anyone.
+//
+// The bytes are a real State packet, so the same encode and decode run as for a peer.
+using System;
+using System.Collections.Generic;
+using RDR2;
+using RDR2.Math;
+using RDR2.Native;
+using RDR2Coop.Net;
+
+namespace RDR2Coop.Mod
+{
+    sealed class Echo
+    {
+        public static bool On;
+        const int SpawnRetryMs = 500;
+
+        readonly NetSim _net = new NetSim(11);
+        readonly Interpolator _interp = new Interpolator(70);
+        readonly List<byte[]> _arrived = new List<byte[]>();
+        Puppet _puppet;
+        Vec3 _offset;
+        long _spawnMs, _lastTickMs, _downedMs, _downedHeldMs;
+        int _shotsAt = -1;
+        uint _weaponAt;
+        bool _copyShooting;
+
+        public int Sends, Arrivals;
+        public float Drift, DriftMax;
+        public float AimErrorDeg = -1f, AimErrorMaxDeg;
+        public int ShotsSent, ShotsShown, WeaponChanges;
+        public int BufferMs = 70;
+
+        public void Push(PlayerState s, long now)
+        {
+            if (!On) return;
+            var moved = s;
+            moved.Position = s.Position + _offset;
+            moved.MountPosition = s.MountPosition + _offset;
+            _net.Send(Protocol.State(moved), now);
+            Sends++;
+        }
+
+        /// <summary>Every frame: deliver what arrived, then drive the stand-in from it.</summary>
+        public void Tick(Ped me, long now)
+        {
+            if (!On || me == null || !me.Exists()) return;
+            float dt = _lastTickMs == 0 ? 0f : now - _lastTickMs;
+            _lastTickMs = now;
+
+            _net.Pump(now, _arrived);
+            foreach (var bytes in _arrived)
+            {
+                var p = Protocol.Read(bytes, bytes.Length);
+                if (p == null || p.Type != PacketType.State) continue;
+                if (_interp.Push(p.State, now)) Arrivals++;
+            }
+
+            if (_puppet == null || !_puppet.Exists || _puppet.PedModel != ENTITY.GET_ENTITY_MODEL(me.Handle))
+            {
+                if (now < _spawnMs) return;
+                _spawnMs = now + SpawnRetryMs;
+                _puppet?.Delete();
+                Respawn(me, now);
+                return;
+            }
+            if (!_interp.HasData) return;
+
+            var s = _interp.Sample(now);
+            _puppet.Follow(s, now, 0);
+            Measure(me, s, dt);
+        }
+
+        void Respawn(Ped me, long now)
+        {
+            // Three metres to our right: the copy walks beside us, and drift is measured against the same offset.
+            var here = CoopScript.ToNet(me.Position);
+            var right = CoopScript.ToNet(me.RightVector);
+            _offset = new Vec3(right.X * 3f, right.Y * 3f, 0f);
+            var at = CoopScript.ToGame(here + _offset);
+            _puppet = Puppet.Spawn(ENTITY.GET_ENTITY_MODEL(me.Handle), ENTITY.GET_ENTITY_MODEL(me.Handle), at, me.Heading, "echo");
+            _interp.Clear();   // only states sent from the spawn place on: drift starts from a known offset
+            if (_puppet != null) CoopScript.Log($"echo: stand-in at {at.X:0.#},{at.Y:0.#},{at.Z:0.#} (lat {_net.LatencyMs} ms, jitter {_net.JitterMs} ms, loss {_net.LossPct}%)");
+        }
+
+        void Measure(Ped me, PlayerState s, float dt)
+        {
+            var target = CoopScript.ToGame(s.Position);
+            Drift = _puppet.Position.DistanceTo(target);
+            if (Drift > DriftMax) DriftMax = Drift;
+
+            // Shots: what we counted against rising edges of the copy's own shooting.
+            if (_shotsAt < 0) _shotsAt = s.Shots;
+            else
+            {
+                ShotsSent += Shots.NewShots(_shotsAt, s.Shots);
+                _shotsAt = s.Shots;
+            }
+            int ped = _puppet.Handle;
+            bool shooting = Peds.Exists(ped) && PED.IS_PED_SHOOTING(ped);
+            if (shooting && !_copyShooting) ShotsShown++;
+            _copyShooting = shooting;
+
+            if (s.Weapon != _weaponAt) { if (_weaponAt != 0) WeaponChanges++; _weaponAt = s.Weapon; }
+
+            // Aim: the two guns' own directions, while both hold one and aim.
+            AimErrorDeg = -1f;
+            if ((s.Pose & PoseFlags.Aiming) != 0 && s.Weapon != 0 && Peds.Exists(ped))
+            {
+                if (GunForward(me.Handle, out Vec3 mine) && GunForward(ped, out Vec3 theirs))
+                {
+                    float both = mine.Length * theirs.Length;
+                    if (both > 0.0001f)
+                    {
+                        float dot = (mine.X * theirs.X + mine.Y * theirs.Y + mine.Z * theirs.Z) / both;
+                        if (dot > 1f) dot = 1f;
+                        if (dot < -1f) dot = -1f;
+                        AimErrorDeg = (float)(Math.Acos(dot) * 180.0 / Math.PI);
+                        if (AimErrorDeg > AimErrorMaxDeg) AimErrorMaxDeg = AimErrorDeg;
+                    }
+                }
+            }
+
+            // Downed: whether the copy keeps the knocked-out pose for the whole spell.
+            if ((s.Flags & StateFlags.Downed) != 0)
+            {
+                _downedMs += (long)dt;
+                if (Peds.Exists(ped)
+                    && TASK.GET_SCRIPT_TASK_STATUS(ped, MISC.GET_HASH_KEY("SCRIPT_TASK_KNOCKED_OUT"), true) <= 1)
+                    _downedHeldMs += (long)dt;
+            }
+            else _downedMs = _downedHeldMs = 0;
+        }
+
+        // The barrel direction of the gun in a ped's hand, as its own weapon entity points.
+        static bool GunForward(int ped, out Vec3 dir)
+        {
+            dir = new Vec3(0, 0, 0);
+            if (!Peds.Exists(ped)) return false;
+            int gun = WEAPON.GET_CURRENT_PED_WEAPON_ENTITY_INDEX(ped, 0);
+            if (!Peds.Exists(gun)) return false;
+            var fwd = ENTITY.GET_ENTITY_FORWARD_VECTOR(gun);
+            if (fwd.Length() < 0.1f) return false;
+            dir = CoopScript.ToNet(fwd);
+            return true;
+        }
+
+        public long DownedMs { get { return _downedMs; } }
+        public long DownedHeldMs { get { return _downedHeldMs; } }
+        public int Ped { get { return _puppet != null && _puppet.Exists ? _puppet.Handle : 0; } }
+        public int InFlight { get { return _net.InFlightCount; } }
+        public int LatencyMs { get { return _net.LatencyMs; } }
+        public int JitterMs { get { return _net.JitterMs; } }
+        public int LossPct { get { return _net.LossPct; } }
+        public void Sim(int lat, int jitter, int loss) { _net.LatencyMs = lat; _net.JitterMs = jitter; _net.LossPct = loss; }
+
+        public void Reset()
+        {
+            DriftMax = 0f; AimErrorMaxDeg = 0f; ShotsSent = ShotsShown = 0; WeaponChanges = 0;
+            Sends = Arrivals = 0; _downedMs = _downedHeldMs = 0;
+            CoopScript.Log("echo: counters reset");
+        }
+
+        public void Clear()
+        {
+            _puppet?.Delete();
+            _puppet = null;
+            _net.Clear();
+            _interp.Clear();
+            _shotsAt = -1;
+            _weaponAt = 0;
+            _copyShooting = false;
+            _offset = new Vec3(0, 0, 0);
+        }
+    }
+}

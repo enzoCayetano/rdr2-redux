@@ -159,6 +159,7 @@ namespace RDR2Coop.Mod
         readonly HorseStow _horseStow = new HorseStow();
         readonly TackleSync _tackle = new TackleSync();
         readonly TestBridge _testBridge = new TestBridge();
+        readonly Echo _echo = new Echo();   // testing: our own state through a simulated link onto a copy beside us
         long _lastMountCheck, _lastMountSent;
         uint _mountSig;
         int _lastMount;
@@ -781,6 +782,7 @@ namespace RDR2Coop.Mod
             _crew.Clear();
             _modTables.Clear(_link);
             _gamePoker.Clear();
+            _echo.Clear();
             AppDomain.CurrentDomain.SetData("rdr2coop.puppets", null);   // stale handles could be reused by new peds
             AppDomain.CurrentDomain.SetData("rdr2coop.copies", null);
             AppDomain.CurrentDomain.SetData("rdr2coop.puppetNames", null);
@@ -1170,6 +1172,8 @@ namespace RDR2Coop.Mod
             byte myId = _link.MyId;
             var myPos = ToNet(me.Position);
 
+            if (Echo.On) _echo.Tick(me, now);   // testing: play our own state back beside us
+
             Trace("tick: authority");
             // Whose game runs our area?
             var others = new Dictionary<byte, OtherPlayer>();
@@ -1286,6 +1290,7 @@ namespace RDR2Coop.Mod
                 Activities.Outgoing(ref s);
                 _link.SendState(s);
                 _localState = s;
+                if (Echo.On) _echo.Push(s, now);
             }
 
             Trace("tick: look");
@@ -2264,6 +2269,7 @@ namespace RDR2Coop.Mod
             _emotes.Clear();
             _crew.Clear();
             _modTables.Clear(_link);   // we get up; the table we host closes
+            _echo.Clear();
             _down?.Guard(false);
             _link?.Dispose();
             _builtIn?.Dispose();
