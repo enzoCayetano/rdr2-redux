@@ -11,9 +11,12 @@ static class SteerRuleTests
         check(SteerRule.Decide(0.31f, 0f, 0f, true, false) == SteerAct.Retask, "steer: just past 0.3 m is not a hold");
         check(SteerRule.Decide(0.2f, 1f, 0f, true, true) == SteerAct.Retask, "steer: a partner who set off needs a move");
 
-        // Walking with a move of their own running: keep it and change the gait.
+        // Walking with a move of their own running: keep it while the point it aims at is still theirs.
         check(SteerRule.Decide(0.5f, 1.4f, 1.4f, true, true) == SteerAct.Nudge, "steer: a moving copy keeps its task");
-        check(SteerRule.Decide(2.99f, 1.4f, 1.4f, true, true) == SteerAct.Nudge, "steer: a two-metre gap still nudges");
+        check(SteerRule.Decide(0.79f, 1.4f, 1.4f, true, true) == SteerAct.Nudge, "steer: inside a metre it keeps it");
+        check(SteerRule.Decide(0.81f, 1.4f, 1.4f, true, true) == SteerAct.Retask,
+            "steer: further back the ordered point is stale, so order again");
+        check(SteerRule.Decide(2.99f, 1.4f, 1.4f, true, true) == SteerAct.Retask, "steer: a two-metre gap gets a new order");
         check(SteerRule.Decide(2.99f, 1.4f, 0.1f, true, true) == SteerAct.Retask, "steer: a copy that stopped moving gets a new order");
         check(SteerRule.Decide(2.99f, 1.4f, 1.4f, true, false) == SteerAct.Retask, "steer: no move running means order one");
 
@@ -23,11 +26,12 @@ static class SteerRuleTests
         check(SteerRule.Decide(8f, 1.4f, 1.4f, true, true) == SteerAct.Retask, "steer: eight metres in view still runs");
         check(SteerRule.Decide(8.01f, 1.4f, 1.4f, true, true) == SteerAct.Snap, "steer: past eight metres it is put there");
 
-        // The lead: nothing when they stop, and never more than half a second.
+        // The lead: nothing when they stop, and a tenth of a second while they move, so the gap a steady
+        // walk or jog leaves is a tenth of the speed (14 cm walking, 30 cm jogging), not half of it.
         check(SteerRule.LeadSeconds(0f) == 0f, "lead: standing still aims at them, not past them");
-        check(System.Math.Abs(SteerRule.LeadSeconds(1.4f) - 0.32f) < 0.001f, "lead: a walk is a third of a second");
-        check(System.Math.Abs(SteerRule.LeadSeconds(3f) - 0.4f) < 0.001f, "lead: a jog is two fifths");
-        check(SteerRule.LeadSeconds(10f) == 0.5f, "lead: a sprint is capped at half a second");
+        check(SteerRule.LeadSeconds(1.4f) == 0.1f, "lead: a walk leads by a tenth of a second");
+        check(SteerRule.LeadSeconds(3f) == 0.1f, "lead: a jog leads by the same");
+        check(SteerRule.LeadSeconds(10f) == 0.1f, "lead: and a sprint, so the gap stays the speed / 10");
 
         // A stop is not overshot: at the stop sample the lead point is their own position.
         check(SteerRule.LeadSeconds(0f) == 0f, "lead: the stop sample aims exactly at them");

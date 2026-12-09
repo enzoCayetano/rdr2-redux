@@ -10,7 +10,7 @@ namespace RDR2Coop.Net
 
     public static class SteerRule
     {
-        public const float HoldGap = 0.3f, FarGap = 3f, SnapGap = 8f, StillSpeed = 0.3f, MoveSpeed = 0.5f;
+        public const float HoldGap = 0.3f, NudgeGap = 0.8f, FarGap = 3f, SnapGap = 8f, StillSpeed = 0.3f, MoveSpeed = 0.5f;
 
         /// <summary>
         /// gap: how far the copy is from where they are; targetSpeed: how fast the partner moves; copySpeed:
@@ -21,21 +21,21 @@ namespace RDR2Coop.Net
         {
             if (gap >= FarGap) return !onScreen || gap > SnapGap ? SteerAct.Snap : SteerAct.Retask;
             if (gap < HoldGap && targetSpeed < StillSpeed && copySpeed < StillSpeed) return SteerAct.Hold;
-            // Nudging only helps a copy that is actually moving; one held up by a fence falls to Retask,
-            // where the stuck check lives.
-            if (hasMoveTask && copySpeed > MoveSpeed) return SteerAct.Nudge;
+            // Nudging cannot re-aim a move: it only changes the gait of the one already ordered, so the copy
+            // walks to the point it was given and stops there. Fine while that point is still theirs (under
+            // a metre); further back the point is stale and only a new order helps.
+            if (gap < NudgeGap && hasMoveTask && copySpeed > MoveSpeed) return SteerAct.Nudge;
             return SteerAct.Retask;
         }
 
         /// <summary>
-        /// How far ahead to aim. The old fixed 0.5 s at a jog was a 1.5 m point the copy walked to after
-        /// the partner had already stopped, which is most of the measured drift.
+        /// How far ahead to aim. Not the old half second: that was to hide a fixed 70 ms buffer, and it left
+        /// the copy walking to a point 1.5 m past a partner who had already stopped (1.51 m of measured
+        /// drift). A tenth of a second keeps the walk continuous between orders and trails by speed / 10.
         /// </summary>
         public static float LeadSeconds(float targetSpeed)
         {
-            if (targetSpeed < StillSpeed) return 0f;
-            float lead = 0.25f + 0.05f * targetSpeed;
-            return lead > 0.5f ? 0.5f : lead;
+            return targetSpeed < StillSpeed ? 0f : 0.1f;
         }
 
         /// <summary>Gait: 1 walk, 2 run, 3 sprint. Falls to the old bands, one step up while it is behind.</summary>
