@@ -148,6 +148,20 @@ static class ExtrasTests
         check((upState.Flags & StateFlags.Downed) == 0, "parts: health without downed clears it");
         check(upState.Position.X == s.Position.X, "parts: a block without a transform leaves the position alone");
 
+        // The aim part is a direction: the copy rebuilds a point along it from its own eye.
+        var aimed = s;
+        var aimOnly = new StateExtras { SelfId = 0x1001, Origin = origin };
+        AddPart(aimOnly, 0x1001, PartKind.Aim, MakeAim(90f, 0f));
+        PartsOverlay.Apply(ref aimed, aimOnly);
+        check((aimed.Pose & PoseFlags.Aiming) != 0, "parts: an aiming part sets the aiming pose");
+        check(aimed.AimAt.Y < aimed.Position.Y - 5f && Math.Abs(aimed.AimAt.Z - (aimed.Position.Z + AimMath.EyeHeight)) < 0.01f,
+            "parts: 90 degrees right of a heading of 90 aims down -Y, level with the eye");
+        var notAiming = new StateExtras { SelfId = 0x1001, Origin = origin };
+        AddPart(notAiming, 0x1001, PartKind.Aim, MakeAim(0f, 0f, false));
+        var notAimed = s;
+        PartsOverlay.Apply(ref notAimed, notAiming);
+        check((notAimed.Pose & PoseFlags.Aiming) == 0, "parts: a part that is not aiming clears the pose");
+
         var untouched = s;
         check(!PartsOverlay.Apply(ref untouched, null), "parts: no block changes nothing");
     }
@@ -163,9 +177,9 @@ static class ExtrasTests
         return body;
     }
 
-    static byte[] MakeAim(float yaw, float pitch)
+    static byte[] MakeAim(float yaw, float pitch, bool aiming = true)
     {
-        var p = AimPart.From(yaw, pitch, 0, true, true);
+        var p = AimPart.From(yaw, pitch, 0, aiming, true);
         var body = new byte[PartCodec.Size(PartKind.Aim)];
         PartCodec.Write(body, 0, PartKind.Aim, ref p);
         return body;

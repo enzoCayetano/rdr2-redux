@@ -25,6 +25,18 @@ namespace RDR2Coop.Net
                 s.Heading = t.Heading;
                 any = true;
             }
+            if (x.TryPart(x.SelfId, PartKind.Aim, out body) && body.Length >= PartCodec.Size(PartKind.Aim))
+            {
+                AimPart a;
+                PartCodec.Read(body, 0, out a);
+                var eye = new Vec3(s.Position.X, s.Position.Y, s.Position.Z + AimMath.EyeHeight);
+                var dir = AimMath.Direction(s.Heading, a.Yaw, a.Pitch);
+                // A point 30 m along the aim, rebuilt from the copy's own eye and body: the part carries the
+                // direction, so where the copy stands does not change where it points.
+                s.AimAt = new Vec3(eye.X + dir.X * 30f, eye.Y + dir.Y * 30f, eye.Z + dir.Z * 30f);
+                Set(ref s.Pose, PoseFlags.Aiming, a.Aiming);
+                any = true;
+            }
             if (x.TryPart(x.SelfId, PartKind.Health, out body) && body.Length >= PartCodec.Size(PartKind.Health))
             {
                 HealthPart h;
@@ -37,6 +49,12 @@ namespace RDR2Coop.Net
         }
 
         static void Set(ref StateFlags flags, StateFlags bit, bool on)
+        {
+            if (on) flags |= bit;
+            else flags &= ~bit;
+        }
+
+        static void Set(ref PoseFlags flags, PoseFlags bit, bool on)
         {
             if (on) flags |= bit;
             else flags &= ~bit;

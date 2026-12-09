@@ -44,5 +44,22 @@ static class AimMathTests
         check(ry == 0f && rp == 0f, "angles: an aim on the eye reads zero, not a divide by nothing");
         AimMath.Angles(new Vec3(0, 0, 1.7f), new Vec3(0, 10, 1.7f), 0f, out ry, out rp);
         check(Math.Abs(rp) < 0.001f, "angles: the eye's height is not mistaken for pitch");
+
+        // The aim part carries a direction, and the playback rebuilds a point along it: the two must agree.
+        foreach (float h in new[] { 0f, 90f, 217.5f })
+        {
+            foreach (float yawIn in new[] { 0f, 45f, 350f })
+            {
+                foreach (float pitchIn in new[] { -60f, 0f, 12.5f })
+                {
+                    var eye = new Vec3(3f, -7f, 20f);
+                    var d = AimMath.Direction(h, yawIn, pitchIn);
+                    AimMath.Angles(eye, new Vec3(eye.X + d.X * 30f, eye.Y + d.Y * 30f, eye.Z + d.Z * 30f), h, out ry, out rp);
+                    bool okYaw = Math.Abs(AimMath.Delta(yawIn, ry)) < 0.01f;
+                    bool okPitch = Math.Abs(pitchIn - rp) < 0.01f;
+                    check(okYaw && okPitch, $"angles: direction and angles agree (heading {h}, yaw {yawIn}, pitch {pitchIn})");
+                }
+            }
+        }
     }
 }

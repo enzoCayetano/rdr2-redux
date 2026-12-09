@@ -41,6 +41,24 @@ namespace RDR2Coop.Net
             pitch = (float)(System.Math.Atan2(dz, flat) * 180.0 / System.Math.PI);
         }
 
+        /// <summary>
+        /// The unit direction an aim points in, from the angles the aim part stores. The exact inverse of
+        /// <see cref="Angles"/>: heading in game degrees, yaw relative to it, pitch up positive.
+        /// </summary>
+        public static Vec3 Direction(float heading, float yawRelative, float pitch)
+        {
+            double yaw = (heading + yawRelative) * System.Math.PI / 180.0;
+            double p = pitch * System.Math.PI / 180.0;
+            float flat = (float)System.Math.Cos(p);
+            return new Vec3((float)(-System.Math.Sin(yaw) * flat), (float)(System.Math.Cos(yaw) * flat), (float)System.Math.Sin(p));
+        }
+
+        /// <summary>
+        /// Where the copy's eye is taken to be, above the ped's position: the playback has no head bone to ask
+        /// on the wire, and a point 30 m out along the aim is barely moved by a decimetre here.
+        /// </summary>
+        public const float EyeHeight = 1.6f;
+
         /// <summary>Blend two yaw angles the short way round; t in [0,1].</summary>
         public static float BlendAngle(float a, float b, float t)
         {
