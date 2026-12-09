@@ -259,8 +259,15 @@ namespace RDR2Coop.Mod
         public void ShowShots(PlayerState s, long now)
         {
             if (!Exists) return;
-            if (_aim.ShowShots(_ped, s, now) && _friendlyFire) MaybeFlashThreat(s);
+            if (_aim.ShowShots(_ped, s, now))
+            {
+                ShotsShown++;   // a bullet left the gun here (testing: the echo counts these)
+                if (_friendlyFire) MaybeFlashThreat(s);
+            }
         }
+
+        /// <summary>Bullets fired from this stand-in's gun, for the in-game echo check.</summary>
+        public int ShotsShown;
 
         void MaybeFlashThreat(PlayerState s)
         {

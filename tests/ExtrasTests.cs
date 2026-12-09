@@ -84,7 +84,8 @@ static class ExtrasTests
         check(cache.Due(0x1001, PartKind.Health, hp, 2000), "cache: the heartbeat sends it again");
         check(cache.Due(0x1001, PartKind.Health, MakeHealth(79, false), 2100), "cache: a change goes at once");
         check(cache.Due(0x1001, PartKind.Transform, MakeTransform(origin, 1f), 2101), "cache: a fast part goes every time");
-        check(!cache.Due(0x1001, PartKind.Transform, MakeTransform(origin, 1f), 2102), "cache: but only when it changed");
+        check(cache.Due(0x1001, PartKind.Transform, MakeTransform(origin, 1f), 2102), "cache: an unchanged fast part goes again, so a loss is made up");
+        check(cache.Due(0x1001, PartKind.Transform, MakeTransform(origin, 1f), 2103), "cache: and again on the next packet");
         cache.Forget(0x1001);
         check(cache.Due(0x1001, PartKind.Health, hp, 2103), "cache: a forgotten entity starts again");
     }

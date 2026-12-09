@@ -42,10 +42,9 @@ namespace RDR2Coop.Net
             int key = (entity << 8) | (int)kind;
             if (_sent.TryGetValue(key, out Slot slot))
             {
-                int hb = PartRates.HeartbeatMs(kind);
                 bool changed = !Same(slot.Body, body);
-                if (!changed && hb > 0 && now - slot.At < hb) return false;
-                if (!changed && hb == 0) return false;
+                int hb = PartRates.HeartbeatMs(kind);
+                if (!changed && now - slot.At < hb) return false;   // 0: every packet, so a loss is made up at once
             }
             _sent[key] = new Slot { Body = body, At = now };
             return true;

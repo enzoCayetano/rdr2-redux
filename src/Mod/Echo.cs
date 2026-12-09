@@ -23,9 +23,8 @@ namespace RDR2Coop.Mod
         Puppet _puppet;
         Vec3 _offset;
         long _spawnMs, _lastTickMs, _downedMs, _downedHeldMs;
-        int _shotsAt = -1;
-        uint _weaponAt;
-        bool _copyShooting;
+        int _shotsAt = -1, _copyShots;
+        uint _weaponAt, _appliedWeapon;
 
         public int Sends, Arrivals, PartCount, EventCount;
         public float Drift, DriftMax;
@@ -71,6 +70,8 @@ namespace RDR2Coop.Mod
             if (!_interp.HasData) return;
 
             var s = _interp.Sample(now);
+            // What the real path does before Follow: the gun in their hand, so it can aim and fire here.
+            if (s.Weapon != _appliedWeapon && _puppet.ShowWeapon(s.Weapon, now)) _appliedWeapon = s.Weapon;
             _puppet.Follow(s, now, 0);
             Measure(me, s, dt);
         }
@@ -83,6 +84,8 @@ namespace RDR2Coop.Mod
             _offset = new Vec3(right.X * 3f, right.Y * 3f, 0f);
             var at = CoopScript.ToGame(here + _offset);
             _puppet = Puppet.Spawn(ENTITY.GET_ENTITY_MODEL(me.Handle), ENTITY.GET_ENTITY_MODEL(me.Handle), at, me.Heading, "echo");
+            _appliedWeapon = 0;
+            _copyShots = 0;
             _interp.Clear();   // only states sent from the spawn place on: drift starts from a known offset
             if (_puppet != null) CoopScript.Log($"echo: stand-in at {at.X:0.#},{at.Y:0.#},{at.Z:0.#} (lat {_net.LatencyMs} ms, jitter {_net.JitterMs} ms, loss {_net.LossPct}%)");
         }
@@ -93,7 +96,7 @@ namespace RDR2Coop.Mod
             Drift = _puppet.Position.DistanceTo(target);
             if (Drift > DriftMax) DriftMax = Drift;
 
-            // Shots: what we counted against rising edges of the copy's own shooting.
+            // Shots: what we counted against the bullets that left the copy's gun.
             if (_shotsAt < 0) _shotsAt = s.Shots;
             else
             {
@@ -101,9 +104,8 @@ namespace RDR2Coop.Mod
                 _shotsAt = s.Shots;
             }
             int ped = _puppet.Handle;
-            bool shooting = Peds.Exists(ped) && PED.IS_PED_SHOOTING(ped);
-            if (shooting && !_copyShooting) ShotsShown++;
-            _copyShooting = shooting;
+            int fired = _puppet.ShotsShown - _copyShots;
+            if (fired > 0) { ShotsShown += fired; _copyShots = _puppet.ShotsShown; }
 
             if (s.Weapon != _weaponAt) { if (_weaponAt != 0) WeaponChanges++; _weaponAt = s.Weapon; }
 
@@ -162,7 +164,8 @@ namespace RDR2Coop.Mod
             _interp.Clear();
             _shotsAt = -1;
             _weaponAt = 0;
-            _copyShooting = false;
+            _appliedWeapon = 0;
+            _copyShots = 0;
             _offset = new Vec3(0, 0, 0);
             PartCount = EventCount = 0;
         }
