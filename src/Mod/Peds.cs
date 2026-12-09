@@ -118,6 +118,8 @@ namespace RDR2Coop.Mod
             float speed = velocity.Length;
             if (lastTaskMs == 0) standing = false;
 
+            if (Puppet.NewPlayback && !horse) return SteerByRule(ped, position, velocity, target, gap, speed, heading, lastTaskMs, ref standing, now);
+
             // Far behind: jump there where nobody sees it; in view, run to catch up
             // (unless it's hopelessly far, or it hasn't caught up in CatchUpMs: a stand-in
             // galloping after a partner who gallops too never closes the gap, and the
@@ -176,6 +178,55 @@ namespace RDR2Coop.Mod
                         : horse ? (speed > 9f ? 3f : speed > 3.5f ? 2f : 1f)
                                 : (speed > 5.5f ? 3f : speed > 2.2f ? 2f : 1f);
             TASK.TASK_GO_STRAIGHT_TO_COORD(ped, ahead, blend, -1, heading, horse ? 0.5f : 0.2f, 0);
+            standing = false;
+            return now;
+        }
+
+        // The new playback's position rule (plan step 3.3): hold, nudge, order a move that leads by less
+        // as the partner slows, or put the copy where it belongs. Horses keep the old rule until 3.7.
+        static long SteerByRule(int ped, Vec3 position, Vec3 velocity, Vector3 target, float gap, float speed, float heading,
+                                long lastTaskMs, ref bool standing, long now)
+        {
+            var act = SteerRule.Decide(gap, speed, ENTITY.GET_ENTITY_SPEED(ped), ENTITY.IS_ENTITY_ON_SCREEN(ped), lastTaskMs != 0);
+            if (act == SteerAct.Hold)
+            {
+                if (now - lastTaskMs < RetaskEveryMs) return lastTaskMs;
+                float turn = ((heading - ENTITY.GET_ENTITY_HEADING(ped)) % 360f + 540f) % 360f - 180f;
+                if (System.Math.Abs(turn) > 30f) TASK.TASK_ACHIEVE_HEADING(ped, heading, 1500);
+                else if (!standing) TASK.TASK_STAND_STILL(ped, -1);
+                else return lastTaskMs;
+                standing = true;
+                return now;
+            }
+            if (act == SteerAct.Snap)
+            {
+                ENTITY._SET_ENTITY_COORDS_AND_HEADING(ped, target, heading, false, false, false);
+                _behindSince.Remove(ped);
+                standing = false;
+                return 0;
+            }
+            if (act == SteerAct.Nudge)
+            {
+                // Keep their move and change only its gait: a new task would restart its animation.
+                TASK.SET_PED_DESIRED_MOVE_BLEND_RATIO(ped, SteerRule.Blend(speed, gap));
+                standing = false;
+                return lastTaskMs;
+            }
+            if (now - lastTaskMs < RetaskEveryMs) return lastTaskMs;
+            if (!PauseAll.Paused && _stuck.Check(ped, CoopScript.ToNet(Position(ped)), gap, now))
+            {
+                ENTITY._SET_ENTITY_COORDS_AND_HEADING(ped, target, heading, false, false, false);
+                _stuckCount++;
+                if (now - _stuckLogMs > 5000)
+                {
+                    CoopScript.Log($"steer: {_stuckCount} ped(s) stuck walking short of where they should be (a door or something only in this game?): moved there; last a ped {gap:0.0} m short");
+                    _stuckLogMs = now; _stuckCount = 0;
+                }
+                standing = false;
+                return 0;
+            }
+            var ahead = CoopScript.ToGame(position + velocity * SteerRule.LeadSeconds(speed));
+            TASK.TASK_GO_STRAIGHT_TO_COORD(ped, ahead, SteerRule.Blend(speed, gap), -1, heading, 0.2f, 0);
             standing = false;
             return now;
         }
