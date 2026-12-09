@@ -16,7 +16,7 @@ static partial class NetTests
     {
         Run("localhost dev bridge: tick dispatch, request bounds, timeout and hot reload", () => DevHttpBridgeTests.Run(Check));
         Run("task catalog: scan priority, playback shape and target need", () => TaskCatalogTests.Run(Check));
-        Run("NPC copies: trap health floor, fresh spawn after repeated deaths", CopyHealthRules);
+        Run("state parts: quantization, change detection and fixed layout", () => PartTests.Run(Check));        Run("NPC copies: trap health floor, fresh spawn after repeated deaths", CopyHealthRules);
         Run("world gate: no spawning while the story swaps or a loading screen is up", () => WorldGateTests.Run(Check));
         Run("stand-in missed after a load or a model change is made again", () => StandInRulesTests.Run(Check));
         Run("landing: wait for the ground at the host", () => LandingWaitTests.Run(Check));
