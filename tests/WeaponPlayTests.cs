@@ -92,6 +92,19 @@ static class WeaponPlayTests
         check(!p.Playing && p.Tick(1100, false, 0) == PlayStep.None, "play: cancel stops it");
         check(p.Shown && p.Order == WeaponOrder.Holster, "play: cancel keeps the last verdict, the order says what was cut");
 
+        // Arrived: the gun is in place while the swap task still runs, so the caller can drop the aim kick
+        // (left on, it raised the copy's gun for half a second after every draw: report of 09 Dec).
+        p = new WeaponPlay();
+        p.Start(WeaponOrder.Draw, Lancaster, 0);
+        check(!p.Arrived, "play: not arrived at the start");
+        p.Tick(30, true, Unarmed);
+        check(!p.Arrived, "play: not arrived while the hand is still empty");
+        check(p.Tick(500, true, Lancaster) == PlayStep.Wait && p.Arrived, "play: arrived while the task still runs");
+        p.Tick(560, true, Unarmed);
+        check(p.Arrived, "play: arrived stays once seen");
+        p.Start(WeaponOrder.Holster, 0, 1000);
+        check(!p.Arrived, "play: a new start is not arrived");
+
         // A new start forgets the last play's task sighting.
         p = new WeaponPlay();
         p.Start(WeaponOrder.Draw, Lancaster, 0);
