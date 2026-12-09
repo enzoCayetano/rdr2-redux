@@ -26,6 +26,7 @@ namespace RDR2Coop.Mod
         /// </summary>
         public static readonly HorsePace Pace = new HorsePace();
         public float LastHorseRate = 1f;   // what the last rate override was, for the echo check
+        public float LastHorseGait;        // what the last gait blend was, for the echo check
         public int HorseHandle => _horse;
         public bool HasWaitingHorse => !_wasMounted && Peds.Exists(_horse);   // their horse stands where they got off
         public uint HorseModel => _horseModel;
@@ -762,12 +763,17 @@ namespace RDR2Coop.Mod
             _lastTaskMs = Peds.Steer(_horse, s.MountPosition, s.Velocity, s.MountHeading, true, _lastTaskMs, ref _horseStanding, now);
             if (NewPlayback)
             {
-                // A gallop trailed 7.15 m p95 ridden at their own speed, and moving the horse by coordinates
-                // cancels the task that steers it: close the gap by pace, along their direction of travel.
-                float rate = Pace.Rate(HorsePace.SignedGap(CoopScript.ToNet(Peds.Position(_horse)), s.MountPosition, s.Velocity), s.Velocity.Length);
-                PED.SET_PED_MOVE_RATE_OVERRIDE(_horse, rate);
-                LastHorseRate = rate;
-                _paced = true;
+                // The move rate override had no effect on a ridden horse: the game's own gait blend, from their
+                // speed and the gap along their travel, is what closes a gallop's 4-5 m trail.
+                if (!_paced)
+                {
+                    PED.SET_PED_MOVE_RATE_OVERRIDE(_horse, 1f);   // clear any rate left from the first approach
+                    LastHorseRate = 1f;
+                    _paced = true;
+                }
+                float gap = HorsePace.SignedGap(CoopScript.ToNet(Peds.Position(_horse)), s.MountPosition, s.Velocity);
+                LastHorseGait = Pace.Gait(s.Velocity.Length, gap);
+                TASK.SET_PED_DESIRED_MOVE_BLEND_RATIO(_horse, LastHorseGait);
             }
             else Unpace();
             ShowReload(s, now, true, true);   // in the saddle too: the horse is steered, the rider is free to reload

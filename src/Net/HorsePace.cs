@@ -11,8 +11,34 @@ namespace RDR2Coop.Net
     {
         public const float MinSpeed = 1f;   // under this, idle and turn animations should look normal
 
+        // The game's horse gaits, in m/s, and how near counts as standing on its spot.
+        public const float WalkSpeed = 1.8f, TrotSpeed = 4f, GallopSpeed = 10f, StandGap = 1.5f;
+
         // Tunable in game (`horsepace` on the dev bridge).
         public float Gain = 0.08f, MaxRate = 1.35f, MinRate = 0.8f;
+        public float GaitGain = 0.25f, LeadSeconds = 0.15f;
+
+        /// <summary>
+        /// The blend the game wants for a horse moving at their speed: 1 walk, 2 trot, 3 gallop, straight from
+        /// the speed so a trot is never walked. The gap along their travel corrects it, so the horse closes in
+        /// or eases off rather than holding the gap.
+        /// </summary>
+        public float Gait(float theirSpeed, float signedGap)
+        {
+            if (theirSpeed < MinSpeed)
+            {
+                if (Math.Abs(signedGap) < StandGap) return 0f;
+                return Clamp(GaitGain * signedGap);
+            }
+            float baseGait;
+            if (theirSpeed >= GallopSpeed) baseGait = 3f;
+            else if (theirSpeed >= TrotSpeed) baseGait = 2f + (theirSpeed - TrotSpeed) / (GallopSpeed - TrotSpeed);
+            else if (theirSpeed >= WalkSpeed) baseGait = 1f + (theirSpeed - WalkSpeed) / (TrotSpeed - WalkSpeed);
+            else baseGait = theirSpeed / WalkSpeed;
+            return Clamp(baseGait + GaitGain * signedGap);
+        }
+
+        static float Clamp(float g) { return g < 0f ? 0f : g > 3f ? 3f : g; }
 
         /// <summary>
         /// How far the target is ahead of the copy along their horizontal direction of travel: positive means
