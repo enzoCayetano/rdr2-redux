@@ -12,17 +12,25 @@ namespace RDR2Coop.Net
     {
         public struct Frame
         {
-            public int Ms;          // since the recording started
+            public int DtMs;        // since the frame before it; a replay waits this long, then sends it
             public byte[] Packet;
         }
 
         public readonly List<Frame> Frames = new List<Frame>();
+        int _totalMs;
 
-        public int EndMs { get { return Frames.Count == 0 ? 0 : Frames[Frames.Count - 1].Ms; } }
+        /// <summary>How long the recording runs: the sum of its frame gaps.</summary>
+        public int EndMs { get { return _totalMs; } }
 
-        public void Clear() { Frames.Clear(); }
+        public void Clear() { Frames.Clear(); _totalMs = 0; }
 
-        public void Add(int ms, byte[] packet) { Frames.Add(new Frame { Ms = ms, Packet = packet }); }
+        public void Add(int dtMs, byte[] packet)
+        {
+            if (dtMs < 0) dtMs = 0;
+            if (dtMs > 1000) dtMs = 1000;   // a stall in the recording is not part of the walk
+            _totalMs += dtMs;
+            Frames.Add(new Frame { DtMs = dtMs, Packet = packet });
+        }
 
         public void Save(string path)
         {
@@ -31,7 +39,7 @@ namespace RDR2Coop.Net
                 w.Write(Frames.Count);
                 foreach (var f in Frames)
                 {
-                    w.Write(f.Ms);
+                    w.Write(f.DtMs);
                     w.Write(f.Packet.Length);
                     w.Write(f.Packet);
                 }
@@ -51,12 +59,12 @@ namespace RDR2Coop.Net
                     if (n < 0 || n > 200000) return tape;
                     for (int i = 0; i < n; i++)
                     {
-                        int ms = r.ReadInt32();
+                        int dt = r.ReadInt32();
                         int len = r.ReadInt32();
                         if (len <= 0 || len > 4096) break;
                         var packet = r.ReadBytes(len);
                         if (packet.Length != len) break;
-                        tape.Add(ms, packet);
+                        tape.Add(dt, packet);
                     }
                 }
             }

@@ -64,8 +64,8 @@ namespace RDR2Coop.Mod
         public int BufferMs { get { return _interp.DelayMs; } }
 
         readonly EchoTape _tape = new EchoTape();
-        bool _recording, _replaying;
-        int _tapeAt;
+        bool _recording, _replaying, _recStarted;
+        int _tapeAt, _tapeDue;
         long _recMs, _tapeStart;
         public const string TapePath = "scripts\\RDR2Coop.echotape";
 
@@ -86,8 +86,10 @@ namespace RDR2Coop.Mod
             else bytes = Protocol.State(moved);
             if (_recording)
             {
-                _tape.Add((int)(now - _recMs), bytes);
+                int dt = _recStarted ? (int)(now - _recMs) : 0;   // the first frame has no gap before it
+                _recStarted = true;
                 _recMs = now;
+                _tape.Add(dt, bytes);
             }
             _net.Send(bytes, now);
             Sends++;
@@ -99,6 +101,7 @@ namespace RDR2Coop.Mod
             _tape.Clear();
             _recording = true;
             _replaying = false;
+            _recStarted = false;
             _recMs = 0;
             CoopScript.Log("echo: recording every packet it sends; 'echo save' writes the walk");
         }
@@ -106,6 +109,13 @@ namespace RDR2Coop.Mod
         public void SaveRecording()
         {
             if (_tape.Frames.Count == 0) { CoopScript.Log("echo: nothing recorded yet"); return; }
+            if (_tape.Frames.Count > 10 && _tape.EndMs < 1000)
+            {
+                // The timestamps, not the packets, are what a replay needs: a tape of thousands of frames
+                // that lasts no time at all cannot be replayed and must not be saved as if it could.
+                CoopScript.LogError($"echo: {_tape.Frames.Count} packets recorded over {_tape.EndMs} ms: the timestamps are broken, nothing saved");
+                return;
+            }
             _recording = false;
             _tape.Save(TapePath);
             CoopScript.Log($"echo: recorded {_tape.Frames.Count} packets over {_tape.EndMs / 1000.0:0.0} s in {TapePath}");
@@ -121,6 +131,7 @@ namespace RDR2Coop.Mod
             _recording = false;
             _replaying = true;
             _tapeAt = 0;
+            _tapeDue = 0;
             _tapeStart = now;
             CoopScript.Log($"echo: replaying {_tape.Frames.Count} packets over {_tape.EndMs / 1000.0:0.0} s");
             return true;
@@ -143,8 +154,12 @@ namespace RDR2Coop.Mod
             {
                 // The recorded walk goes out through the same simulated link, so latency, jitter and loss
                 // are the same as for a live run.
-                while (_tapeAt < _tape.Frames.Count && _tape.Frames[_tapeAt].Ms <= now - _tapeStart)
-                    _net.Send(_tape.Frames[_tapeAt++].Packet, now);
+                while (_tapeAt < _tape.Frames.Count && _tapeDue <= now - _tapeStart)
+                {
+                    _net.Send(_tape.Frames[_tapeAt].Packet, now);
+                    _tapeAt++;
+                    if (_tapeAt < _tape.Frames.Count) _tapeDue += _tape.Frames[_tapeAt].DtMs;
+                }
                 if (_tapeAt >= _tape.Frames.Count) { _replaying = false; CoopScript.Log("echo: replay finished"); }
             }
 
