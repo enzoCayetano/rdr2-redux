@@ -464,6 +464,7 @@ namespace RDR2Coop.Mod
         public float DriftStillP95 { get { return _drift.P95(DriftPhase.Still); } }
         public int DriftSamples { get { return _drift.Count(DriftPhase.Moving) + _drift.Count(DriftPhase.Settling) + _drift.Count(DriftPhase.Still); } }
         public int Ped { get { return _puppet != null && _puppet.Exists ? _puppet.Handle : 0; } }
+        public float HorseRate { get { return _puppet != null ? _puppet.LastHorseRate : 1f; } }
         public int InFlight { get { return _net.InFlightCount; } }
         public int LatencyMs { get { return _net.LatencyMs; } }
         public int JitterMs { get { return _net.JitterMs; } }

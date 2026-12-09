@@ -19,6 +19,13 @@ namespace RDR2Coop.Mod
         /// step 3.8, when it becomes the only path.
         /// </summary>
         public static bool NewPlayback;
+
+        /// <summary>
+        /// How the copy's horse catches up by pace (`horsepace` on the dev bridge). Shared, so one setting
+        /// serves every stand-in, as the echo check tunes it in game.
+        /// </summary>
+        public static readonly HorsePace Pace = new HorsePace();
+        public float LastHorseRate = 1f;   // what the last rate override was, for the echo check
         public int HorseHandle => _horse;
         public bool HasWaitingHorse => !_wasMounted && Peds.Exists(_horse);   // their horse stands where they got off
         public uint HorseModel => _horseModel;
@@ -38,6 +45,7 @@ namespace RDR2Coop.Mod
         public static string CarrySteer = "rider";
         public static bool CarryGroup;
         bool _carrying;
+        bool _paced;   // the horse's move rate is overridden: put it back to 1 when the plain steering ends
         bool _wasMounted;
         bool _catchHits;
         bool _friendlyFire;
@@ -742,15 +750,26 @@ namespace RDR2Coop.Mod
                 }
                 CoopScript.Log($"ride double: our player {(carrying ? "sits behind" : "left")} a partner's stand-in (steer {CarrySteer}{(CarryGroup ? ", in our group" : "")})");
             }
-            if (carrying && CarrySteer == "none") return;
+            if (carrying && CarrySteer == "none") { Unpace(); return; }
             if (carrying && CarrySteer == "rider")
             {
+                Unpace();
                 _aim.StopMounted(_ped);
                 if (CatchUpCarried(me, s, now)) { _lastTaskMs = 0; return; }
                 _lastTaskMs = Peds.SteerRider(_ped, s.MountPosition, s.Velocity, s.MountHeading, _lastTaskMs, ref _horseStanding, now);
                 return;
             }
             _lastTaskMs = Peds.Steer(_horse, s.MountPosition, s.Velocity, s.MountHeading, true, _lastTaskMs, ref _horseStanding, now);
+            if (NewPlayback)
+            {
+                // A gallop trailed 7.15 m p95 ridden at their own speed, and moving the horse by coordinates
+                // cancels the task that steers it: close the gap by pace, along their direction of travel.
+                float rate = Pace.Rate(HorsePace.SignedGap(CoopScript.ToNet(Peds.Position(_horse)), s.MountPosition, s.Velocity), s.Velocity.Length);
+                PED.SET_PED_MOVE_RATE_OVERRIDE(_horse, rate);
+                LastHorseRate = rate;
+                _paced = true;
+            }
+            else Unpace();
             ShowReload(s, now, true, true);   // in the saddle too: the horse is steered, the rider is free to reload
             if (!_reload.Playing) _aim.Mounted(_ped, s, now);
         }
@@ -775,9 +794,20 @@ namespace RDR2Coop.Mod
             return true;
         }
 
+        // The rate override only fits a horse being steered: a horse left standing or steered by the rider branch
+        // moves at its normal pace again, once.
+        void Unpace()
+        {
+            if (!_paced) return;
+            _paced = false;
+            LastHorseRate = 1f;
+            if (Peds.Exists(_horse)) PED.SET_PED_MOVE_RATE_OVERRIDE(_horse, 1f);
+        }
+
         void Dismount()
         {
             _wasMounted = false;
+            Unpace();
             _aim.StopMounted(_ped);
             bool waits = Visuals.Horses && Peds.Exists(_horse);   // their horse stays where they left it
             if (waits) WaitingHorses.Leave(_ped, _horse);
@@ -788,6 +818,7 @@ namespace RDR2Coop.Mod
 
         void DeleteHorse()
         {
+            Unpace();
             WaitingHorses.Take(_horse);
             RideDouble.LetGo(_horse);   // never with our player still sitting on it
             Peds.Delete(_horse);
