@@ -105,10 +105,11 @@ namespace RDR2Coop.Mod
 
         void Respawn(Ped me, long now)
         {
-            // Three metres to our right: the copy walks beside us, and drift is measured against the same offset.
+            // A metre to our right: close enough that the old path takes it for standing still and holds the
+            // aim order (it walks a copy further away toward us instead), and out of our own body.
             var here = CoopScript.ToNet(me.Position);
             var right = CoopScript.ToNet(me.RightVector);
-            _offset = new Vec3(right.X * 3f, right.Y * 3f, 0f);
+            _offset = new Vec3(right.X * 1f, right.Y * 1f, 0f);
             var at = CoopScript.ToGame(here + _offset);
             _puppet = Puppet.Spawn(ENTITY.GET_ENTITY_MODEL(me.Handle), ENTITY.GET_ENTITY_MODEL(me.Handle), at, me.Heading, "echo");
             _appliedWeapon = 0;
