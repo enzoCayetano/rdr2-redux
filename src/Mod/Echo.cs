@@ -27,33 +27,34 @@ namespace RDR2Coop.Mod
         long _spawnMs, _lastTickMs, _downedMs, _downedHeldMs, _aimLogMs;
         int _shotsAt = -1, _copyShots;
         uint _weaponAt, _appliedWeapon;
-        readonly float[] _aimWindow = new float[32];
-        int _aimAt, _aimCount;
 
-        // The last 32 aim errors, as a median and a share over 5 degrees.
-        void AddAimSample(float deg)
+        // The last 32 aim errors, as a median and a share over 5 degrees. Two of them: what the copy's gun
+        // does against our live gun (end to end), and against the aim point it was given (playback only).
+        sealed class AimWindow
         {
-            _aimWindow[_aimAt] = deg;
-            _aimAt = (_aimAt + 1) % _aimWindow.Length;
-            if (_aimCount < _aimWindow.Length) _aimCount++;
+            readonly float[] _v = new float[32];
+            int _at, _count;
+            public void Add(float deg) { _v[_at] = deg; _at = (_at + 1) % _v.Length; if (_count < _v.Length) _count++; }
+            public void Clear() { _at = 0; _count = 0; }
+            public int Count { get { return _count; } }
+            public float Median()
+            {
+                if (_count == 0) return -1f;
+                var copy = new float[_count];
+                Array.Copy(_v, copy, _count);
+                Array.Sort(copy);
+                return copy[_count / 2];
+            }
+            public float Over5Pct()
+            {
+                if (_count == 0) return -1f;
+                int over = 0;
+                for (int i = 0; i < _count; i++) if (_v[i] > 5f) over++;
+                return over * 100f / _count;
+            }
         }
 
-        float AimMedian()
-        {
-            if (_aimCount == 0) return -1f;
-            var copy = new float[_aimCount];
-            System.Array.Copy(_aimWindow, copy, _aimCount);
-            System.Array.Sort(copy);
-            return copy[_aimCount / 2];
-        }
-
-        float Over5()
-        {
-            if (_aimCount == 0) return -1f;
-            int over = 0;
-            for (int i = 0; i < _aimCount; i++) if (_aimWindow[i] > 5f) over++;
-            return over * 100f / _aimCount;
-        }
+        readonly AimWindow _aimEndToEnd = new AimWindow(), _aimPlayback = new AimWindow();
 
         public int Sends, Arrivals, PartCount, EventCount;
         public float Drift;
@@ -158,28 +159,33 @@ namespace RDR2Coop.Mod
 
             if (s.Weapon != _weaponAt) { if (_weaponAt != 0) WeaponChanges++; _weaponAt = s.Weapon; }
 
-            // Aim: the two guns' own directions, over a rolling window so one draw transient, one recoil or
-            // one flicker of the aim flag cannot move the number.
+            // Aim: the copy's gun against our live gun (transport lag included, for information) and against
+            // the aim point it was actually given (playback only, the number step 3.4 is judged on). A rolling
+            // window, so one draw transient, one recoil or one flicker of the aim flag cannot move it.
             AimErrorDeg = -1f;
+            AimPlaybackDeg = -1f;
             Aiming = (s.Pose & PoseFlags.Aiming) != 0;
             if (Aiming && s.Weapon != 0 && Peds.Exists(ped)
-                && CoopScript.GunRay(me.Handle, out Vec3 mine, out Vec3 mdir)
                 && CoopScript.GunRay(ped, out Vec3 theirs, out Vec3 tdir))
             {
-                float both = mdir.Length * tdir.Length;
-                if (both > 0.0001f)
+                var aim = CoopScript.ToGame(s.AimAt);
+                var to = new Vec3(aim.X - theirs.X, aim.Y - theirs.Y, aim.Z - theirs.Z);
+                AimPlaybackDeg = Degrees(tdir, to);
+                if (AimPlaybackDeg >= 0f) _aimPlayback.Add(AimPlaybackDeg);
+
+                if (CoopScript.GunRay(me.Handle, out Vec3 mine, out Vec3 mdir))
                 {
-                    float dot = (mdir.X * tdir.X + mdir.Y * tdir.Y + mdir.Z * tdir.Z) / both;
-                    if (dot > 1f) dot = 1f;
-                    if (dot < -1f) dot = -1f;
-                    AimErrorDeg = (float)(Math.Acos(dot) * 180.0 / Math.PI);
-                    AddAimSample(AimErrorDeg);
-                    if (AimErrorDeg > AimErrorMaxDeg) AimErrorMaxDeg = AimErrorDeg;
-                    if (AimErrorDeg > 20f && now - _aimLogMs > 2000)
+                    AimErrorDeg = Degrees(mdir, tdir);
+                    if (AimErrorDeg >= 0f)
                     {
-                        _aimLogMs = now;
-                        CoopScript.Log($"echo: aim off by {AimErrorDeg:0.0} deg (ours {mdir}, theirs {tdir}, " +
-                            $"guns {Peds.CurrentWeapon(me.Handle):X8}/{Peds.CurrentWeapon(ped):X8})");
+                        _aimEndToEnd.Add(AimErrorDeg);
+                        if (AimErrorDeg > AimErrorMaxDeg) AimErrorMaxDeg = AimErrorDeg;
+                        if (AimErrorDeg > 20f && now - _aimLogMs > 2000)
+                        {
+                            _aimLogMs = now;
+                            CoopScript.Log($"echo: aim off by {AimErrorDeg:0.0} deg (ours {mdir}, theirs {tdir}, " +
+                                $"guns {Peds.CurrentWeapon(me.Handle):X8}/{Peds.CurrentWeapon(ped):X8})");
+                        }
                     }
                 }
             }
@@ -196,14 +202,28 @@ namespace RDR2Coop.Mod
             else _downedMs = _downedHeldMs = 0;
         }
 
+        // The angle between two directions in degrees, or -1 when either is too short to have one.
+        static float Degrees(Vec3 a, Vec3 b)
+        {
+            float both = a.Length * b.Length;
+            if (both < 0.0001f) return -1f;
+            float dot = (a.X * b.X + a.Y * b.Y + a.Z * b.Z) / both;
+            if (dot > 1f) dot = 1f;
+            if (dot < -1f) dot = -1f;
+            return (float)(Math.Acos(dot) * 180.0 / Math.PI);
+        }
+
         // The barrel direction of the gun in a ped's hand, as its own weapon entity points.
 
         public long DownedMs { get { return _downedMs; } }
         public long DownedHeldMs { get { return _downedHeldMs; } }
         public bool Aiming;
-        public float AimMedianDeg { get { return AimMedian(); } }
-        public float AimOver5Pct { get { return Over5(); } }
-        public int AimSamples { get { return _aimCount; } }
+        public float AimMedianDeg { get { return _aimEndToEnd.Median(); } }
+        public float AimOver5Pct { get { return _aimEndToEnd.Over5Pct(); } }
+        public int AimSamples { get { return _aimEndToEnd.Count; } }
+        public float AimPlaybackMedianDeg { get { return _aimPlayback.Median(); } }
+        public float AimPlaybackOver5Pct { get { return _aimPlayback.Over5Pct(); } }
+        public int AimPlaybackSamples { get { return _aimPlayback.Count; } }
         public float DriftMovingP95 { get { return _drift.P95(DriftPhase.Moving); } }
         public float DriftMovingMax { get { return _drift.Max(DriftPhase.Moving); } }
         public float DriftSettleWorst { get { return _drift.SettleWorst; } }
@@ -220,7 +240,7 @@ namespace RDR2Coop.Mod
         {
             _drift.Clear(); AimErrorMaxDeg = 0f; ShotsSent = ShotsShown = 0; WeaponChanges = 0;
             Sends = Arrivals = PartCount = EventCount = 0; _downedMs = _downedHeldMs = 0;
-            _aimAt = _aimCount = 0;
+            _aimEndToEnd.Clear(); _aimPlayback.Clear();
             CoopScript.Log("echo: counters reset");
         }
 
