@@ -32,6 +32,7 @@ static partial class NetTests
         Run("weapon slots: the four carry points as a bit mask", () => WeaponSlotsTests.Run(Check));
         Run("hat watch: knocked off and back on, a wardrobe change plays nothing", () => HatWatchTests.Run(Check));
         Run("ride overlay: the horse's own transform and the ride part over the old mount fields", () => RideOverlayTests.Run(Check));
+        Run("horse pace: the gap along their travel as a move-rate multiplier", () => HorsePaceTests.Run(Check));
         Run("NPC copies: trap health floor, fresh spawn after repeated deaths", CopyHealthRules);
         Run("world gate: no spawning while the story swaps or a loading screen is up", () => WorldGateTests.Run(Check));
         Run("stand-in missed after a load or a model change is made again", () => StandInRulesTests.Run(Check));
