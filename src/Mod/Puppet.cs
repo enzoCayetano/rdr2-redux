@@ -388,6 +388,47 @@ namespace RDR2Coop.Mod
         bool _kickCleared;                             // the aim kick was dropped once the weapon arrived; the swap task ends alone
         WeaponOrder _deferredOrder;                    // a gun just given waits one tick before its play is started
         uint _deferredTarget;
+        long _hatOffAt, _hatOnAt;                      // when a knock-off / put-on was ordered (0: none pending)
+        public bool HatPutOnWanted;                    // a hat was put back on: the caller re-dresses the stand-in
+        /// <summary>Testing (the in-game echo check): hat orders that showed, counted once each.</summary>
+        public int HatsOffShown, HatsOnShown;
+
+        // Their hat knocked off or put back on (step 3.6). Off plays only on a human on foot; anything else is
+        // left to the look re-dress. On has no animation: drop their fallen hat and let the caller re-dress.
+        public void HatEvent(bool off, long now)
+        {
+            if (!Exists) return;
+            if (off)
+            {
+                bool canKnock = PED.IS_PED_HUMAN(_ped) && !PED.IS_PED_RAGDOLL(_ped) && !PED.IS_PED_IN_ANY_VEHICLE(_ped, false)
+                    && !PED.IS_PED_ON_MOUNT(_ped) && _koAt == 0 && Hats.Wearing(_ped);
+                if (!canKnock) return;
+                Hats.KnockOff(_ped);
+                _hatOffAt = now;
+            }
+            else
+            {
+                Hats.DeleteDropped(_ped);
+                _hatOnAt = now;
+                HatPutOnWanted = true;
+            }
+        }
+
+        // Whether a pending hat order showed. The scan is ~80 native calls, so only while one is pending.
+        public void CheckHat(long now)
+        {
+            if (_hatOffAt == 0 && _hatOnAt == 0) return;
+            if (_hatOffAt != 0)
+            {
+                if (!Hats.Wearing(_ped)) { HatsOffShown++; _hatOffAt = 0; }
+                else if (now - _hatOffAt > 1500) _hatOffAt = 0;   // the knock-off never took: no count
+            }
+            if (_hatOnAt != 0)
+            {
+                if (Hats.Wearing(_ped)) { HatsOnShown++; _hatOnAt = 0; }
+                else if (now - _hatOnAt > 6000) _hatOnAt = 0;   // the look never brought it back: no count
+            }
+        }
         /// <summary>Testing (the in-game echo check): how the stand-in's weapon plays really ended.</summary>
         public int DrawsShown, HolstersShown, SwapsShown, WeaponPlaysGivenUp, WeaponPlaysCancelled;
         uint _actItem, _actState;   // the item use it last started (src/Mod/PartnerActions.cs)

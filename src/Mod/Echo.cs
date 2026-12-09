@@ -27,9 +27,11 @@ namespace RDR2Coop.Mod
         long _spawnMs, _lastTickMs, _downedMs, _downedHeldMs, _aimLogMs, _driftAt, _aimAt;
         int _shotsAt = -1, _copyShots;
         int _copyDraws, _copyHolsters, _copySwaps, _copyGivenUp, _copyCancelled;
+        int _copyHatsOff, _copyHatsOn;
         uint _weaponAt, _appliedWeapon;
         uint _eventSeq, _latestWeapon;
         long _weaponTryMs;
+        long _hatAt;   // when HatMatch was last read
 
         // The last 1024 aim samples, as a median and a share over 5 degrees; sampled at 20 Hz, so a
         // window covers 51 s and one read judges a whole hold and sweep, not the last half second.
@@ -67,6 +69,8 @@ namespace RDR2Coop.Mod
         public float AimPlaybackDeg = -1f;
         public int ShotsSent, ShotsShown, WeaponChanges;
         public int DrawsSent, HolstersSent, DrawsShown, HolstersShown, SwapsShown, WeaponPlaysGivenUp, WeaponPlaysCancelled;
+        public int HatOffSent, HatOnSent, HatOffShown, HatOnShown;
+        public bool HatMatch;   // the copy's head agrees with ours (read at most every 250 ms)
         public int BufferMs { get { return _interp.DelayMs; } }
 
         readonly EchoTape _tape = new EchoTape();
@@ -92,6 +96,8 @@ namespace RDR2Coop.Mod
                     {
                         if (e.Kind == SyncEventKind.Draw && WEAPON.IS_WEAPON_A_GUN(e.Weapon) && !WEAPON.IS_WEAPON_BOW(e.Weapon)) DrawsSent++;
                         else if (e.Kind == SyncEventKind.Holster) HolstersSent++;
+                        else if (e.Kind == SyncEventKind.PropOff) HatOffSent++;
+                        else if (e.Kind == SyncEventKind.PropOn) HatOnSent++;
                     }
                 var origin = extras.Origin;
                 try { extras.Origin = origin + _offset; bytes = Protocol.State(moved, extras); }
@@ -198,8 +204,11 @@ namespace RDR2Coop.Mod
                     {
                         if (blob.Seq <= _eventSeq) continue;
                         _eventSeq = blob.Seq;
-                        if (SyncEventCodec.TryRead(blob.Payload, out var e) && (e.Kind == SyncEventKind.Draw || e.Kind == SyncEventKind.Holster))
+                        if (!SyncEventCodec.TryRead(blob.Payload, out var e)) continue;
+                        if (e.Kind == SyncEventKind.Draw || e.Kind == SyncEventKind.Holster)
                             _puppet?.WeaponEvent(e.Kind == SyncEventKind.Draw, e.Weapon, now);
+                        else if (e.Kind == SyncEventKind.PropOff || e.Kind == SyncEventKind.PropOn)
+                            _puppet?.HatEvent(e.Kind == SyncEventKind.PropOff, now);
                     }
             }
 
@@ -223,6 +232,15 @@ namespace RDR2Coop.Mod
             // The newest state, not the sample: the sample lags the event by the buffer delay and the
             // cue would read that as a lost holster.
             bool played = Puppet.NewPlayback && _puppet.PlayWeapon(_latestWeapon, now);
+            if (Puppet.NewPlayback)
+            {
+                if (_puppet.HatPutOnWanted)
+                {
+                    _puppet.HatPutOnWanted = false;
+                    Hats.PutBackPreset(_puppet.Handle);   // the echo copy is never dressed from our look
+                }
+                _puppet.CheckHat(now);
+            }
             if (!played && (s.Weapon != _appliedWeapon || disarmed))
             {
                 _weaponTryMs = now;
@@ -251,6 +269,7 @@ namespace RDR2Coop.Mod
             _latestWeapon = 0;
             _eventSeq = 0;
             _copyDraws = _copyHolsters = _copySwaps = _copyGivenUp = _copyCancelled = 0;
+            _copyHatsOff = _copyHatsOn = 0;
             if (_puppet != null)
             {
                 // Beside each other with no collision: a metre apart we would otherwise shove the copy while walking.
@@ -291,6 +310,11 @@ namespace RDR2Coop.Mod
             if (givenUp > 0) { WeaponPlaysGivenUp += givenUp; _copyGivenUp = _puppet.WeaponPlaysGivenUp; }
             int cancelled = _puppet.WeaponPlaysCancelled - _copyCancelled;
             if (cancelled > 0) { WeaponPlaysCancelled += cancelled; _copyCancelled = _puppet.WeaponPlaysCancelled; }
+            int hatOff = _puppet.HatsOffShown - _copyHatsOff;
+            if (hatOff > 0) { HatOffShown += hatOff; _copyHatsOff = _puppet.HatsOffShown; }
+            int hatOn = _puppet.HatsOnShown - _copyHatsOn;
+            if (hatOn > 0) { HatOnShown += hatOn; _copyHatsOn = _puppet.HatsOnShown; }
+            if (now - _hatAt >= 250) { _hatAt = now; HatMatch = Hats.Wearing(me.Handle) == Hats.Wearing(ped); }
 
             if (s.Weapon != _weaponAt) { if (_weaponAt != 0) WeaponChanges++; _weaponAt = s.Weapon; }
 
@@ -377,11 +401,14 @@ namespace RDR2Coop.Mod
         {
             _drift.Clear(); _driftAt = 0; AimErrorMaxDeg = 0f; ShotsSent = ShotsShown = 0; WeaponChanges = 0;
             DrawsSent = DrawsShown = HolstersSent = HolstersShown = SwapsShown = WeaponPlaysGivenUp = WeaponPlaysCancelled = 0;
+            HatOffSent = HatOnSent = HatOffShown = HatOnShown = 0;
             _copyDraws = _puppet?.DrawsShown ?? 0;   // a reset counts from now, not from the copy's lifetime total
             _copyHolsters = _puppet?.HolstersShown ?? 0;
             _copySwaps = _puppet?.SwapsShown ?? 0;
             _copyGivenUp = _puppet?.WeaponPlaysGivenUp ?? 0;
             _copyCancelled = _puppet?.WeaponPlaysCancelled ?? 0;
+            _copyHatsOff = _puppet?.HatsOffShown ?? 0;
+            _copyHatsOn = _puppet?.HatsOnShown ?? 0;
             Sends = Arrivals = PartCount = EventCount = 0; _downedMs = _downedHeldMs = 0;
             _aimEndToEnd.Clear(); _aimPlayback.Clear(); _aimAt = 0;
             CoopScript.Log("echo: counters reset");
@@ -403,6 +430,7 @@ namespace RDR2Coop.Mod
             _latestWeapon = 0;
             _eventSeq = 0;
             _copyDraws = _copyHolsters = _copySwaps = _copyGivenUp = _copyCancelled = 0;
+            _copyHatsOff = _copyHatsOn = 0;
             _offset = new Vec3(0, 0, 0);
             PartCount = EventCount = 0;
         }

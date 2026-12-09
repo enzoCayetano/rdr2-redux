@@ -298,10 +298,13 @@ namespace RDR2Coop.Mod
                 case "exit":
                     if (PED.IS_PED_IN_ANY_VEHICLE(ped, false)) TASK.TASK_LEAVE_VEHICLE(ped, PED.GET_VEHICLE_PED_IS_IN(ped, false), 0, 0);
                     break;
+                case "hatoff":   // testing: knock our own hat off for the 3.6 echo run
+                    PED.KNOCK_OFF_PED_PROP(ped, false, true, false, false);
+                    break;
                 case "menu":   // a co-op menu row (F10), as the file bridge's menu command
                     TestBridge.RunCommand("menu " + q.Q("label", ""), BridgeSnapshot, m => { }, (a, b) => { });
                     break;
-                default: return Bad("action: mount | dismount | enter | exit | menu");
+                default: return Bad("action: mount | dismount | enter | exit | hatoff | menu");
             }
             Log($"dev bridge: interact {action}" + (target != 0 ? $" {target}" : ""));
             return Ok(new Json().Obj().Key("ok").Bool(true).Key("action").Str(action).Key("target").Num(target).End());

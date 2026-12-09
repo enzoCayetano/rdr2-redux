@@ -621,8 +621,11 @@ namespace RDR2Coop.Mod
                         {
                             if (blob.Seq <= r.EventSeq) continue;
                             r.EventSeq = blob.Seq;
-                            if (SyncEventCodec.TryRead(blob.Payload, out var e) && (e.Kind == SyncEventKind.Draw || e.Kind == SyncEventKind.Holster))
+                            if (!SyncEventCodec.TryRead(blob.Payload, out var e)) continue;
+                            if (e.Kind == SyncEventKind.Draw || e.Kind == SyncEventKind.Holster)
                                 r.Puppet?.WeaponEvent(e.Kind == SyncEventKind.Draw, e.Weapon, at);
+                            else if (e.Kind == SyncEventKind.PropOff || e.Kind == SyncEventKind.PropOn)
+                                r.Puppet?.HatEvent(e.Kind == SyncEventKind.PropOff, at);
                         }
                 }
             };
@@ -1416,6 +1419,13 @@ namespace RDR2Coop.Mod
                     if (r.Puppet == null) continue;   // model still streaming; try next tick
                 }
                 // Their clothes, once we have them (only for the same model).
+                // The 5 s throttle is skipped once for a hat put back on: the hatted look applies as soon as it arrives.
+                if (Puppet.NewPlayback && r.Puppet.HatPutOnWanted)
+                {
+                    r.Puppet.HatPutOnWanted = false;
+                    r.AppliedLook = 0;
+                    r.LookAppliedMs = 0;
+                }
                 if (r.HasLook && r.Look.Model == r.Puppet.PedModel && r.Look.Signature() != r.AppliedLook && now - r.LookAppliedMs > 5000)   // rebuilding the clothes resets the pose: not more than once in 5 s
                 {
                     Trace($"puppet {kv.Key}: look");
@@ -1424,6 +1434,7 @@ namespace RDR2Coop.Mod
                     r.LookAppliedMs = now;
                     Log($"{_link.NameOf(kv.Key)}'s look applied ({r.Look.Tags.Count} pieces)");
                 }
+                if (Puppet.NewPlayback) r.Puppet.CheckHat(now);
                 // The weapon in their hand (the author: "add the showing of the weapons").
                 if (r.Last.Weapon != 0 && r.Last.Weapon != r.LoggedWeapon) { r.LoggedWeapon = r.Last.Weapon; Log($"{_link.NameOf(kv.Key)} holds weapon {r.Last.Weapon:X8}"); }
                 if ((r.Last.Pose & PoseFlags.Aiming) != 0 && !r.LoggedAim) { r.LoggedAim = true; Log($"{_link.NameOf(kv.Key)} aims (weapon {r.Last.Weapon:X8}; their stand-in holds {Peds.CurrentWeapon(r.Puppet.Handle):X8})"); }

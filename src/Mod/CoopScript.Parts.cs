@@ -17,6 +17,7 @@ namespace RDR2Coop.Mod
         ushort _myNetId, _myHorseNetId;
         uint _eventSeq;
         uint _partsOutfit;                                    // our look's signature, from the look block
+        readonly HatWatch _hatWatch = new HatWatch();         // our hat, off or back on, once per change
         bool _netIdWarned;
 
         StateExtras CaptureParts(Ped me, PlayerState s, long now)
@@ -38,6 +39,7 @@ namespace RDR2Coop.Mod
             AddAim(x, me, s, now);
             AddHealth(x, me, s, now);
             AddWeapon(x, me, s, now);
+            ScanHat(x, me, now);
             AddLooks(x, s, now);
             AddRide(x, s, now);
             AddEvents(x, me, s, now);
@@ -127,7 +129,7 @@ namespace RDR2Coop.Mod
         void AddLooks(StateExtras x, PlayerState s, long now)
         {
             if (_partsOutfit == 0) return;   // the look block hasn't read our clothes yet
-            var p = LooksPart.From(s.PedModel, _partsOutfit, false, false, false);   // hat flags: step 3.6
+            var p = LooksPart.From(s.PedModel, _partsOutfit, _hatWatch.HatOn, false, _hatWatch.KnockedOff);
             var body = new byte[PartCodec.Size(PartKind.Looks)];
             PartCodec.Write(body, 0, PartKind.Looks, ref p);
             Add(x, _myNetId, PartKind.Looks, body, now);
@@ -157,6 +159,19 @@ namespace RDR2Coop.Mod
             var body = new byte[PartCodec.Size(PartKind.Ride)];
             PartCodec.Write(body, 0, PartKind.Ride, ref p);
             Add(x, _myNetId, PartKind.Ride, body, now);
+        }
+
+        // Our hat, read four times a second: a hat gone from the head with its dropped object nearby was knocked
+        // off (the look also changes, so it is re-dressed on the stand-in); a wardrobe change is left to the look.
+        void ScanHat(StateExtras x, Ped me, long now)
+        {
+            if (!_hatWatch.Due(now) || !Peds.Exists(me.Handle)) return;
+            bool wearing = Hats.Wearing(me.Handle);
+            int hat = Hats.Dropped(me.Handle);
+            bool droppedNear = hat != 0 && Peds.Position(hat).DistanceTo(me.Position) <= 3f;
+            var change = _hatWatch.Scan(wearing, droppedNear, now);
+            if (change == HatChange.None) return;
+            AddEvent(x, new SyncEvent { Kind = change == HatChange.Off ? SyncEventKind.PropOff : SyncEventKind.PropOn, Entity = _myNetId, TimeMs = (int)now });
         }
 
         // Shots and the weapon in the hand: what a frame-by-frame comparison can't tell from the state alone.
