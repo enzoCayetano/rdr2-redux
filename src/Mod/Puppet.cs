@@ -130,13 +130,6 @@ namespace RDR2Coop.Mod
             if (_play.Playing)
             {
                 var step = _play.Tick(now, TASK.GET_IS_TASK_ACTIVE(_ped, TaskSwapWeapon), Peds.CurrentWeapon(_ped));
-                if (step == PlayStep.Wait && _play.Arrived && !_kickCleared)
-                {
-                    // The aim raised the copy's gun for half a second after the draw: drop it once the
-                    // weapon is in hand and let the swap task finish on its own.
-                    TASK.CLEAR_PED_TASKS(_ped, false, false);
-                    _kickCleared = true;
-                }
                 if (step == PlayStep.Wait && !CanAnimate(_play.Target))
                 {
                     _play.Cancel();
@@ -146,6 +139,15 @@ namespace RDR2Coop.Mod
                     ShowWeapon(latestInHand, now);   // the newest state, so a change during the play isn't undone for a tick
                     CoopScript.Log($"weapon play: {_name} {_play.Order} to {_play.Target:X8} cancelled; equipped {latestInHand:X8} at once");
                     return false;
+                }
+                // The aim raised the copy's gun for half a second after the draw: drop it once the swap task
+                // has run and the weapon is in hand, and let the task finish alone. A falling or downed body
+                // keeps its own tasks.
+                if (step == PlayStep.Wait && _play.Arrived && _play.Seen && !_kickCleared
+                    && !PED.IS_PED_RAGDOLL(_ped) && _koAt == 0)
+                {
+                    TASK.CLEAR_PED_TASKS(_ped, false, false);
+                    _kickCleared = true;
                 }
                 if (step == PlayStep.Done)
                 {
@@ -166,11 +168,26 @@ namespace RDR2Coop.Mod
                     WeaponPlaysGivenUp++;
                     if (!_kickCleared) TASK.CLEAR_PED_TASKS(_ped, false, false);
                     _lastTaskMs = 0;
+                    uint heldThen = Peds.CurrentWeapon(_ped);
                     ShowWeapon(latestInHand, now);   // never arrived: the newest state is equipped instead
-                    CoopScript.Log($"weapon play: {_name} {_play.Order} to {_play.Target:X8} gave up after {WeaponPlay.TimeoutMs} ms; equipped instantly, held {Peds.CurrentWeapon(_ped):X8}");
+                    CoopScript.Log($"weapon play: {_name} {_play.Order} to {_play.Target:X8} gave up after {WeaponPlay.TimeoutMs} ms; equipped instantly, held {heldThen:X8}");
                     return true;
                 }
                 return true;   // Wait: the caller's instant path runs again next tick, once the hand agrees
+            }
+
+            if (_deferredTarget != 0)
+            {
+                uint deferred = _deferredTarget;
+                var deferredOrder = _deferredOrder;
+                _deferredOrder = WeaponOrder.None;
+                _deferredTarget = 0;
+                if (!CanAnimate(deferred))
+                {
+                    ShowWeapon(latestInHand, now);
+                    return false;
+                }
+                return StartPlay(deferredOrder, deferred, now);
             }
 
             var order = _cue.Next(Peds.CurrentWeapon(_ped), now, out uint target);
@@ -181,13 +198,28 @@ namespace RDR2Coop.Mod
                 return false;
             }
             uint unarmed = MISC.GET_HASH_KEY("WEAPON_UNARMED");
-            // Given, then requested softly; the aim kick below is what makes the game run the swap animation.
             if (target != 0 && target != unarmed)
             {
                 if (!WEAPON.HAS_PED_GOT_WEAPON(_ped, target, 0, false))
+                {
                     WEAPON.GIVE_WEAPON_TO_PED(_ped, target, 100, false, false, 0, false, 0.5f, 1f, 0, true, 0f, false);
+                    WEAPON.SET_PED_INFINITE_AMMO(_ped, true, target);
+                    // A gun given and softly requested in the same frame was never drawn (both first draws
+                    // after a spawn gave up in game): give it now, start the play on the next call.
+                    _deferredOrder = order;
+                    _deferredTarget = target;
+                    return true;
+                }
                 WEAPON.SET_PED_INFINITE_AMMO(_ped, true, target);
             }
+            return StartPlay(order, target, now);
+        }
+
+        // The soft request and the aim kick that makes the game run the swap animation, then watch it.
+        // A soft request alone only asks for the weapon; the aim at a point 10 m ahead runs the swap.
+        bool StartPlay(WeaponOrder order, uint target, long now)
+        {
+            uint unarmed = MISC.GET_HASH_KEY("WEAPON_UNARMED");
             WEAPON.SET_CURRENT_PED_WEAPON(_ped, target != 0 ? target : unarmed, false, 0, false, false);
             var ahead = ENTITY.GET_ENTITY_COORDS(_ped, true, true) + ENTITY.GET_ENTITY_FORWARD_VECTOR(_ped) * 10f;
             TASK.TASK_AIM_GUN_AT_COORD(_ped, ahead.X, ahead.Y, ahead.Z, 4000, false, false);
@@ -352,6 +384,8 @@ namespace RDR2Coop.Mod
         readonly WeaponCue _cue = new WeaponCue();      // their draw or holster, once per change (src/Net/WeaponCue.cs)
         readonly WeaponPlay _play = new WeaponPlay();   // the stand-in's animated draw or holster (src/Net/WeaponPlay.cs)
         bool _kickCleared;                             // the aim kick was dropped once the weapon arrived; the swap task ends alone
+        WeaponOrder _deferredOrder;                    // a gun just given waits one tick before its play is started
+        uint _deferredTarget;
         /// <summary>Testing (the in-game echo check): how the stand-in's weapon plays really ended.</summary>
         public int DrawsShown, HolstersShown, SwapsShown, WeaponPlaysGivenUp, WeaponPlaysCancelled;
         uint _actItem, _actState;   // the item use it last started (src/Mod/PartnerActions.cs)

@@ -30,6 +30,7 @@ namespace RDR2Coop.Net
         public uint Target { get; private set; }         // what it asked for, 0 for empty hands
         public bool Shown { get; private set; }          // the last finished play was really animated
         public bool Arrived { get { return _arrived; } } // the target was seen in hand during the current play
+        public bool Seen { get { return _seen; } }       // the swap task ran during the current play
         public long TookMs { get; private set; }         // order to arrival of the last finished play
 
         // Empty hands are 0 everywhere: the state and the wire use both forms of it.
