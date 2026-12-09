@@ -162,6 +162,13 @@ namespace RDR2Coop.Mod
             _tapeAt = 0;
             _tapeDue = 0;
             _tapeStart = now;
+            // The tape's sender times are older than the live packets already in the interpolator, so without
+            // this most of the tape was rejected as out of order (1020 of 2421 accepted on the second replay).
+            _interp.Clear();
+            _jitter.Reset();
+            _latestWeapon = 0;
+            _eventSeq = 0;
+            _mountPrevSet = false;
             CoopScript.Log($"echo: replaying {_tape.Frames.Count} packets over {_tape.EndMs / 1000.0:0.0} s");
             return true;
         }
@@ -206,6 +213,7 @@ namespace RDR2Coop.Mod
                 {
                     Arrivals++;
                     _latestWeapon = st.Weapon;   // the newest state: the sample lags it by the buffer delay
+                    RideM(st);
                 }
                 // Draw and holster once per sequence, as the real per-partner loop plays them.
                 if (Puppet.NewPlayback && p.Extras != null)
@@ -325,22 +333,10 @@ namespace RDR2Coop.Mod
             {
                 MountedMs += dt;
                 if (!_mountedSeen) { _mountedSeen = true; _mountedAt = now; }
-                if (_mountPrevSet)
-                {
-                    float mx = s.MountPosition.X - _mountPrev.X;
-                    float my = s.MountPosition.Y - _mountPrev.Y;
-                    HorseRideM += (float)Math.Sqrt(mx * mx + my * my);
-                }
-                _mountPrev = s.MountPosition;
-                _mountPrevSet = true;
                 bool onHorse = horseThere && PED.GET_MOUNT(_puppet.Handle) == horse;
                 if (now - _mountedAt > 3000 && !onHorse) RiderOffMs += dt;
             }
-            else
-            {
-                _mountedSeen = false;
-                _mountPrevSet = false;
-            }
+            else _mountedSeen = false;
 
             // Their horse standing beside ours would shove either copy: pair them off again each time the
             // pair changes, same call Respawn uses for the two peds.
@@ -426,6 +422,21 @@ namespace RDR2Coop.Mod
                     _downedHeldMs += (long)dt;
             }
             else _downedMs = _downedHeldMs = 0;
+        }
+
+        // The metres ridden, measured between accepted packets rather than on the sample: the sample is
+        // extrapolated and snapped back around lost packets, which added metres that were never ridden.
+        void RideM(PlayerState st)
+        {
+            if (!st.Mounted) { _mountPrevSet = false; return; }
+            if (_mountPrevSet)
+            {
+                float dx = st.MountPosition.X - _mountPrev.X;
+                float dy = st.MountPosition.Y - _mountPrev.Y;
+                HorseRideM += (float)Math.Sqrt(dx * dx + dy * dy);
+            }
+            _mountPrev = st.MountPosition;
+            _mountPrevSet = true;
         }
 
         static void NoCollide(int a, int b)
