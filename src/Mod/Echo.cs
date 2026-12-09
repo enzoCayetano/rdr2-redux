@@ -323,6 +323,7 @@ namespace RDR2Coop.Mod
                 // fix the first.
                 horseAlong = HorsePace.SignedGap(CoopScript.ToNet(horseAt), s.MountPosition, s.Velocity);
                 horseAcross = (float)Math.Sqrt(Math.Max(0f, horseDrift * horseDrift - horseAlong * horseAlong));
+                HorseAlongNow = horseAlong; HorseAcrossNow = horseAcross; HorseSpeedNow = s.Velocity.Length;
             }
             if (now - _driftAt >= 50)
             {
@@ -480,6 +481,7 @@ namespace RDR2Coop.Mod
         public float DriftMovingMax { get { return _drift.Max(DriftPhase.Moving); } }
         public float HorseDriftP95 { get { return _horseDrift.P95(DriftPhase.Moving); } }
         public float HorseDriftMax { get { return _horseDrift.Max(DriftPhase.Moving); } }
+        public float HorseAlongNow, HorseAcrossNow, HorseSpeedNow;   // testing: the last sample, signed (+ behind)
         public float HorseAlongP95 { get { return _horseAlong.P95(DriftPhase.Moving); } }
         public float HorseAcrossP95 { get { return _horseAcross.P95(DriftPhase.Moving); } }
         readonly DriftStats _horseAlong = new DriftStats(), _horseAcross = new DriftStats();

@@ -414,6 +414,7 @@ namespace RDR2Coop.Mod
              .Key("driftSamples").Num(_echo.DriftSamples)
              .Key("horseDriftP95").Num(_echo.HorseDriftP95, "0.##").Key("horseDriftMax").Num(_echo.HorseDriftMax, "0.##")
              .Key("horseAlongP95").Num(_echo.HorseAlongP95, "0.##").Key("horseAcrossP95").Num(_echo.HorseAcrossP95, "0.##")
+             .Key("horseAlongNow").Num(_echo.HorseAlongNow, "0.##").Key("horseAcrossNow").Num(_echo.HorseAcrossNow, "0.##").Key("horseSpeedNow").Num(_echo.HorseSpeedNow, "0.#")
              .Key("horseRideM").Num(_echo.HorseRideM, "0.##").Key("horseRate").Num(_echo.HorseRate, "0.##")
              .Key("horsePaceGain").Num(Puppet.Pace.Gain, "0.##").Key("horsePaceMax").Num(Puppet.Pace.MaxRate, "0.##")
              .Key("horsePaceMin").Num(Puppet.Pace.MinRate, "0.##")
