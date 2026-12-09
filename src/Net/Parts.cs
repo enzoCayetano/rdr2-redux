@@ -104,6 +104,23 @@ namespace RDR2Coop.Net
 
         public bool Reloading { get { return (Flags & 1) != 0; } }
 
+        // RDR2 attach points right holster, left holster, rifle, rifle alt: bit i of Slots is CarryPoints[i].
+        public static readonly int[] CarryPoints = { 2, 3, 9, 10 };
+
+        /// <summary>Which carry slots hold a weapon: bit i set when objectAt is true and the hash at that
+        /// point is a weapon (not empty hands). Only the four carry points are ever read.</summary>
+        public static uint SlotMask(Func<int, uint> hashAt, Func<int, bool> objectAt)
+        {
+            uint mask = 0;
+            for (int i = 0; i < CarryPoints.Length; i++)
+            {
+                if (!objectAt(CarryPoints[i])) continue;
+                uint h = hashAt(CarryPoints[i]);
+                if (h != 0 && h != 0xA2719263) mask |= 1u << i;
+            }
+            return mask;
+        }
+
         public bool SameAs(ref WeaponPart o) { return InHand == o.InHand && Slots == o.Slots && Flags == o.Flags; }
     }
 

@@ -32,6 +32,7 @@ namespace RDR2Coop.Mod
             public long FarBlipMs;
             public PlayerState Last;
             public bool HasLast;
+            public uint EventSeq;          // the last event sequence played on their stand-in
             public long HeardMs;           // their last position's arrival: silent too long = away (paused)
             public long LastDriveMs;
             public long SeatLogMs;         // last "not in their seat" log line
@@ -612,6 +613,17 @@ namespace RDR2Coop.Mod
                     r.PartCount += extras.Parts.Count;
                     r.EventCount += extras.Events.Count;
                     if (extras.SelfId != 0) _netIdOfPlayer[from] = extras.SelfId;
+                    // Played once per sender by sequence. The EventChannel receiver is not used here: with
+                    // no resend its gap-holding would stall every later event behind one lost packet, and
+                    // a lost draw is corrected by the state anyway.
+                    if (Puppet.NewPlayback)
+                        foreach (var blob in extras.Events)
+                        {
+                            if (blob.Seq <= r.EventSeq) continue;
+                            r.EventSeq = blob.Seq;
+                            if (SyncEventCodec.TryRead(blob.Payload, out var e) && (e.Kind == SyncEventKind.Draw || e.Kind == SyncEventKind.Holster))
+                                r.Puppet?.WeaponEvent(e.Kind == SyncEventKind.Draw, e.Weapon, at);
+                        }
                 }
             };
             _link.WorldReceived += (from, w, at) =>
@@ -1426,7 +1438,9 @@ namespace RDR2Coop.Mod
                 bool disarmed = !weaponChanged && r.Last.Weapon != 0 && r.Last.Weapon == r.AppliedWeapon && now - r.WeaponTryMs > 1000
                     && (WEAPON.IS_WEAPON_A_GUN(r.Last.Weapon) || WEAPON.IS_WEAPON_BOW(r.Last.Weapon))
                     && !WEAPON.IS_WEAPON_A_GUN(Peds.CurrentWeapon(r.Puppet.Handle)) && !WEAPON.IS_WEAPON_BOW(Peds.CurrentWeapon(r.Puppet.Handle));
-                if (weaponChanged || disarmed)
+                // NewPlayback: the stand-in animates the change itself; the instant path waits until it is over.
+                bool played = Puppet.NewPlayback && r.Puppet.PlayWeapon(r.Last.Weapon, now);
+                if (!played && (weaponChanged || disarmed))
                 {
                     r.WeaponTryMs = now;
                     if (r.Puppet.ShowWeapon(r.Last.Weapon, now))

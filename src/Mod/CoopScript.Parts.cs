@@ -37,7 +37,7 @@ namespace RDR2Coop.Mod
             AddTransform(x, _myNetId, s.Position, s.Velocity, s.Heading, (byte)(s.Mounted ? 1 : 0), now);
             AddAim(x, me, s, now);
             AddHealth(x, me, s, now);
-            AddWeapon(x, s, now);
+            AddWeapon(x, me, s, now);
             AddLooks(x, s, now);
             AddRide(x, s, now);
             AddEvents(x, me, s, now);
@@ -105,13 +105,23 @@ namespace RDR2Coop.Mod
             Add(x, _myNetId, PartKind.Health, body, now);
         }
 
-        void AddWeapon(StateExtras x, PlayerState s, long now)
+        void AddWeapon(StateExtras x, Ped me, PlayerState s, long now)
         {
-            // The slot mask waits for a way to read the holsters (step 3.5): the hand and the reload are enough for now.
-            var p = WeaponPart.From(s.Weapon, 0, (s.Pose & PoseFlags.Reloading) != 0);
+            // Read per attach point with GET_CURRENT_PED_WEAPON, never GET_PED_WEAPON_GUID_AT_ATTACH_POINT
+            // (it writes a 32-byte guid). A stand-in that isn't here yet carries nothing.
+            uint slots = Peds.Exists(me.Handle)
+                ? WeaponPart.SlotMask(pt => AtPoint(me.Handle, pt), pt => WEAPON.GET_CURRENT_PED_WEAPON_ENTITY_INDEX(me.Handle, pt) != 0)
+                : 0;
+            var p = WeaponPart.From(s.Weapon, slots, (s.Pose & PoseFlags.Reloading) != 0);
             var body = new byte[PartCodec.Size(PartKind.Weapon)];
             PartCodec.Write(body, 0, PartKind.Weapon, ref p);
             Add(x, _myNetId, PartKind.Weapon, body, now);
+        }
+
+        static unsafe uint AtPoint(int ped, int point)
+        {
+            uint h = 0;
+            return WEAPON.GET_CURRENT_PED_WEAPON(ped, &h, false, point, false) ? h : 0u;
         }
 
         void AddLooks(StateExtras x, PlayerState s, long now)

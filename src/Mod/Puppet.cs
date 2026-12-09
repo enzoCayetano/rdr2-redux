@@ -117,6 +117,95 @@ namespace RDR2Coop.Mod
         long _equipAskedMs;    // when it was given
         const int EquipSettleMs = 1500;   // a long gun's draw off the back takes about a second
 
+        /// <summary>A Draw (draw true) or Holster event from their game. Those two carry no send time on
+        /// the wire, so the arrival time stands in for it; the cue only refuses one older than StaleMs.</summary>
+        public void WeaponEvent(bool draw, uint weapon, long now) => _cue.Event(draw, weapon, (int)now, now);
+
+        // Their draw or holster, played by the stand-in (step 3.5): the weapon is requested softly and the
+        // game's own swap animation runs it. True while it owns the weapon this tick, so the caller skips
+        // its instant ShowWeapon path; false means the caller equips as it did before.
+        public bool PlayWeapon(uint latestInHand, long now)
+        {
+            _cue.State(latestInHand, now);
+            if (_play.Playing)
+            {
+                var step = _play.Tick(now, TASK.GET_IS_TASK_ACTIVE(_ped, TaskSwapWeapon), Peds.CurrentWeapon(_ped));
+                if (step == PlayStep.Wait && !CanAnimate(_play.Target))
+                {
+                    _play.Cancel();
+                    if (!PED.IS_PED_RAGDOLL(_ped) && _koAt == 0) TASK.CLEAR_PED_TASKS(_ped, false, false);   // drop the 4000 ms aim kick; a falling or downed body keeps its own tasks
+                    _lastTaskMs = 0;
+                    WeaponPlaysCancelled++;
+                    ShowWeapon(latestInHand, now);   // the newest state, so a change during the play isn't undone for a tick
+                    CoopScript.Log($"weapon play: {_name} {_play.Order} to {_play.Target:X8} cancelled; equipped {latestInHand:X8} at once");
+                    return false;
+                }
+                if (step == PlayStep.Done)
+                {
+                    TASK.CLEAR_PED_TASKS(_ped, false, false);   // the swap is over: the gun stays in hand
+                    _lastTaskMs = 0;
+                    _equipFor = _play.Target;
+                    if (_play.Shown)
+                    {
+                        if (_play.Order == WeaponOrder.Draw) DrawsShown++;
+                        else if (_play.Order == WeaponOrder.Holster) HolstersShown++;
+                        else if (_play.Order == WeaponOrder.Swap) { SwapsShown++; DrawsShown++; }   // a swap is one Draw event on the wire
+                    }
+                    CoopScript.Log($"weapon play: {_name} {_play.Order} to {_play.Target:X8} took {_play.TookMs} ms, {(_play.Shown ? "shown" : "not shown")}");
+                    return true;
+                }
+                if (step == PlayStep.GaveUp)
+                {
+                    WeaponPlaysGivenUp++;
+                    TASK.CLEAR_PED_TASKS(_ped, false, false);
+                    _lastTaskMs = 0;
+                    ShowWeapon(latestInHand, now);   // never arrived: the newest state is equipped instead
+                    CoopScript.Log($"weapon play: {_name} {_play.Order} to {_play.Target:X8} gave up after {WeaponPlay.TimeoutMs} ms; equipped instantly");
+                    return true;
+                }
+                return true;   // Wait: the caller's instant path runs again next tick, once the hand agrees
+            }
+
+            var order = _cue.Next(Peds.CurrentWeapon(_ped), now, out uint target);
+            if (order == WeaponOrder.None) return false;
+            if (!CanAnimate(target))
+            {
+                ShowWeapon(target, now);
+                return false;
+            }
+            uint unarmed = MISC.GET_HASH_KEY("WEAPON_UNARMED");
+            // Given, then requested softly; the aim kick below is what makes the game run the swap animation.
+            if (target != 0 && target != unarmed)
+            {
+                if (!WEAPON.HAS_PED_GOT_WEAPON(_ped, target, 0, false))
+                    WEAPON.GIVE_WEAPON_TO_PED(_ped, target, 100, false, false, 0, false, 0.5f, 1f, 0, true, 0f, false);
+                WEAPON.SET_PED_INFINITE_AMMO(_ped, true, target);
+            }
+            WEAPON.SET_CURRENT_PED_WEAPON(_ped, target != 0 ? target : unarmed, false, 0, false, false);
+            var ahead = ENTITY.GET_ENTITY_COORDS(_ped, true, true) + ENTITY.GET_ENTITY_FORWARD_VECTOR(_ped) * 10f;
+            TASK.TASK_AIM_GUN_AT_COORD(_ped, ahead.X, ahead.Y, ahead.Z, 4000, false, false);
+            _play.Start(order, target, now);
+            _lastTaskMs = 0;
+            return true;
+        }
+
+        // Whether the stand-in can run the swap animation at all. A bow never takes the aim task (a
+        // recorded limit), so its order is instant like the rest of the list.
+        bool CanAnimate(uint target)
+        {
+            if (!Exists || !PED.IS_PED_HUMAN(_ped) || PED.IS_PED_RAGDOLL(_ped) || PED.IS_PED_IN_ANY_VEHICLE(_ped, false)
+                || PED.IS_PED_ON_MOUNT(_ped) || _koAt != 0 || Cutscenes.Playing || MissionProbe.InMissionScene || _rope.Target != 0)
+                return false;
+            if (target == 0 || target == MISC.GET_HASH_KEY("WEAPON_UNARMED")) return true;
+            if (!WEAPON.IS_WEAPON_VALID(target) || !WEAPON.IS_WEAPON_A_GUN(target) || WEAPON.IS_WEAPON_BOW(target)) return false;
+            if (!WEAPON._HAS_WEAPON_ASSET_LOADED(target))
+            {
+                WEAPON._REQUEST_WEAPON_ASSET(target, 31, false);
+                return false;
+            }
+            return true;
+        }
+
         // Their weapon wouldn't show at all (the LeMat in the weapons test: given, asset loaded, never equipped).
         // The stand-in then holds the base gun of the same kind (a Cattleman for a revolver, a Carbine for a
         // repeater...), or empty hands, instead of whatever it held before. Returns what it now holds (0: empty hands).
@@ -252,6 +341,10 @@ namespace RDR2Coop.Mod
         readonly Stance _stance = new Stance();   // their crouch, jumps, climbs and falls ([Visuals] Stance)
         readonly Emotes.Act _act = new Emotes.Act();   // the scenario it plays for its player
         readonly ReloadCue _reload = new ReloadCue();   // their reload, once per reload (src/Net/ReloadCue.cs)
+        readonly WeaponCue _cue = new WeaponCue();      // their draw or holster, once per change (src/Net/WeaponCue.cs)
+        readonly WeaponPlay _play = new WeaponPlay();   // the stand-in's animated draw or holster (src/Net/WeaponPlay.cs)
+        /// <summary>Testing (the in-game echo check): how the stand-in's weapon plays really ended.</summary>
+        public int DrawsShown, HolstersShown, SwapsShown, WeaponPlaysGivenUp, WeaponPlaysCancelled;
         uint _actItem, _actState;   // the item use it last started (src/Mod/PartnerActions.cs)
         uint _reloadSaid;   // the weapon its reload was last logged for
         uint _reloadWeapon;    // the gun in its hand when this reload started
@@ -259,6 +352,7 @@ namespace RDR2Coop.Mod
         long _emptiedAt;       // when its clip was emptied (0: the gun isn't up yet)
         bool _reloadSeen;      // the game has started the reload
         const int TaskAimingGun = 357;   // active once the gun is up, on foot and in the saddle (seen in game, 1491.50)
+        const int TaskSwapWeapon = 76;   // active while the game runs the draw/holster animation (probe, 09 Dec)
 
         // Keeps Follow from overwriting a TASK_GRAPPLE lunge with Peds.Steer before contact.
         public void HoldForGrapple(int ms) { _grappleHoldUntil = System.DateTime.UtcNow.Ticks + ms * System.TimeSpan.TicksPerMillisecond; _lastTaskMs = 0; }
@@ -390,6 +484,8 @@ namespace RDR2Coop.Mod
             }
             if (s.Mounted) { FollowMounted(s, now); return; }
             if (_wasMounted) Dismount();
+            // A steer or aim order now would replace the swap kick and cut the animation short.
+            if (_play.Playing) { _lastTaskMs = 0; return; }
             // One order at a time on foot: their scenario (they stand still by it), else a move that has
             // started, else their aim, else plain following. Skipping stance and aim meanwhile is safe: both reset after a pause.
             if (Visuals.Actions && PartnerActions.Play(_ped, s, ref _actItem, ref _actState)) { _lastTaskMs = 0; return; }   // eating, drinking: the game's own animation
