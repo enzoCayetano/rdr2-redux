@@ -406,6 +406,8 @@ namespace RDR2Coop.Mod
              .Key("on").Bool(true).Key("ped").Num(_echo.Ped)
              .Key("drift").Num(_echo.Drift, "0.##").Key("driftMax").Num(_echo.DriftMax, "0.##")
              .Key("aimErrorDeg").Num(_echo.AimErrorDeg, "0.#").Key("aimErrorMaxDeg").Num(_echo.AimErrorMaxDeg, "0.#")
+             .Key("aimAvgDeg").Num(_echo.AimAvgDeg, "0.##").Key("aimOver5Pct").Num(_echo.AimOver5Pct, "0.#")
+             .Key("aimSamples").Num(_echo.AimSamples)
              .Key("shotsSent").Num(_echo.ShotsSent).Key("shotsShown").Num(_echo.ShotsShown)
              .Key("weaponChanges").Num(_echo.WeaponChanges)
              .Key("downedMs").Num(_echo.DownedMs).Key("downedHeldMs").Num(_echo.DownedHeldMs)

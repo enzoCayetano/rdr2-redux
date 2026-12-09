@@ -22,9 +22,12 @@ namespace RDR2Coop.Mod
         readonly List<byte[]> _arrived = new List<byte[]>();
         Puppet _puppet;
         Vec3 _offset;
-        long _spawnMs, _lastTickMs, _downedMs, _downedHeldMs;
+        long _spawnMs, _lastTickMs, _downedMs, _downedHeldMs, _aimingSince, _aimLogMs;
         int _shotsAt = -1, _copyShots;
         uint _weaponAt, _appliedWeapon;
+        float _aimSum;
+        int _aimSamples, _aimOver5;
+        const int AimSettleMs = 1000;   // a draw takes about a second: before that the two guns can't match
 
         public int Sends, Arrivals, PartCount, EventCount;
         public float Drift, DriftMax;
@@ -73,7 +76,7 @@ namespace RDR2Coop.Mod
             // What the real path does before Follow: the gun in their hand, so it can aim and fire here.
             if (s.Weapon != _appliedWeapon && _puppet.ShowWeapon(s.Weapon, now)) _appliedWeapon = s.Weapon;
             _puppet.Follow(s, now, 0);
-            Measure(me, s, dt);
+            Measure(me, s, now, dt);
         }
 
         void Respawn(Ped me, long now)
@@ -90,7 +93,7 @@ namespace RDR2Coop.Mod
             if (_puppet != null) CoopScript.Log($"echo: stand-in at {at.X:0.#},{at.Y:0.#},{at.Z:0.#} (lat {_net.LatencyMs} ms, jitter {_net.JitterMs} ms, loss {_net.LossPct}%)");
         }
 
-        void Measure(Ped me, PlayerState s, float dt)
+        void Measure(Ped me, PlayerState s, long now, float dt)
         {
             var target = CoopScript.ToGame(s.Position);
             Drift = _puppet.Position.DistanceTo(target);
@@ -109,11 +112,15 @@ namespace RDR2Coop.Mod
 
             if (s.Weapon != _weaponAt) { if (_weaponAt != 0) WeaponChanges++; _weaponAt = s.Weapon; }
 
-            // Aim: the two guns' own directions, while both hold one and aim.
+            // Aim: the two guns' own directions, once the copy has had a second to answer (a draw makes the
+            // first second meaningless), and averaged, since one bad tick says nothing on its own.
             AimErrorDeg = -1f;
             if ((s.Pose & PoseFlags.Aiming) != 0 && s.Weapon != 0 && Peds.Exists(ped))
             {
-                if (CoopScript.GunRay(me.Handle, out Vec3 mine, out Vec3 mdir) && CoopScript.GunRay(ped, out Vec3 theirs, out Vec3 tdir))
+                if (_aimingSince == 0) _aimingSince = now;
+                if (now - _aimingSince >= AimSettleMs
+                    && CoopScript.GunRay(me.Handle, out Vec3 mine, out Vec3 mdir)
+                    && CoopScript.GunRay(ped, out Vec3 theirs, out Vec3 tdir))
                 {
                     float both = mdir.Length * tdir.Length;
                     if (both > 0.0001f)
@@ -122,10 +129,19 @@ namespace RDR2Coop.Mod
                         if (dot > 1f) dot = 1f;
                         if (dot < -1f) dot = -1f;
                         AimErrorDeg = (float)(Math.Acos(dot) * 180.0 / Math.PI);
+                        _aimSum += AimErrorDeg; _aimSamples++;
+                        if (AimErrorDeg > 5f) _aimOver5++;
                         if (AimErrorDeg > AimErrorMaxDeg) AimErrorMaxDeg = AimErrorDeg;
+                        if (AimErrorDeg > 20f && now - _aimLogMs > 2000)
+                        {
+                            _aimLogMs = now;
+                            CoopScript.Log($"echo: aim off by {AimErrorDeg:0.0} deg (ours {mdir}, theirs {tdir}, " +
+                                $"guns {Peds.CurrentWeapon(me.Handle):X8}/{Peds.CurrentWeapon(ped):X8})");
+                        }
                     }
                 }
             }
+            else _aimingSince = 0;
 
             // Downed: whether the copy keeps the knocked-out pose for the whole spell.
             if ((s.Flags & StateFlags.Downed) != 0)
@@ -142,6 +158,9 @@ namespace RDR2Coop.Mod
 
         public long DownedMs { get { return _downedMs; } }
         public long DownedHeldMs { get { return _downedHeldMs; } }
+        public float AimAvgDeg { get { return _aimSamples == 0 ? -1f : _aimSum / _aimSamples; } }
+        public int AimSamples { get { return _aimSamples; } }
+        public float AimOver5Pct { get { return _aimSamples == 0 ? -1f : _aimOver5 * 100f / _aimSamples; } }
         public int Ped { get { return _puppet != null && _puppet.Exists ? _puppet.Handle : 0; } }
         public int InFlight { get { return _net.InFlightCount; } }
         public int LatencyMs { get { return _net.LatencyMs; } }
@@ -153,6 +172,7 @@ namespace RDR2Coop.Mod
         {
             DriftMax = 0f; AimErrorMaxDeg = 0f; ShotsSent = ShotsShown = 0; WeaponChanges = 0;
             Sends = Arrivals = PartCount = EventCount = 0; _downedMs = _downedHeldMs = 0;
+            _aimSum = 0f; _aimSamples = _aimOver5 = 0; _aimingSince = 0; _aimLogMs = 0;
             CoopScript.Log("echo: counters reset");
         }
 
