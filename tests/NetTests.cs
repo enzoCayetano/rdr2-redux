@@ -27,6 +27,7 @@ static partial class NetTests
         Run("interpolation: sender time, clock reset and the delay walking", () => InterpolatorTimeTests.Run(Check));
         Run("stand-in position rule: hold, nudge, retask, snap", () => SteerRuleTests.Run(Check));
         Run("echo tape: a recording comes back whole, a damaged one is refused", () => EchoTapeTests.Run(Check));
+        Run("draw/holster cue: one order per change, stale events still, the state last", () => WeaponCueTests.Run(Check));
         Run("NPC copies: trap health floor, fresh spawn after repeated deaths", CopyHealthRules);
         Run("world gate: no spawning while the story swaps or a loading screen is up", () => WorldGateTests.Run(Check));
         Run("stand-in missed after a load or a model change is made again", () => StandInRulesTests.Run(Check));
