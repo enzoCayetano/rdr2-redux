@@ -194,10 +194,12 @@ namespace RDR2Coop.Mod
 
         // The barrel of the gun in a ped's hand: where it points and where the bullet leaves.
         //
-        // The direction comes from the weapon entity's own matrix. GET_ENTITY_FORWARD_VECTOR on that
-        // entity returns the ped's facing, not the gun's: a copy aiming square to its body measured 90
-        // degrees off its own aim point, while the matrix's forward sat 4-5 degrees from it (probe
-        // [DEBUG-b7c1], 09 Dec; the old aim error was that 90, not the playback).
+        // The direction is the weapon entity's forward axis, read from its matrix.
+        // ENTITY.GET_ENTITY_FORWARD_VECTOR on a weapon returns that entity's right axis instead, which
+        // sits a quarter turn from the barrel of an aimed gun: a copy aiming square to its body read 90
+        // degrees off its own aim point while the matrix forward sat 4-5 degrees from it (probe
+        // [DEBUG-b7c1], 09 Dec; it matched the matrix's first axis to a tenth of a degree on three
+        // lines). Verified on two handguns; a long gun or bow is still to be measured.
         internal static unsafe bool GunRay(int ped, out Vec3 from, out Vec3 dir)
         {
             from = new Vec3(0, 0, 0); dir = new Vec3(0, 0, 0);

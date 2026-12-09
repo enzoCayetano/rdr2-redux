@@ -24,15 +24,17 @@ namespace RDR2Coop.Mod
         readonly List<byte[]> _arrived = new List<byte[]>();
         Puppet _puppet;
         Vec3 _offset;
-        long _spawnMs, _lastTickMs, _downedMs, _downedHeldMs, _aimLogMs, _driftAt;
+        long _spawnMs, _lastTickMs, _downedMs, _downedHeldMs, _aimLogMs, _driftAt, _aimAt;
         int _shotsAt = -1, _copyShots;
         uint _weaponAt, _appliedWeapon;
 
-        // The last 32 aim errors, as a median and a share over 5 degrees. Two of them: what the copy's gun
-        // does against our live gun (end to end), and against the aim point it was given (playback only).
+        // The last 1024 aim samples, as a median and a share over 5 degrees; sampled at 20 Hz, so a
+        // window covers 51 s and one read judges a whole hold and sweep, not the last half second.
+        // Two of them: what the copy's gun does against our live gun (end to end), and against the
+        // aim point it was given (playback only).
         sealed class AimWindow
         {
-            readonly float[] _v = new float[32];
+            readonly float[] _v = new float[1024];
             int _at, _count;
             public void Add(float deg) { _v[_at] = deg; _at = (_at + 1) % _v.Length; if (_count < _v.Length) _count++; }
             public void Clear() { _at = 0; _count = 0; }
@@ -249,14 +251,16 @@ namespace RDR2Coop.Mod
                 var aim = CoopScript.ToGame(s.AimAt);
                 var to = new Vec3(aim.X - theirs.X, aim.Y - theirs.Y, aim.Z - theirs.Z);
                 AimPlaybackDeg = Degrees(tdir, to);
-                if (AimPlaybackDeg >= 0f) _aimPlayback.Add(AimPlaybackDeg);
+                bool sampled = now - _aimAt >= 50;   // 20 Hz, as drift samples
+                if (sampled) _aimAt = now;
+                if (AimPlaybackDeg >= 0f && sampled) _aimPlayback.Add(AimPlaybackDeg);
 
                 if (CoopScript.GunRay(me.Handle, out Vec3 mine, out Vec3 mdir))
                 {
                     AimErrorDeg = Degrees(mdir, tdir);
                     if (AimErrorDeg >= 0f)
                     {
-                        _aimEndToEnd.Add(AimErrorDeg);
+                        if (sampled) _aimEndToEnd.Add(AimErrorDeg);
                         if (AimErrorDeg > AimErrorMaxDeg) AimErrorMaxDeg = AimErrorDeg;
                         if (AimErrorDeg > 20f && now - _aimLogMs > 2000)
                         {
@@ -318,7 +322,7 @@ namespace RDR2Coop.Mod
         {
             _drift.Clear(); _driftAt = 0; AimErrorMaxDeg = 0f; ShotsSent = ShotsShown = 0; WeaponChanges = 0;
             Sends = Arrivals = PartCount = EventCount = 0; _downedMs = _downedHeldMs = 0;
-            _aimEndToEnd.Clear(); _aimPlayback.Clear();
+            _aimEndToEnd.Clear(); _aimPlayback.Clear(); _aimAt = 0;
             CoopScript.Log("echo: counters reset");
         }
 
