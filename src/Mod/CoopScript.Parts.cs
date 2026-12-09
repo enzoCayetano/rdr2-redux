@@ -55,15 +55,28 @@ namespace RDR2Coop.Mod
         void AddAim(StateExtras x, Ped me, PlayerState s, long now)
         {
             // The aim point is what we aim at or along the camera; the part keeps it as angles from our heading.
-            var eye = s.Position + new Vec3(0f, 0f, 1.5f);
-            var to = new Vec3(s.AimAt.X - eye.X, s.AimAt.Y - eye.Y, s.AimAt.Z - eye.Z);
-            float flat = (float)Math.Sqrt(to.X * to.X + to.Y * to.Y);
-            float yaw = flat < 0.01f ? s.Heading : (float)(Math.Atan2(-to.X, to.Y) * 180.0 / Math.PI);
-            float pitch = flat < 0.01f ? 0f : (float)(Math.Atan2(to.Z, flat) * 180.0 / Math.PI);
-            var p = AimPart.From(AimMath.ToRelative(s.Heading, yaw), pitch, TargetId(s.AimAt), (s.Pose & PoseFlags.Aiming) != 0, s.Weapon != 0);
+            var eye = EyeAt(me, s);
+            AimMath.Angles(eye, s.AimAt, s.Heading, out float yaw, out float pitch);
+            var p = AimPart.From(yaw, pitch, TargetId(s.AimAt), (s.Pose & PoseFlags.Aiming) != 0, s.Weapon != 0);
             var body = new byte[PartCodec.Size(PartKind.Aim)];
             PartCodec.Write(body, 0, PartKind.Aim, ref p);
             Add(x, _myNetId, PartKind.Aim, body, now);
+        }
+
+        // Where the aim starts: the head bone, or a little above the body when the bone can't be read. Taking
+        // it from the body itself tilts the pitch by several degrees for anything not right at eye level.
+        Vec3 EyeAt(Ped me, PlayerState s)
+        {
+            if (Peds.Exists(me.Handle))
+            {
+                int bone = ENTITY.GET_ENTITY_BONE_INDEX_BY_NAME(me.Handle, "SKEL_Head");
+                if (bone >= 0)
+                {
+                    var at = ToNet(ENTITY.GET_WORLD_POSITION_OF_ENTITY_BONE(me.Handle, bone));
+                    if (at.Length > 0.01f) return at;
+                }
+            }
+            return s.Position + new Vec3(0f, 0f, 0.6f);
         }
 
         // A target is only a net id for another player; anything else (an NPC, a spot on the ground) is
@@ -139,6 +152,7 @@ namespace RDR2Coop.Mod
         // Shots and the weapon in the hand: what a frame-by-frame comparison can't tell from the state alone.
         int _lastShotsSent = -1;
         uint _lastWeaponSent;
+        bool _weaponPrimed;
 
         void AddEvents(StateExtras x, Ped me, PlayerState s, long now)
         {
@@ -150,17 +164,23 @@ namespace RDR2Coop.Mod
                 GunRay(me.Handle, out Vec3 from, out Vec3 dir);
                 if (dir.Length < 0.01f)
                 {
-                    var to = new Vec3(s.AimAt.X - s.Position.X, s.AimAt.Y - s.Position.Y, s.AimAt.Z - s.Position.Z - 1.5f);
+                    var eye = EyeAt(me, s);
+                    var to = new Vec3(s.AimAt.X - eye.X, s.AimAt.Y - eye.Y, s.AimAt.Z - eye.Z);
                     float len = to.Length;
                     dir = len < 0.01f ? new Vec3(0f, 1f, 0f) : new Vec3(to.X / len, to.Y / len, to.Z / len);
                 }
                 AddEvent(x, new SyncEvent { Kind = SyncEventKind.Shot, Entity = _myNetId, Weapon = s.Weapon, Origin = from, Direction = dir, TimeMs = (int)now });
             }
-            if (s.Weapon != _lastWeaponSent)
+            if (!_weaponPrimed)
+            {
+                // Joining with a gun already out is not a draw: only a later change is one.
+                _weaponPrimed = true;
+                _lastWeaponSent = s.Weapon;
+            }
+            else if (s.Weapon != _lastWeaponSent)
             {
                 var kind = s.Weapon == 0 ? SyncEventKind.Holster : SyncEventKind.Draw;
-                if (_lastWeaponSent != 0 || s.Weapon != 0)
-                    AddEvent(x, new SyncEvent { Kind = kind, Entity = _myNetId, Weapon = s.Weapon, TimeMs = (int)now });
+                AddEvent(x, new SyncEvent { Kind = kind, Entity = _myNetId, Weapon = s.Weapon, TimeMs = (int)now });
                 _lastWeaponSent = s.Weapon;
             }
         }
@@ -195,6 +215,7 @@ namespace RDR2Coop.Mod
             _eventSeq = 0;
             _lastShotsSent = -1;
             _lastWeaponSent = 0;
+            _weaponPrimed = false;
             _netIdOfPlayer.Clear();
         }
     }

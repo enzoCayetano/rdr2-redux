@@ -29,5 +29,20 @@ static class AimMathTests
 
         AimMath.Blend(0f, 80f, 0f, 120f, 0.5f, out yaw, out pitch);
         check(pitch <= 89f, "blend: pitch limited");
+
+        // The aim part's angles, from the eye the sender read.
+        float ry, rp;
+        AimMath.Angles(new Vec3(0, 0, 0), new Vec3(0, 10, 0), 0f, out ry, out rp);
+        check(ry == 0f && rp == 0f, "angles: straight ahead reads zero");
+        AimMath.Angles(new Vec3(0, 0, 0), new Vec3(10, 0, 0), 0f, out ry, out rp);
+        check(Math.Abs(ry - 270f) < 0.001f, "angles: a target to the right of the body");
+        AimMath.Angles(new Vec3(0, 0, 0), new Vec3(0, 10, 10), 0f, out ry, out rp);
+        check(Math.Abs(rp - 45f) < 0.001f, "angles: a target as high as it is far away is 45 up");
+        AimMath.Angles(new Vec3(0, 0, 0), new Vec3(0, 10, 0), 90f, out ry, out rp);
+        check(Math.Abs(ry - 270f) < 0.001f, "angles: yaw is relative to the body's heading");
+        AimMath.Angles(new Vec3(1, 2, 3), new Vec3(1, 2, 3), 40f, out ry, out rp);
+        check(ry == 0f && rp == 0f, "angles: an aim on the eye reads zero, not a divide by nothing");
+        AimMath.Angles(new Vec3(0, 0, 1.7f), new Vec3(0, 10, 1.7f), 0f, out ry, out rp);
+        check(Math.Abs(rp) < 0.001f, "angles: the eye's height is not mistaken for pitch");
     }
 }

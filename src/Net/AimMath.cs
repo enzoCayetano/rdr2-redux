@@ -27,6 +27,20 @@ namespace RDR2Coop.Net
         /// <summary>Yaw relative to the ped's heading, for the aim part.</summary>
         public static float ToRelative(float heading, float worldYaw) { return Wrap(worldYaw - heading); }
 
+        /// <summary>
+        /// Angles of an aim for the aim part: yaw relative to the ped's heading, and pitch, from where the
+        /// eye is. The eye matters: taking it from the body instead tilts the pitch by several degrees.
+        /// </summary>
+        public static void Angles(Vec3 eye, Vec3 at, float heading, out float yawRelative, out float pitch)
+        {
+            float dx = at.X - eye.X, dy = at.Y - eye.Y, dz = at.Z - eye.Z;
+            float flat = (float)System.Math.Sqrt(dx * dx + dy * dy);
+            if (flat < 0.01f) { yawRelative = 0f; pitch = 0f; return; }
+            float worldYaw = (float)(System.Math.Atan2(-dx, dy) * 180.0 / System.Math.PI);
+            yawRelative = ToRelative(heading, worldYaw);
+            pitch = (float)(System.Math.Atan2(dz, flat) * 180.0 / System.Math.PI);
+        }
+
         /// <summary>Blend two yaw angles the short way round; t in [0,1].</summary>
         public static float BlendAngle(float a, float b, float t)
         {
