@@ -129,29 +129,29 @@ namespace RDR2Coop.Mod
             _cue.State(latestInHand, now);
             if (_play.Playing)
             {
-                bool swapActive = TASK.GET_IS_TASK_ACTIVE(_ped, TaskSwapWeapon);
-                uint held = Peds.CurrentWeapon(_ped);
-                var step = _play.Tick(now, swapActive, held);
+                var step = _play.Tick(now, TASK.GET_IS_TASK_ACTIVE(_ped, TaskSwapWeapon), Peds.CurrentWeapon(_ped));
                 if (step == PlayStep.Wait && !CanAnimate(_play.Target))
                 {
                     _play.Cancel();
-                    if (!PED.IS_PED_RAGDOLL(_ped) && _koAt == 0) TASK.CLEAR_PED_TASKS(_ped, false, false);   // drop the aim kick; a falling or downed body keeps its own tasks
+                    if (!PED.IS_PED_RAGDOLL(_ped) && _koAt == 0) TASK.CLEAR_PED_TASKS(_ped, false, false);   // drop the 4000 ms aim kick; a falling or downed body keeps its own tasks
                     _lastTaskMs = 0;
                     WeaponPlaysCancelled++;
                     ShowWeapon(latestInHand, now);   // the newest state, so a change during the play isn't undone for a tick
                     CoopScript.Log($"weapon play: {_name} {_play.Order} to {_play.Target:X8} cancelled; equipped {latestInHand:X8} at once");
                     return false;
                 }
-                if (step == PlayStep.Wait)
+                // The aim raised the copy's gun for half a second after the draw: drop it once the swap task
+                // has run and the weapon is in hand, and let the task finish alone. A falling or downed body
+                // keeps its own tasks.
+                if (step == PlayStep.Wait && _play.Arrived && _play.Seen && !_kickCleared
+                    && !PED.IS_PED_RAGDOLL(_ped) && _koAt == 0)
                 {
-                    // A 1 ms kick in the request's own frame ended before the request registered (every
-                    // play gave up in game, 09 Dec): kick each tick until the swap task shows.
-                    if (_play.KickAgain(now, swapActive)) Kick();
-                    // Gun to gun: the first kick only puts the old gun away and the task ends empty-handed.
-                    else if (_play.SecondKick(swapActive, held)) Kick();
+                    TASK.CLEAR_PED_TASKS(_ped, false, false);
+                    _kickCleared = true;
                 }
                 if (step == PlayStep.Done)
                 {
+                    if (!_kickCleared) TASK.CLEAR_PED_TASKS(_ped, false, false);   // the swap is over: the gun stays in hand
                     _lastTaskMs = 0;
                     _equipFor = _play.Target;
                     if (_play.Shown)
@@ -166,7 +166,7 @@ namespace RDR2Coop.Mod
                 if (step == PlayStep.GaveUp)
                 {
                     WeaponPlaysGivenUp++;
-                    TASK.CLEAR_PED_TASKS(_ped, false, false);
+                    if (!_kickCleared) TASK.CLEAR_PED_TASKS(_ped, false, false);
                     _lastTaskMs = 0;
                     uint heldThen = Peds.CurrentWeapon(_ped);
                     ShowWeapon(latestInHand, now);   // never arrived: the newest state is equipped instead
@@ -217,24 +217,18 @@ namespace RDR2Coop.Mod
             return StartPlay(order, target, now);
         }
 
-        // The soft request and a 1 ms aim kick to run the game's swap, then watch it.
-        // A soft request alone only asks for the weapon; the kick at a point 10 m ahead runs the swap.
+        // The soft request and the aim kick that makes the game run the swap animation, then watch it.
+        // A soft request alone only asks for the weapon; the aim at a point 10 m ahead runs the swap.
         bool StartPlay(WeaponOrder order, uint target, long now)
         {
             uint unarmed = MISC.GET_HASH_KEY("WEAPON_UNARMED");
             WEAPON.SET_CURRENT_PED_WEAPON(_ped, target != 0 ? target : unarmed, false, 0, false, false);
-            Kick();
+            var ahead = ENTITY.GET_ENTITY_COORDS(_ped, true, true) + ENTITY.GET_ENTITY_FORWARD_VECTOR(_ped) * 10f;
+            TASK.TASK_AIM_GUN_AT_COORD(_ped, ahead.X, ahead.Y, ahead.Z, 4000, false, false);
             _play.Start(order, target, now);
+            _kickCleared = false;
             _lastTaskMs = 0;
             return true;
-        }
-
-        // 1 ms is long enough to start the swap task and too short to raise the gun (probe, 09 Dec:
-        // 4000 ms and 600 ms left an aim pose at arrival, 1 ms none).
-        void Kick()
-        {
-            var ahead = ENTITY.GET_ENTITY_COORDS(_ped, true, true) + ENTITY.GET_ENTITY_FORWARD_VECTOR(_ped) * 10f;
-            TASK.TASK_AIM_GUN_AT_COORD(_ped, ahead.X, ahead.Y, ahead.Z, KickMs, false, false);
         }
 
         // Whether the stand-in can run the swap animation at all. A bow never takes the aim task (a
@@ -391,6 +385,7 @@ namespace RDR2Coop.Mod
         readonly ReloadCue _reload = new ReloadCue();   // their reload, once per reload (src/Net/ReloadCue.cs)
         readonly WeaponCue _cue = new WeaponCue();      // their draw or holster, once per change (src/Net/WeaponCue.cs)
         readonly WeaponPlay _play = new WeaponPlay();   // the stand-in's animated draw or holster (src/Net/WeaponPlay.cs)
+        bool _kickCleared;                             // the aim kick was dropped once the weapon arrived; the swap task ends alone
         WeaponOrder _deferredOrder;                    // a gun just given waits one tick before its play is started
         uint _deferredTarget;
         /// <summary>Testing (the in-game echo check): how the stand-in's weapon plays really ended.</summary>
@@ -403,7 +398,6 @@ namespace RDR2Coop.Mod
         bool _reloadSeen;      // the game has started the reload
         const int TaskAimingGun = 357;   // active once the gun is up, on foot and in the saddle (seen in game, 1491.50)
         const int TaskSwapWeapon = 76;   // active while the game runs the draw/holster animation (probe, 09 Dec)
-        const int KickMs = 1;            // a kick that starts the swap without raising the gun
 
         // Keeps Follow from overwriting a TASK_GRAPPLE lunge with Peds.Steer before contact.
         public void HoldForGrapple(int ms) { _grappleHoldUntil = System.DateTime.UtcNow.Ticks + ms * System.TimeSpan.TicksPerMillisecond; _lastTaskMs = 0; }
