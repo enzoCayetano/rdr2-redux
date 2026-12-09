@@ -405,7 +405,10 @@ namespace RDR2Coop.Mod
         {
             j.Key("echo").Obj()
              .Key("on").Bool(true).Key("ped").Num(_echo.Ped)
-             .Key("drift").Num(_echo.Drift, "0.##").Key("driftMax").Num(_echo.DriftMax, "0.##")
+             .Key("drift").Num(_echo.Drift, "0.##")
+             .Key("driftMovingP95").Num(_echo.DriftMovingP95, "0.##").Key("driftMovingMax").Num(_echo.DriftMovingMax, "0.##")
+             .Key("driftSettleWorst").Num(_echo.DriftSettleWorst, "0.##").Key("driftStillP95").Num(_echo.DriftStillP95, "0.##")
+             .Key("driftSamples").Num(_echo.DriftSamples)
              .Key("aimErrorDeg").Num(_echo.AimErrorDeg, "0.#").Key("aimErrorMaxDeg").Num(_echo.AimErrorMaxDeg, "0.#")
              .Key("aimAvgDeg").Num(_echo.AimMedianDeg, "0.##").Key("aimOver5Pct").Num(_echo.AimOver5Pct, "0.#")
              .Key("aimSamples").Num(_echo.AimSamples).Key("aiming").Bool(_echo.Aiming)

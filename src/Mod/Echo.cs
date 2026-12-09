@@ -19,6 +19,8 @@ namespace RDR2Coop.Mod
 
         readonly NetSim _net = new NetSim(11);
         readonly Interpolator _interp = new Interpolator(70);
+        readonly JitterBuffer _jitter = new JitterBuffer();   // the real path drives the delay from this too
+        readonly DriftStats _drift = new DriftStats();
         readonly List<byte[]> _arrived = new List<byte[]>();
         Puppet _puppet;
         Vec3 _offset;
@@ -54,10 +56,11 @@ namespace RDR2Coop.Mod
         }
 
         public int Sends, Arrivals, PartCount, EventCount;
-        public float Drift, DriftMax;
+        public float Drift;
         public float AimErrorDeg = -1f, AimErrorMaxDeg;
+        public float AimPlaybackDeg = -1f;
         public int ShotsSent, ShotsShown, WeaponChanges;
-        public int BufferMs = 70;
+        public int BufferMs { get { return _interp.DelayMs; } }
 
         public void Push(PlayerState s, StateExtras extras, long now)
         {
@@ -65,8 +68,14 @@ namespace RDR2Coop.Mod
             var moved = s;
             moved.Position = s.Position + _offset;
             moved.MountPosition = s.MountPosition + _offset;
-            if (extras != null) extras.Origin = extras.Origin + _offset;   // parts are stored relative to it
-            _net.Send(Protocol.State(moved, extras), now);
+            moved.AimAt = s.AimAt + _offset;   // the copy aims at the spot we aim at, not one a metre to the side
+            if (extras != null)
+            {
+                var origin = extras.Origin;
+                try { extras.Origin = origin + _offset; _net.Send(Protocol.State(moved, extras), now); }
+                finally { extras.Origin = origin; }   // the shared object is also what the real peers get
+            }
+            else _net.Send(Protocol.State(moved), now);
             Sends++;
         }
 
@@ -83,6 +92,8 @@ namespace RDR2Coop.Mod
                 var p = Protocol.Read(bytes, bytes.Length);
                 if (p == null || p.Type != PacketType.State) continue;
                 if (p.Extras != null) { PartCount += p.Extras.Parts.Count; EventCount += p.Extras.Events.Count; }
+                _jitter.Push(now, false);
+                _interp.DelayMs = (int)_jitter.DelayMs;   // the same rules the real per-partner loop uses
                 if (_interp.Push(p.State, now)) Arrivals++;
             }
 
@@ -114,15 +125,25 @@ namespace RDR2Coop.Mod
             _puppet = Puppet.Spawn(ENTITY.GET_ENTITY_MODEL(me.Handle), ENTITY.GET_ENTITY_MODEL(me.Handle), at, me.Heading, "echo");
             _appliedWeapon = 0;
             _copyShots = 0;
+            if (_puppet != null)
+            {
+                // Beside each other with no collision: a metre apart we would otherwise shove the copy while walking.
+                ENTITY.SET_ENTITY_NO_COLLISION_ENTITY(_puppet.Handle, me.Handle, false);
+                ENTITY.SET_ENTITY_NO_COLLISION_ENTITY(me.Handle, _puppet.Handle, false);
+            }
             _interp.Clear();   // only states sent from the spawn place on: drift starts from a known offset
+            _jitter.Reset();
             if (_puppet != null) CoopScript.Log($"echo: stand-in at {at.X:0.#},{at.Y:0.#},{at.Z:0.#} (lat {_net.LatencyMs} ms, jitter {_net.JitterMs} ms, loss {_net.LossPct}%)");
         }
 
         void Measure(Ped me, PlayerState s, long now, float dt)
         {
+            // Horizontal only: the offset is horizontal, so a slope's height difference is not drift.
             var target = CoopScript.ToGame(s.Position);
-            Drift = _puppet.Position.DistanceTo(target);
-            if (Drift > DriftMax) DriftMax = Drift;
+            float dx = _puppet.Position.X - target.X;
+            float dy = _puppet.Position.Y - target.Y;
+            Drift = (float)Math.Sqrt(dx * dx + dy * dy);
+            _drift.Add(Drift, s.Velocity.Length, now);
 
             // Shots: what we counted against the bullets that left the copy's gun.
             if (_shotsAt < 0) _shotsAt = s.Shots;
@@ -183,6 +204,11 @@ namespace RDR2Coop.Mod
         public float AimMedianDeg { get { return AimMedian(); } }
         public float AimOver5Pct { get { return Over5(); } }
         public int AimSamples { get { return _aimCount; } }
+        public float DriftMovingP95 { get { return _drift.P95(DriftPhase.Moving); } }
+        public float DriftMovingMax { get { return _drift.Max(DriftPhase.Moving); } }
+        public float DriftSettleWorst { get { return _drift.SettleWorst; } }
+        public float DriftStillP95 { get { return _drift.P95(DriftPhase.Still); } }
+        public int DriftSamples { get { return _drift.Count(DriftPhase.Moving) + _drift.Count(DriftPhase.Settling) + _drift.Count(DriftPhase.Still); } }
         public int Ped { get { return _puppet != null && _puppet.Exists ? _puppet.Handle : 0; } }
         public int InFlight { get { return _net.InFlightCount; } }
         public int LatencyMs { get { return _net.LatencyMs; } }
@@ -192,7 +218,7 @@ namespace RDR2Coop.Mod
 
         public void Reset()
         {
-            DriftMax = 0f; AimErrorMaxDeg = 0f; ShotsSent = ShotsShown = 0; WeaponChanges = 0;
+            _drift.Clear(); AimErrorMaxDeg = 0f; ShotsSent = ShotsShown = 0; WeaponChanges = 0;
             Sends = Arrivals = PartCount = EventCount = 0; _downedMs = _downedHeldMs = 0;
             _aimAt = _aimCount = 0;
             CoopScript.Log("echo: counters reset");
@@ -204,6 +230,8 @@ namespace RDR2Coop.Mod
             _puppet = null;
             _net.Clear();
             _interp.Clear();
+            _jitter.Reset();
+            _drift.Clear();
             _shotsAt = -1;
             _weaponAt = 0;
             _appliedWeapon = 0;
