@@ -205,6 +205,13 @@ namespace RDR2Coop.Mod
                 standing = false;
                 return 0;
             }
+            // Task plus a small correction. The walk task drives the gait and the animation, but on its own
+            // it settles wherever the game's own acceleration balances (measured 0.65 m p95). A fraction of
+            // the remaining gap per frame is applied to the position on top of it: sideways only, keeping the
+            // ped's own Z so it stays on the ground it is on, and at most 5 cm a frame so it never pops.
+            // The cost is some foot sliding while it corrects; it is invisible below about 10 cm of offset.
+            Correct(ped, target, gap);
+
             if (now - lastTaskMs < SteerRule.RetaskMs) return lastTaskMs;
             if (!PauseAll.Paused && _stuck.Check(ped, CoopScript.ToNet(Position(ped)), gap, now))
             {
@@ -222,6 +229,20 @@ namespace RDR2Coop.Mod
             TASK.TASK_GO_STRAIGHT_TO_COORD(ped, ahead, SteerRule.Blend(speed, gap), -1, heading, 0.2f, 0);
             standing = false;
             return now;
+        }
+
+        // A fraction of the remaining gap, applied to the position on top of the walk task. Off when the copy
+        // is close enough to leave alone, or far enough that the order and snap rules should do the work.
+        static void Correct(int ped, Vector3 target, float gap)
+        {
+            if (gap < 0.2f || gap > 2f) return;
+            var p = Position(ped);
+            float k = 0.12f;
+            float dx = (target.X - p.X) * k, dy = (target.Y - p.Y) * k;
+            float len = (float)System.Math.Sqrt(dx * dx + dy * dy);
+            if (len < 0.001f) return;
+            if (len > 0.05f) { dx *= 0.05f / len; dy *= 0.05f / len; }
+            ENTITY.SET_ENTITY_COORDS(ped, new Vector3(p.X + dx, p.Y + dy, p.Z), false, false, false, false);
         }
 
         // A mounted ped ridden after a networked position by ordering the rider, never the horse, and never moved by
