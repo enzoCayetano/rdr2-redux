@@ -60,5 +60,32 @@ static class WeaponCueTests
         c = new WeaponCue();
         c.State(Unarmed, 0);
         check(c.Next(Unarmed, 0, out _) == WeaponOrder.None, "cue: unarmed to unarmed is nothing");
+
+        // A Draw event naming no gun is a broken event, not a holster.
+        c = new WeaponCue();
+        c.State(Lancaster, 0);
+        check(!c.Event(true, 0, 100, 200), "cue: a draw with no weapon is refused");
+        check(!c.Event(true, Unarmed, 100, 200), "cue: a draw of unarmed is refused");
+        check(c.Next(Lancaster, 200, out _) == WeaponOrder.None, "cue: a broken draw does not put the gun away");
+
+        // The same gun asked for twice inside the switch window is not a swap.
+        c = new WeaponCue();
+        c.State(0, 0);
+        c.Event(true, Lancaster, 100, 200);
+        check(c.Next(0, 200, out _) == WeaponOrder.Draw, "cue: the first draw goes out");
+        check(c.Event(true, Lancaster, 250, 300), "cue: the same draw again is taken");
+        check(c.Next(0, 300, out uint t6) == WeaponOrder.Draw && t6 == Lancaster, "cue: the same gun again is a draw, not a swap");
+
+        // A holster event then the state back on the gun (the draw event lost): the state corrects it.
+        c = new WeaponCue();
+        c.State(Lancaster, 0);
+        c.Next(Lancaster, 0, out _);
+        check(c.Event(false, 0, 100, 200), "cue: the holster event is taken");
+        c.Next(Lancaster, 200, out _);            // put away
+        c.State(0, 300);                          // their hand really is empty
+        c.State(Lancaster, 400);                  // and back on the gun: the draw event never came
+        check(c.Next(0, 400, out uint t7) == WeaponOrder.Draw && t7 == Lancaster,
+            "cue: a repeating state still corrects a lost draw");
+        check(c.Next(Lancaster, 500, out _) == WeaponOrder.None, "cue: and only once");
     }
 }
