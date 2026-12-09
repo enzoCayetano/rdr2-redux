@@ -202,10 +202,12 @@ namespace RDR2Coop.Mod
             {
                 if (!WEAPON.HAS_PED_GOT_WEAPON(_ped, target, 0, false))
                 {
-                    WEAPON.GIVE_WEAPON_TO_PED(_ped, target, 100, false, false, 0, false, 0.5f, 1f, 0, true, 0f, false);
+                    uint heldBefore = Peds.CurrentWeapon(_ped);
+                    WEAPON.GIVE_WEAPON_TO_PED(_ped, target, 100, true, false, 0, false, 0.5f, 1f, 0, true, 0f, false);
                     WEAPON.SET_PED_INFINITE_AMMO(_ped, true, target);
-                    // A gun given and softly requested in the same frame was never drawn (both first draws
-                    // after a spawn gave up in game): give it now, start the play on the next call.
+                    // A gun the stand-in never held ignores the soft request; given in hand and put away in
+                    // the same frame it sits on the belt or back, and the soft draw then plays (probe, 09 Dec).
+                    WEAPON.SET_CURRENT_PED_WEAPON(_ped, heldBefore != 0 ? heldBefore : unarmed, true, 0, false, false);
                     _deferredOrder = order;
                     _deferredTarget = target;
                     return true;
