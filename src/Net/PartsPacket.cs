@@ -67,30 +67,6 @@ namespace RDR2Coop.Net
             return new Vec3(R32(buf, o), R32(buf, o + 4), R32(buf, o + 8));
         }
 
-        public static int WritePart(byte[] buf, int at, ushort entityId, PartKind kind, byte[] body, int bodyLen)
-        {
-            buf[at] = (byte)(entityId >> 8);      // network order for the id: the low byte carries the part kind
-            buf[at + 1] = (byte)entityId;
-            buf[at + 2] = (byte)kind;
-            buf[at + 3] = 1;                      // layout version
-            System.Buffer.BlockCopy(body, 0, buf, at + PartCodec.HeaderSize, bodyLen);
-            return at + PartCodec.HeaderSize + bodyLen;
-        }
-
-        public static bool TryReadPart(byte[] buf, ref int at, out ushort entityId, out PartKind kind, out byte[] body)
-        {
-            entityId = 0; kind = PartKind.None; body = null;
-            if (at + PartCodec.HeaderSize > buf.Length) return false;
-            entityId = (ushort)((buf[at] << 8) | buf[at + 1]);
-            kind = (PartKind)buf[at + 2];
-            int size = PartCodec.Size(kind);
-            if (size == 0 || at + PartCodec.HeaderSize + size > buf.Length) return false;
-            body = new byte[size];
-            System.Buffer.BlockCopy(buf, at + PartCodec.HeaderSize, body, 0, size);
-            at += PartCodec.HeaderSize + size;
-            return true;
-        }
-
         /// <summary>Bytes a part needs on the wire, body included.</summary>
         public static int PartSize(PartKind kind) { return PartCodec.HeaderSize + PartCodec.Size(kind); }
 

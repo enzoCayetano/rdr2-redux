@@ -30,7 +30,8 @@ static class StreamTests
         stalled.Push(2000, true);      // a resend after two seconds
         check(stalled.DelayMs <= JitterBuffer.MaxDelayMs, "jitter: resend gap ignored, delay bounded");
 
-        // Parts over the wire: header, acks, origin, and every part readable in order.
+        // Parts over the wire: the packet header (acks, origin). The parts themselves travel inside the
+        // State block and are covered by ExtrasTests.
         var buf = new byte[160];
         var origin = new Vec3(-283f, 790f, 118f);
         var acks = new List<AckEntry>
@@ -41,36 +42,12 @@ static class StreamTests
         int at = PartsPacket.WriteHeader(buf, 0, acks, origin);
         check(at == PartsPacket.HeaderSize, "packet: header written");
 
-        var tp = TransformPart.From(-280f, 793f, 119f, 0f, 0f, 0f, 90f, 1);
-        var tpBytes = new byte[PartCodec.Size(PartKind.Transform)];
-        PartCodec.Write(tpBytes, 0, PartKind.Transform, ref tp, origin);
-        at = PartsPacket.WritePart(buf, at, 0x1005, PartKind.Transform, tpBytes, tpBytes.Length);
-
-        var hp = HealthPart.From(75, true, false, false, false);
-        var hpBytes = new byte[PartCodec.Size(PartKind.Health)];
-        PartCodec.Write(hpBytes, 0, PartKind.Health, ref hp);
-        int end = PartsPacket.WritePart(buf, at, 0x1005, PartKind.Health, hpBytes, hpBytes.Length);
-
         check(PartsPacket.ReadAckCount(buf, 0) == 2, "packet: ack count");
         check(PartsPacket.ReadAck(buf, 0, 0).Peer == 2 && PartsPacket.ReadAck(buf, 0, 0).Seq == 4242u, "packet: first ack");
         check(PartsPacket.ReadAck(buf, 0, 1).Peer == 3 && PartsPacket.ReadAck(buf, 0, 1).Seq == 99u, "packet: second ack, per peer");
         var o = PartsPacket.ReadOrigin(buf, 0);
         check(o.X == -283f && o.Y == 790f && o.Z == 118f, "packet: origin kept");
-
-        int read = PartsPacket.HeaderSize;
-        ushort id; PartKind kind; byte[] body;
-        check(PartsPacket.TryReadPart(buf, ref read, out id, out kind, out body) && id == 0x1005 && kind == PartKind.Transform, "packet: first part header");
-        TransformPart tpBack; PartCodec.Read(body, 0, o, out tpBack);
-        check(Math.Abs(tpBack.Y - 793f) <= 0.01f && Math.Abs(tpBack.X + 280f) <= 0.01f, "packet: transform body survives around the origin");
-
-        check(PartsPacket.TryReadPart(buf, ref read, out id, out kind, out body) && kind == PartKind.Health, "packet: second part");
-        HealthPart hpBack; PartCodec.Read(body, 0, out hpBack);
-        check(hpBack.Percent == 75 && hpBack.Downed, "packet: health body survives");
-        check(read == end, "packet: no slack left over");
-
-        // A truncated packet is refused, not half read.
-        int cut = read;
-        check(!PartsPacket.TryReadPart(buf, ref cut, out id, out kind, out body), "packet: end of packet is clean");
+        check(PartsPacket.ReadAckCount(new byte[PartsPacket.HeaderSize], 0) == 0, "packet: no acks reads as none");
 
         // Planning puts parts on as few packets as fit, and never mixes two places too far apart.
         var kinds = new List<PartAt>();

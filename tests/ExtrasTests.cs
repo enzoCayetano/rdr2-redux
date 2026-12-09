@@ -76,6 +76,34 @@ static class ExtrasTests
         var either = Protocol.Read(broken, broken.Length);
         check(either != null && either.Extras == null && either.State.Seq == 7, "extras: a bad marker keeps the state");
 
+        // A block from a newer build with a part layout this build doesn't know: everything before it is
+        // kept, and reading stops there (the rest of the block is not guessed at).
+        var ms = new System.IO.MemoryStream();
+        var bw = new System.IO.BinaryWriter(ms);
+        bw.Write((ushort)0x1001);
+        var head = new byte[PartsPacket.HeaderSize];
+        PartsPacket.WriteHeader(head, 0, null, origin);
+        bw.Write(head);
+        var t = MakeTransform(origin, 90f);
+        bw.Write((ushort)0x1001); bw.Write((byte)PartKind.Transform); bw.Write((byte)1); bw.Write(t);
+        bw.Write((ushort)0x1001); bw.Write((byte)PartKind.Looks); bw.Write((byte)2);
+        bw.Write(new byte[PartCodec.Size(PartKind.Looks) + 1]);
+        var h = MakeHealth(50, false);
+        bw.Write((ushort)0x1001); bw.Write((byte)PartKind.Health); bw.Write((byte)1); bw.Write(h);
+        var vbody = ms.ToArray();
+        var vblock = new byte[StateExtrasCodec.BlockHead + vbody.Length];
+        vblock[0] = StateExtrasCodec.Marker; vblock[1] = StateExtrasCodec.TypeParts;
+        vblock[2] = (byte)vbody.Length; vblock[3] = (byte)(vbody.Length >> 8);
+        Buffer.BlockCopy(vbody, 0, vblock, StateExtrasCodec.BlockHead, vbody.Length);
+        var newer = new byte[plain.Length + vblock.Length];
+        Buffer.BlockCopy(plain, 0, newer, 0, plain.Length);
+        Buffer.BlockCopy(vblock, 0, newer, plain.Length, vblock.Length);
+        var v2 = Protocol.Read(newer, newer.Length);
+        check(v2 != null && v2.Extras != null && v2.Extras.Parts.Count == 1
+              && v2.Extras.Parts[0].Kind == PartKind.Transform,
+            "extras: a part of an unknown layout ends the read, keeping what came before");
+        check(v2 != null && v2.State.Seq == 7, "extras: the state still arrives with a newer block");
+
         // Parts go out on change, and again on their heartbeat.
         var cache = new PartCache();
         var hp = MakeHealth(80, false);

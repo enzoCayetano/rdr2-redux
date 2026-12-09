@@ -30,7 +30,7 @@ namespace RDR2Coop.Net
         public readonly List<PartBlob> Parts = new List<PartBlob>();
         public readonly List<EventBlob> Events = new List<EventBlob>();
 
-        public int Bytes { get { return Parts.Count + Events.Count; } }
+        public int Count { get { return Parts.Count + Events.Count; } }
         public void Clear() { Acks.Clear(); Parts.Clear(); Events.Clear(); }
 
         public bool TryPart(ushort entity, PartKind kind, out byte[] body)
@@ -145,7 +145,9 @@ namespace RDR2Coop.Net
                 if (at + 4 > body.Length) return;
                 ushort entity = (ushort)(body[at] | (body[at + 1] << 8));
                 var kind = (PartKind)body[at + 2];
+                byte version = body[at + 3];
                 at += 4;
+                if (version != 1) return;   // a layout this build doesn't know: stop rather than guess its size
                 int size = PartCodec.Size(kind);
                 if (size == 0 || at + size > body.Length) return;
                 var part = new byte[size];
