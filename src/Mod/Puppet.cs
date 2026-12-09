@@ -389,6 +389,7 @@ namespace RDR2Coop.Mod
         WeaponOrder _deferredOrder;                    // a gun just given waits one tick before its play is started
         uint _deferredTarget;
         long _hatOffAt, _hatOnAt;                      // when a knock-off / put-on was ordered (0: none pending)
+        long _hatKnockWantedAt;                        // a knock-off arrived before the stand-in wore the hat (0: none)
         public bool HatPutOnWanted;                    // a hat was put back on: the caller re-dresses the stand-in
         /// <summary>Testing (the in-game echo check): hat orders that showed, counted once each.</summary>
         public int HatsOffShown, HatsOnShown;
@@ -400,9 +401,17 @@ namespace RDR2Coop.Mod
             if (!Exists) return;
             if (off)
             {
-                bool canKnock = PED.IS_PED_HUMAN(_ped) && !PED.IS_PED_RAGDOLL(_ped) && !PED.IS_PED_IN_ANY_VEHICLE(_ped, false)
-                    && !PED.IS_PED_ON_MOUNT(_ped) && _koAt == 0 && Hats.Wearing(_ped);
-                if (!canKnock) return;
+                if (!CanKnockHat())
+                {
+                    CoopScript.Log($"hat: {_name} knock-off skipped (ragdoll/vehicle/mount/downed)");
+                    return;
+                }
+                if (!Hats.Wearing(_ped))
+                {
+                    // Their look can bring the hat a moment later than the event: knock it off once it is on.
+                    _hatKnockWantedAt = now;
+                    return;
+                }
                 Hats.KnockOff(_ped);
                 _hatOffAt = now;
             }
@@ -411,13 +420,31 @@ namespace RDR2Coop.Mod
                 Hats.DeleteDropped(_ped);
                 if (!Hats.Wearing(_ped)) _hatOnAt = now;   // a hat that never left is not a put-on to show
                 HatPutOnWanted = true;
+                _hatKnockWantedAt = 0;   // the hat is back on anyway
             }
         }
+
+        bool CanKnockHat() => PED.IS_PED_HUMAN(_ped) && !PED.IS_PED_RAGDOLL(_ped) && !PED.IS_PED_IN_ANY_VEHICLE(_ped, false)
+            && !PED.IS_PED_ON_MOUNT(_ped) && _koAt == 0;
 
         // Whether a pending hat order showed. The scan is ~80 native calls, so only while one is pending.
         public void CheckHat(long now)
         {
-            if (_hatOffAt == 0 && _hatOnAt == 0) return;
+            if (_hatOffAt == 0 && _hatOnAt == 0 && _hatKnockWantedAt == 0) return;
+            if (_hatKnockWantedAt != 0)
+            {
+                if (CanKnockHat() && Hats.Wearing(_ped))
+                {
+                    Hats.KnockOff(_ped);
+                    _hatOffAt = now;
+                    _hatKnockWantedAt = 0;
+                }
+                else if (now - _hatKnockWantedAt > 2000)
+                {
+                    _hatKnockWantedAt = 0;
+                    CoopScript.Log($"hat: {_name} knock-off dropped, no hat on after 2 s");
+                }
+            }
             if (_hatOffAt != 0)
             {
                 if (!Hats.Wearing(_ped)) { HatsOffShown++; _hatOffAt = 0; }
