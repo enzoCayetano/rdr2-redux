@@ -121,6 +121,43 @@ static class WeaponPlayTests
         p.Start(WeaponOrder.Holster, 0, 1000);
         check(!p.Seen, "play: a new start is not seen");
 
+        // A 1 ms kick plays only the put-away half of a gun-to-gun change: the swap task ends with empty hands.
+        // One more kick then plays the draw (probe, 09 Dec: arrival 1114-1262 ms, no aim pose).
+        p = new WeaponPlay();
+        p.Start(WeaponOrder.Swap, Lancaster, 0);
+        check(!p.SecondKick(true, Cattleman), "kick: not while the first half runs");
+        check(!p.SecondKick(false, Cattleman), "kick: not before the swap task was seen");
+        p.Tick(30, true, Cattleman);
+        check(!p.SecondKick(true, Unarmed), "kick: not while the task still runs");
+        p.Tick(590, false, Unarmed);
+        check(p.SecondKick(false, Unarmed), "kick: the first half ended empty-handed: kick again");
+        check(!p.SecondKick(false, Unarmed), "kick: only once per play");
+        check(!p.SecondKick(false, 0), "kick: still only once, whatever empty hands read as");
+        p = new WeaponPlay();
+        p.Start(WeaponOrder.Swap, Lancaster, 0);
+        p.Tick(30, true, Cattleman);
+        check(p.SecondKick(false, 0), "kick: 0 is empty hands too");
+
+        // A holster ends empty-handed by design, and a gun already in place needs nothing.
+        p = new WeaponPlay();
+        p.Start(WeaponOrder.Holster, 0, 0);
+        p.Tick(30, true, Lancaster);
+        check(!p.SecondKick(false, Unarmed), "kick: never for a holster");
+        p = new WeaponPlay();
+        p.Start(WeaponOrder.Draw, Lancaster, 0);
+        p.Tick(30, true, Unarmed);
+        p.Tick(500, true, Lancaster);
+        check(!p.SecondKick(false, Lancaster), "kick: never once the gun has arrived");
+        // A draw whose task ended with empty hands gets the same second chance.
+        p = new WeaponPlay();
+        p.Start(WeaponOrder.Draw, Lancaster, 0);
+        p.Tick(30, true, Unarmed);
+        check(p.SecondKick(false, Unarmed), "kick: a draw that ended empty-handed is kicked again");
+        // A new start may kick again.
+        p.Start(WeaponOrder.Swap, Cattleman, 1000);
+        p.Tick(1030, true, Lancaster);
+        check(p.SecondKick(false, Unarmed), "kick: a new play has its own second kick");
+
         // A new start forgets the last play's task sighting.
         p = new WeaponPlay();
         p.Start(WeaponOrder.Draw, Lancaster, 0);
