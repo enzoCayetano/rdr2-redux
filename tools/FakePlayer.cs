@@ -481,8 +481,8 @@ static class FakePlayer
                 otherNetId = extras.SelfId;
                 Console.WriteLine($"{DateTime.Now:HH:mm:ss} player {from}'s net id is {otherNetId:X4}");
             }
-            else if (mode == "grapple" && extras == null && otherNetId == 0 && now0++ % 300 == 0)
-                Console.WriteLine($"{DateTime.Now:HH:mm:ss} player {from}'s state came without parts");
+            else if (mode == "grapple" && otherNetId == 0 && now0++ % 300 == 0)
+                Console.WriteLine($"{DateTime.Now:HH:mm:ss} player {from}'s state: " + (extras == null ? "no parts block" : $"self id {extras.SelfId}, {extras.Parts.Count} parts, {extras.Events.Count} events"));
             if (gauntlet && from == gauntletGuest) gauntletGuestPos = s.Position;
             if (down && (s.Flags & StateFlags.Downed) != 0 && otherDownSince < 0)
             {
