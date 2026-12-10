@@ -2801,11 +2801,20 @@ static partial class NetTests
 
     // ---- interpolation ----
 
+    // A snapshot sent at `ms` on the sender's clock; pushed with the same arrival time, so the clock offset is 0
+    // (the interpolator places packets by the sender's clock since 3.8).
+    static PlayerState Sent(uint seq, float x, long ms, StateFlags flags = StateFlags.None)
+    {
+        var s = At(seq, x, 0, flags);
+        s.TimeMs = (int)ms;
+        return s;
+    }
+
     static void InterpolatesMidpoint()
     {
         var i = new Interpolator(delayMs: 100);
-        i.Push(At(1, 0), 1000);
-        i.Push(At(2, 10), 1050);
+        i.Push(Sent(1, 0, 1000), 1000);
+        i.Push(Sent(2, 10, 1050), 1050);
         Near(i.Sample(1125).Position.X, 5f, "halfway between snapshots");
         Near(i.Sample(1050).Position.X, 0f, "before first is first");
     }
@@ -2829,7 +2838,7 @@ static partial class NetTests
     static void ExtrapolationCapped()
     {
         var i = new Interpolator(delayMs: 100, maxExtrapolateMs: 250);
-        var s = At(1, 0);
+        var s = Sent(1, 0, 1000);
         s.Velocity = new Vec3(10, 0, 0);
         i.Push(s, 1000);
         Near(i.Sample(1200).Position.X, 1f, "100 ms ahead");
@@ -2839,8 +2848,8 @@ static partial class NetTests
     static void MountSnaps()
     {
         var i = new Interpolator(delayMs: 0);
-        i.Push(At(1, 0), 0);
-        i.Push(At(2, 10, 0, StateFlags.Mounted), 100);
+        i.Push(Sent(1, 0, 0), 0);
+        i.Push(Sent(2, 10, 100, StateFlags.Mounted), 100);
         Check(!i.Sample(40).Mounted && i.Sample(40).Position.X == 0, "early half stays on foot");
         Check(i.Sample(60).Mounted && i.Sample(60).Position.X == 10, "late half is mounted");
     }
