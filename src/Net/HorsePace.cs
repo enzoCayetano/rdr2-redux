@@ -17,6 +17,7 @@ namespace RDR2Coop.Net
         // Tunable in game (`horsepace` on the dev bridge).
         public float Gain = 0.08f, MaxRate = 1.35f, MinRate = 0.8f;
         public float GaitGain = 0.25f, LeadSeconds = 0.15f, AimMetres = 20f;
+        public float Pull = 2f, MaxPull = 4f;
 
         /// <summary>
         /// The blend the game wants for a horse moving at their speed: 1 walk, 2 trot, 3 gallop, straight from
@@ -63,6 +64,27 @@ namespace RDR2Coop.Net
             if (speed < 0.01f) return 0f;
             float dx = target.X - copy.X, dy = target.Y - copy.Y;
             return (dx * vx + dy * vy) / speed;
+        }
+
+        /// <summary>
+        /// The copy's horse velocity: theirs plus a pull onto their position, horizontal only (the caller
+        /// keeps the horse's own vertical speed), capped so a big gap is no launch. Off when Pull is 0 or
+        /// they stand still.
+        /// </summary>
+        public bool Nudge(Vec3 copy, Vec3 target, Vec3 velocity, out Vec3 want)
+        {
+            want = default;
+            float vx = velocity.X, vy = velocity.Y;
+            if (Pull <= 0f || (float)Math.Sqrt(vx * vx + vy * vy) < MinSpeed) return false;
+            float px = Pull * (target.X - copy.X), py = Pull * (target.Y - copy.Y);
+            float len = (float)Math.Sqrt(px * px + py * py);
+            if (len > MaxPull)
+            {
+                px *= MaxPull / len;
+                py *= MaxPull / len;
+            }
+            want = new Vec3(vx + px, vy + py, 0f);
+            return true;
         }
 
         /// <summary>The move-rate multiplier: 1 when they are not moving or the copy is right there.</summary>

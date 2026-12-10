@@ -763,8 +763,8 @@ namespace RDR2Coop.Mod
             _lastTaskMs = Peds.Steer(_horse, s.MountPosition, s.Velocity, s.MountHeading, true, _lastTaskMs, ref _horseStanding, now);
             if (NewPlayback)
             {
-                // The move rate override had no effect on a ridden horse: the game's own gait blend, from their
-                // speed and the gap along their travel, is what closes a gallop's 4-5 m trail.
+                // The gait barely steers a ridden horse: their speed and gap still pick it, and the body is also
+                // nudged by velocity onto their position each frame, like a vehicle copy, while the task keeps the legs going.
                 if (!_paced)
                 {
                     PED.SET_PED_MOVE_RATE_OVERRIDE(_horse, 1f);   // clear any rate left from the first approach
@@ -774,6 +774,11 @@ namespace RDR2Coop.Mod
                 float gap = HorsePace.SignedGap(CoopScript.ToNet(Peds.Position(_horse)), s.MountPosition, s.Velocity);
                 LastHorseGait = Pace.Gait(s.Velocity.Length, gap);
                 TASK.SET_PED_DESIRED_MOVE_BLEND_RATIO(_horse, LastHorseGait);
+                if (Pace.Nudge(CoopScript.ToNet(Peds.Position(_horse)), s.MountPosition, s.Velocity, out var want))
+                {
+                    var cur = ENTITY.GET_ENTITY_VELOCITY(_horse, 0);
+                    ENTITY.SET_ENTITY_VELOCITY(_horse, new Vector3(want.X, want.Y, cur.Z));
+                }
             }
             else Unpace();
             ShowReload(s, now, true, true);   // in the saddle too: the horse is steered, the rider is free to reload
