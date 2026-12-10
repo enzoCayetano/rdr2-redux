@@ -165,6 +165,9 @@ namespace RDR2Coop.Mod
             // The tape's sender times are older than the live packets already in the interpolator, so without
             // this most of the tape was rejected as out of order (1020 of 2421 accepted on the second replay).
             _interp.Clear();
+            // Live packets still in the simulated link would land after the clear with today's newer sequence
+            // numbers, and the interpolator would then refuse a tape recorded earlier in the same session.
+            _net.Clear();
             _jitter.Reset();
             _latestWeapon = 0;
             _eventSeq = 0;
