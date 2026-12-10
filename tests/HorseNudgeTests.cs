@@ -10,7 +10,7 @@ static class HorseNudgeTests
     public static void Run(Action<bool, string> check)
     {
         var p = new HorsePace();
-        check(p.Pull > 0f && p.MaxPull > 0f, "nudge: on by default");
+        check(Near(p.Pull, 6f) && Near(p.MaxPull, 10f), "nudge: on by default, the strong pull (6, capped at 10 m/s)");
 
         var at = new Vec3(100f, 200f, 30f);
         Vec3 want;
