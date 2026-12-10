@@ -31,6 +31,7 @@ namespace RDR2Coop.Mod
         {
             if (_devFire != null) DevFireTick(now);
             if (_replay != null) ReplayTick(now);
+            if (_meleeProbe != null) MeleeProbeTick(now);
             if (_devHolds.Count == 0) return;
             foreach (var kv in _devHolds.ToList())
             {
@@ -73,6 +74,7 @@ namespace RDR2Coop.Mod
         void DevActionsStop()
         {
             _devFire = null;
+            _meleeProbe = null;
             _devHolds.Clear();
             Cheats.Stop();   // spawns gone, god mode off
         }
@@ -91,6 +93,7 @@ namespace RDR2Coop.Mod
                 case "/act/combat": return ActCombat(q, me);
                 case "/act/prompt": return ActPrompt(q);
                 case "/act/interact": return ActInteract(q, me);
+                case "/act/melee": return ActMelee(q, me);
                 case "/world/spawn": return WorldSpawn(q, me);
                 case "/world/clear": { int n = Cheats.Spawned; DevActionsStop(); return Done("removed", n); }
                 case "/world/env": return WorldEnv(q, me);
