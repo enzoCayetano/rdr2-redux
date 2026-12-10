@@ -116,6 +116,16 @@ namespace RDR2Coop.Mod
                 case "grapple":
                     if (target == 0) return Bad("no target");
                     bool direct = q.Q("direct") == "1";
+                    if (q.Q("snap") == "1")
+                    {
+                        // In position first, as the attacker's GrappleStart will say: 0.8 m in front of the target, facing it.
+                        var tp = Peds.Position(target);
+                        float th = ENTITY.GET_ENTITY_HEADING(target);
+                        double rad = th * Math.PI / 180.0;
+                        var at = tp + new RDR2.Math.Vector3((float)-Math.Sin(rad) * 0.8f, (float)Math.Cos(rad) * 0.8f, 0f);
+                        ENTITY.SET_ENTITY_COORDS(ped, at.X, at.Y, at.Z - 1f, false, false, false, false);
+                        ENTITY.SET_ENTITY_HEADING(ped, th + 180f);
+                    }
                     bool started = true;
                     if (direct) TASK.TASK_PUT_PED_DIRECTLY_INTO_GRAPPLE(ped, target, style, 0f, 0f, false, 0);
                     else started = TASK.TASK_GRAPPLE(ped, target, style, 0, 0f, 0, 0);
