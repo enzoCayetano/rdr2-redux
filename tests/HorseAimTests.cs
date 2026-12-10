@@ -10,7 +10,8 @@ static class HorseAimTests
     public static void Run(Action<bool, string> check)
     {
         var p = new HorsePace();
-        check(Near(p.AimMetres, 20f), "aim: the default is 20 m ahead");
+        check(Near(p.AimMetres, 6f), "aim: the default is 6 m ahead (20 ran ahead; 6 balanced, 10 Dec replays)");
+        p.AimMetres = 20f;
 
         var at = new Vec3(100f, 200f, 30f);
 
