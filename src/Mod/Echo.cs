@@ -79,6 +79,7 @@ namespace RDR2Coop.Mod
         public int ShotsSent, ShotsShown, WeaponChanges;
         public int DrawsSent, HolstersSent, DrawsShown, HolstersShown, SwapsShown, WeaponPlaysGivenUp, WeaponPlaysCancelled;
         public int HatOffSent, HatOnSent, HatOffShown, HatOnShown;
+        public int PunchesSent, PunchesArrived, GrappleEventsSent;   // sync step 4: punches reach the copy (no swing recipe yet)
         public bool HatMatch;   // the copy's head agrees with ours (read at most every 250 ms)
         public int BufferMs { get { return _interp.DelayMs; } }
 
@@ -107,6 +108,8 @@ namespace RDR2Coop.Mod
                         else if (e.Kind == SyncEventKind.Holster) HolstersSent++;
                         else if (e.Kind == SyncEventKind.PropOff) HatOffSent++;
                         else if (e.Kind == SyncEventKind.PropOn) HatOnSent++;
+                        else if (e.Kind == SyncEventKind.Punch) PunchesSent++;
+                        else if (e.Kind == SyncEventKind.GrappleStart || e.Kind == SyncEventKind.GrappleEnd) GrappleEventsSent++;
                     }
                 var origin = extras.Origin;
                 try { extras.Origin = origin + _offset; bytes = Protocol.State(moved, extras); }
@@ -229,6 +232,7 @@ namespace RDR2Coop.Mod
                             _puppet?.WeaponEvent(e.Kind == SyncEventKind.Draw, e.Weapon, now);
                         else if (e.Kind == SyncEventKind.PropOff || e.Kind == SyncEventKind.PropOn)
                             _puppet?.HatEvent(e.Kind == SyncEventKind.PropOff, now);
+                        else if (e.Kind == SyncEventKind.Punch) PunchesArrived++;
                     }
                 }
             }
@@ -505,6 +509,7 @@ namespace RDR2Coop.Mod
             _mountPrevSet = _mountedSeen = false; _mountedAt = 0; _noCollideHorse = _noCollideMine = 0;
             DrawsSent = DrawsShown = HolstersSent = HolstersShown = SwapsShown = WeaponPlaysGivenUp = WeaponPlaysCancelled = 0;
             HatOffSent = HatOnSent = HatOffShown = HatOnShown = 0;
+            PunchesSent = PunchesArrived = GrappleEventsSent = 0;
             _copyDraws = _puppet?.DrawsShown ?? 0;   // a reset counts from now, not from the copy's lifetime total
             _copyHolsters = _puppet?.HolstersShown ?? 0;
             _copySwaps = _puppet?.SwapsShown ?? 0;

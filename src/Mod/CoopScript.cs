@@ -615,6 +615,14 @@ namespace RDR2Coop.Mod
                     r.PartCount += extras.Parts.Count;
                     r.EventCount += extras.Events.Count;
                     if (extras.SelfId != 0) _netIdOfPlayer[from] = extras.SelfId;
+                    _tackle.OnHeard(from, at);
+                    foreach (var part in extras.Parts)
+                        if (part.Kind == PartKind.Task && part.Entity == extras.SelfId && part.Body != null
+                            && part.Body.Length >= PartCodec.Size(PartKind.Task))
+                        {
+                            PartCodec.Read(part.Body, 0, out TaskPart tp);
+                            _tackle.OnTaskPart(from, tp);
+                        }
                     // Played once per sender by sequence. The EventChannel receiver is not used here: with
                     // no resend its gap-holding would stall every later event behind one lost packet, and
                     // a lost draw is corrected by the state anyway.
@@ -627,6 +635,8 @@ namespace RDR2Coop.Mod
                             r.Puppet?.WeaponEvent(e.Kind == SyncEventKind.Draw, e.Weapon, at);
                         else if (e.Kind == SyncEventKind.PropOff || e.Kind == SyncEventKind.PropOn)
                             r.Puppet?.HatEvent(e.Kind == SyncEventKind.PropOff, at);
+                        else if (e.Kind >= SyncEventKind.GrappleStart && e.Kind <= SyncEventKind.Punch)
+                            _tackle.OnEvent(from, e, s.TimeMs, _link, r.Puppet, PLAYER.PLAYER_PED_ID(), TackleBlocked, at);
                     }
                 }
             };
@@ -723,14 +733,7 @@ namespace RDR2Coop.Mod
                     if (gid != 0 && _bubbleMirrors.TryGetValue(from, out var bm)) bm.Unbind(gid);
                     return;
                 }
-                if (a.Kind == ActionKind.Tackle && a.EntityId == 0)
-                {
-                    if (_remotes.TryGetValue(from, out var tr) && tr.Puppet != null)
-                        _tackle.OnPartnerTackle(from, _link, tr.Puppet, PLAYER.PLAYER_PED_ID(),
-                            _down.IsDown || Activities.Busy || MissionProbe.InMissionScene || Cutscenes.Playing,
-                            _clock.ElapsedMilliseconds);
-                    return;
-                }
+                if (a.Kind == ActionKind.Tackle && a.EntityId == 0) return;   // players' grapples are events now (sync step 4)
                 if (_remotes.TryGetValue(from, out var r) && r.HasLast
                     && (!Restraints.IsAction(a.Kind) || (r.Last.Flags & (StateFlags.Dead | StateFlags.Downed)) == 0)
                     && (_bubbleMode ? _linked.Contains(from) : _owner == _link.MyId && r.Last.Following == _link.MyId))
@@ -1609,7 +1612,7 @@ namespace RDR2Coop.Mod
             _explosions.Tick(_link, me, owner, puppets, id => _remotes.TryGetValue(id, out var x) && x.HasLast ? x.Last : (PlayerState?)null, now);
             _campfires.Tick(_link, me, id => _remotes.TryGetValue(id, out var x) && x.HasLast ? x.Last : (PlayerState?)null, now);
             _horseStow.Tick(_link, puppets, now);
-            _tackle.Tick(_link, me.Handle, puppets, now);
+            _tackle.Tick(_link, me.Handle, puppets, _myNetId, NetIdOfPlayer, TackleBlocked, now);
 
             Trace("tick: party");
             // The ready check first: its Y/N answers and its "brought to the host" come before the party's own prompt.

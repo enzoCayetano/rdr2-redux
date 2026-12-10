@@ -465,6 +465,7 @@ static class FakePlayer
                 "long=" + ToolUtil.Joaat("weapon_repeater_carbine"), "crew=2"));
             Console.WriteLine($"sent a far-away ambush plan to {guest.Name}; waiting for the outcome");
         };
+        ushort otherNetId = 0;   // your net id, from your parts (grapple mode names you with it)
         link.StateReceived += (from, s, extras, t) =>
         {
             control?.RecordState(from, s);
@@ -474,6 +475,7 @@ static class FakePlayer
             if (otherState.HasValue && otherState.Value.Shots != s.Shots)
                 Console.WriteLine($"{DateTime.Now:HH:mm:ss} player {from} fired: shot counter {otherState.Value.Shots} -> {s.Shots} (weapon {s.Weapon:X8})");   // their shots reach us
             otherState = s;
+            if (extras != null && extras.SelfId != 0) otherNetId = extras.SelfId;
             if (gauntlet && from == gauntletGuest) gauntletGuestPos = s.Position;
             if (down && (s.Flags & StateFlags.Downed) != 0 && otherDownSince < 0)
             {
@@ -601,6 +603,10 @@ static class FakePlayer
         int carryLoad = -1;
         long stowStart = -1; int stowStage = 0; uint stowSeq = 0;
         long lastTackleSent = -1;
+        // "grapple" (sync step 4): this player grabs you every 15 s and lets go 6 s later, by events and the Task part.
+        // "grapple nostart": the start event is left out, so your game starts from the Task part alone.
+        // "grapple noend": the end event is left out, so your game ends when the Task part stops naming you.
+        var grapple = mode == "grapple" ? new GrappleMode { NoStart = args.Contains("nostart"), NoEnd = args.Contains("noend") } : null;
         long lastFfShot = -1; byte ffShots = 0; Vec3? ffAt = null;
         long pausedAt = -1, lastPauseEnd = -30000;
         bool justResumed = false;
@@ -1289,7 +1295,17 @@ static class FakePlayer
                 if (mode == "doors" && otherState != null) DoorsDemo(link, owner, other, otherState.Value, ref s, now);
                 if (owner && HostAt.At.HasValue) { s.Position = HostAt.At.Value; s.Velocity = new Vec3(0, 0, 0); s.Heading = HostAt.Heading; }
                 control?.ApplyState(link.MyId, ref s);
-                { if (!args.Contains("nobubbles")) s.Flags |= StateFlags.Bubbles; link.SendState(s); }   // says [Gameplay] Bubbles is on here: your game runs bubbles only if everyone does ('nobubbles': a mixed session)
+                if (grapple != null && otherState != null)
+                {
+                    var o = otherState.Value.Position;
+                    s.Position = new Vec3(o.X + 1.2f, o.Y, o.Z);
+                    s.Velocity = new Vec3(0, 0, 0);
+                    s.Heading = 90f;   // facing -X, toward you
+                    s.TimeMs = (int)now;
+                }
+                if (!args.Contains("nobubbles")) s.Flags |= StateFlags.Bubbles;
+                if (grapple != null && otherNetId != 0) link.SendState(s, grapple.Extras(link.MyId, otherNetId, s, now));
+                else link.SendState(s);   // says [Gameplay] Bubbles is on here: your game runs bubbles only if everyone does ('nobubbles': a mixed session)   // says [Gameplay] Bubbles is on here: your game runs bubbles only if everyone does ('nobubbles': a mixed session)
                 if (mode == "waypoint" && otherState != null)
                 {
                     if (waypointBase == null) waypointBase = otherState.Value.Position;
@@ -1918,4 +1934,48 @@ static class ShopMode
 {
     public static uint ClerkModel;
     public static Vec3? At;
+}
+
+// "grapple" mode (sync step 4): the attacker's side of a grapple, as the mod sends it. Every 15 s: GrappleStart naming
+// you, the Task part naming you for 6 s, then GrappleEnd(Release).
+sealed class GrappleMode
+{
+    public bool NoStart, NoEnd;
+    readonly NetEntities _ids = new NetEntities();
+    ushort _self;
+    byte _session;
+    uint _seq;
+    long _nextStart = -1, _endAt = -1;
+    const uint Style = 0xCE44C7EA;   // the front grab, as the probe read it
+
+    public StateExtras Extras(byte myId, ushort you, PlayerState s, long now)
+    {
+        if (_self == 0) _self = _ids.Add(myId, EntityKind.Ped, now);
+        var x = new StateExtras { SelfId = _self, Origin = s.Position };
+        if (_nextStart < 0) _nextStart = now + 5000;
+        if (_endAt < 0 && now >= _nextStart)
+        {
+            _session = (byte)(_session == 255 ? 1 : _session + 1);
+            _endAt = now + 6000;
+            if (!NoStart)
+                Add(x, new SyncEvent { Kind = SyncEventKind.GrappleStart, Entity = _self, Target = you, Session = _session, Style = Style,
+                                       Origin = s.Position, Heading = s.Heading, TimeMs = (int)now });
+            Console.WriteLine($"{DateTime.Now:HH:mm:ss} grapple: {_session} started" + (NoStart ? " (no start event: the Task part only)" : ""));
+        }
+        else if (_endAt >= 0 && now >= _endAt)
+        {
+            _endAt = -1;
+            _nextStart = now + 15000;
+            if (!NoEnd)
+                Add(x, new SyncEvent { Kind = SyncEventKind.GrappleEnd, Entity = _self, Session = _session, Outcome = GrappleOutcome.Release, TimeMs = (int)now });
+            Console.WriteLine($"{DateTime.Now:HH:mm:ss} grapple: {_session} released" + (NoEnd ? " (no end event: the Task part only)" : ""));
+        }
+        var task = _endAt >= 0 ? TaskPart.From(TaskId.Grapple, you, Style) : TaskPart.From(TaskId.None, 0, 0);
+        var body = new byte[PartCodec.Size(PartKind.Task)];
+        PartCodec.Write(body, 0, PartKind.Task, ref task);
+        x.Parts.Add(new PartBlob { Entity = _self, Kind = PartKind.Task, Body = body });
+        return x;
+    }
+
+    void Add(StateExtras x, SyncEvent e) => x.Events.Add(new EventBlob { Seq = ++_seq, Payload = SyncEventCodec.Write(e) });
 }
