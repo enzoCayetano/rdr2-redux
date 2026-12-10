@@ -46,6 +46,15 @@ namespace RDR2Coop.Mod
         byte _heldBy;                 // the partner whose stand-in holds us (0: none)
         long _heldAt, _shieldUntil, _freeSince;
         const int BreakoutMs = 500;        // out of the hold this long in our game: we broke free
+        const int StruggleMs = 1500;       // ... if we pressed a melee or grapple control this recently
+        long _struggleMs = long.MinValue / 2;
+        public int Regrabs;
+        static uint[] _struggle;
+        static uint[] StruggleInputs => _struggle ?? (_struggle = new[]
+        {
+            MISC.GET_HASH_KEY("INPUT_MELEE_GRAPPLE_BREAKOUT"), MISC.GET_HASH_KEY("INPUT_MELEE_GRAPPLE_REVERSAL"),
+            MISC.GET_HASH_KEY("INPUT_MELEE_GRAPPLE"), MISC.GET_HASH_KEY("INPUT_MELEE_ATTACK"),
+        });
         bool _engaged, _fellBack;
         long _lastTakenMs = -TackleRules.CooldownMs;
 
@@ -291,6 +300,8 @@ namespace RDR2Coop.Mod
             // The attacker's stand-in is ours to pose for the whole hold, not its playback's: a 1.5 s hold let the
             // playback end the grapple about a second later (10 Dec, four grapples in a row).
             if (by != null && by.Exists) by.HoldForGrapple(500);
+            foreach (uint input in StruggleInputs)
+                if (PAD.IS_CONTROL_JUST_PRESSED(0, input) || PAD.IS_DISABLED_CONTROL_JUST_PRESSED(0, input)) { _struggleMs = now; break; }
             // The stand-in's own grapple is the truth: ours reads "not grappled" for a moment between its moves
             // (10 Dec: false at ~2 s while the stand-in still held us at state 5), and taking that for a breakout
             // cleared the stand-in and ended every hold.
@@ -304,6 +315,19 @@ namespace RDR2Coop.Mod
                 _fellBack = true;
                 if (by != null && by.Exists) KnockDown(me, by.Position);
                 CoopScript.Log("tackle: the grapple didn't engage here (ragdoll fallback)");
+            }
+            else if (_engaged && !grappled && now - _freeSince >= BreakoutMs && now - _struggleMs > StruggleMs)
+            {
+                // Out of the hold with no struggle from us: the stand-in's own fight AI let go (it finishes a hold in
+                // about 3.5 s, 10 Dec), while the attacker's game still holds us. Back into the hold.
+                if (by != null && by.Exists)
+                {
+                    TASK.TASK_PUT_PED_DIRECTLY_INTO_GRAPPLE(by.Handle, me, DirectStyle, 0f, 0f, false, 0);
+                    Regrabs++;
+                }
+                _engaged = false;
+                _heldAt = now;
+                _freeSince = 0;
             }
             else if (_engaged && !grappled && now - _freeSince >= BreakoutMs && held.Breakout(now))
             {
