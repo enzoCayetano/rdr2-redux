@@ -286,6 +286,9 @@ namespace RDR2Coop.Mod
             if (_heldBy == 0) return;
             var held = VictimOf(_heldBy);
             puppets.TryGetValue(_heldBy, out var by);
+            // The attacker's stand-in is ours to pose for the whole hold, not its playback's: a 1.5 s hold let the
+            // playback end the grapple about a second later (10 Dec, four grapples in a row).
+            if (by != null && by.Exists) by.HoldForGrapple(500);
             bool grappled = PED.GET_PED_IS_BEING_GRAPPLED(me);
             if (grappled) _engaged = true;
             if (!_engaged && !_fellBack && now - _heldAt >= GrappleGraceMs)
