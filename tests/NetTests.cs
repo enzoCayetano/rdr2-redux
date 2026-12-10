@@ -33,6 +33,7 @@ static partial class NetTests
         Run("hat watch: knocked off and back on, a wardrobe change plays nothing", () => HatWatchTests.Run(Check));
         Run("grapple events: start, end and punch round-trip, short and unknown refused", () => GrappleEventTests.Run(Check));
         Run("grapple rules: the attacker owns it, the part covers a lost event, breakout", () => GrappleRulesTests.Run(Check));
+        Run("punch cue: one punch per move start, 250 ms apart, stale after 1 s", () => PunchCueTests.Run(Check));
         Run("ride overlay: the horse's own transform and the ride part over the old mount fields", () => RideOverlayTests.Run(Check));
         Run("horse pace: the gap along their travel as a move-rate multiplier", () => HorsePaceTests.Run(Check));
         Run("horse gait: their speed in the blend scale, corrected by the gap", () => HorseGaitTests.Run(Check));
