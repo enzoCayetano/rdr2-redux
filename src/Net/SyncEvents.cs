@@ -1,4 +1,5 @@
-// One-off actions as reliable events (plan step 3): a shot, a weapon drawn or holstered. The payload is
+// One-off actions as reliable events (plan steps 3 and 4): a shot, a weapon drawn or holstered, a hat off or on,
+// a grapple starting or ending, a punch. The payload is
 // self-contained; the event channel only adds the sequence number and the resending.
 //
 // Pure, so the tests run without the game.
@@ -15,6 +16,20 @@ namespace RDR2Coop.Net
         Holster = 3,
         PropOff = 4,
         PropOn = 5,
+        GrappleStart = 6,   // step 4: the attacker's game starts a grapple and owns it
+        GrappleEnd = 7,
+        Punch = 8,
+    }
+
+    /// <summary>How a grapple ended, as the side that ended it saw it.</summary>
+    public enum GrappleOutcome : byte
+    {
+        None = 0,
+        Release = 1,
+        Breakout = 2,
+        Throw = 3,
+        Knockout = 4,
+        Abort = 5,
     }
 
     public struct SyncEvent
@@ -22,9 +37,15 @@ namespace RDR2Coop.Net
         public SyncEventKind Kind;
         public ushort Entity;      // who did it
         public uint Weapon;
-        public Vec3 Origin;        // where the bullet left (Shot)
+        public Vec3 Origin;        // where the bullet left (Shot); the attacker's position (GrappleStart)
         public Vec3 Direction;     // unit direction (Shot)
         public int TimeMs;         // the sender's clock, for dropping stale playbacks
+        public ushort Target;      // the victim's net id (GrappleStart, Punch; 0: nobody)
+        public byte Session;       // the attacker's grapple number (GrappleStart, GrappleEnd)
+        public uint Style;         // the grapple style hash (GrappleStart)
+        public float Heading;      // the attacker's heading (GrappleStart)
+        public GrappleOutcome Outcome;   // GrappleEnd
+        public byte Detail;        // the punch kind (Punch)
     }
 
     public static class SyncEventCodec
@@ -43,6 +64,27 @@ namespace RDR2Coop.Net
                     w.Write(e.Origin.X); w.Write(e.Origin.Y); w.Write(e.Origin.Z);
                     w.Write(e.Direction.X); w.Write(e.Direction.Y); w.Write(e.Direction.Z);
                 }
+                else if (e.Kind == SyncEventKind.GrappleStart)
+                {
+                    w.Write(e.TimeMs);
+                    w.Write(e.Target);
+                    w.Write(e.Session);
+                    w.Write(e.Style);
+                    w.Write(e.Origin.X); w.Write(e.Origin.Y); w.Write(e.Origin.Z);
+                    w.Write(e.Heading);
+                }
+                else if (e.Kind == SyncEventKind.GrappleEnd)
+                {
+                    w.Write(e.TimeMs);
+                    w.Write(e.Session);
+                    w.Write((byte)e.Outcome);
+                }
+                else if (e.Kind == SyncEventKind.Punch)
+                {
+                    w.Write(e.TimeMs);
+                    w.Write(e.Target);
+                    w.Write(e.Detail);
+                }
                 return ms.ToArray();
             }
         }
@@ -57,7 +99,7 @@ namespace RDR2Coop.Net
                 using (var r = new BinaryReader(ms))
                 {
                     e.Kind = (SyncEventKind)r.ReadByte();
-                    if (e.Kind < SyncEventKind.Shot || e.Kind > SyncEventKind.PropOn) return false;
+                    if (e.Kind < SyncEventKind.Shot || e.Kind > SyncEventKind.Punch) return false;
                     e.Entity = r.ReadUInt16();
                     e.Weapon = r.ReadUInt32();
                     if (e.Kind == SyncEventKind.Shot)
@@ -66,6 +108,31 @@ namespace RDR2Coop.Net
                         e.TimeMs = r.ReadInt32();
                         e.Origin = new Vec3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
                         e.Direction = new Vec3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
+                    }
+                    else if (e.Kind == SyncEventKind.GrappleStart)
+                    {
+                        if (payload.Length < 7 + 27) return false;
+                        e.TimeMs = r.ReadInt32();
+                        e.Target = r.ReadUInt16();
+                        e.Session = r.ReadByte();
+                        e.Style = r.ReadUInt32();
+                        e.Origin = new Vec3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
+                        e.Heading = r.ReadSingle();
+                    }
+                    else if (e.Kind == SyncEventKind.GrappleEnd)
+                    {
+                        if (payload.Length < 7 + 6) return false;
+                        e.TimeMs = r.ReadInt32();
+                        e.Session = r.ReadByte();
+                        e.Outcome = (GrappleOutcome)r.ReadByte();
+                        if (e.Outcome < GrappleOutcome.Release || e.Outcome > GrappleOutcome.Abort) return false;
+                    }
+                    else if (e.Kind == SyncEventKind.Punch)
+                    {
+                        if (payload.Length < 7 + 7) return false;
+                        e.TimeMs = r.ReadInt32();
+                        e.Target = r.ReadUInt16();
+                        e.Detail = r.ReadByte();
                     }
                     return true;
                 }
