@@ -15,18 +15,17 @@ static class InterpolatorTimeTests
     public static void Run(Action<bool, string> check)
     {
         // A steady walk, a packet every 50 ms, jitter 0..40 ms, one packet in four on the fastest trip so
-        // the clock offset can be known exactly. Sender time should hold the copy where the walk was;
-        // arrival time should let the jitter push it back and forth.
+        // the clock offset can be known exactly. Placed by the sender's clock (the only way since 3.8, when
+        // arrival-time placement went with the old playback), the copy stays where the walk was.
         const int Offset = 1000, Trip = 50, Delay = 50;
         const float Speed = 2f;
-        var bySend = new Interpolator(Delay) { BySenderTime = true };
-        var byArrival = new Interpolator(Delay);
+        var bySend = new Interpolator(Delay);
         var rand = new Random(4);
         var extra = new int[600];
         for (int i = 0; i < extra.Length; i++) extra[i] = i % 4 == 0 ? 0 : rand.Next(0, 41);
 
         int next = 0;
-        float worstSend = 0f, lowArrival = float.MaxValue, highArrival = float.MinValue;
+        float worstSend = 0f;
         for (long now = 0; now <= 20000; now += 16)
         {
             while (next < extra.Length && next * 50 + Offset + Trip + extra[next] <= now)
@@ -35,23 +34,17 @@ static class InterpolatorTimeTests
                 var s = Packet((uint)(next + 1), senderAt, Speed * senderAt / 1000f);
                 long arrived = senderAt + Offset + Trip + extra[next];
                 bySend.Push(s, arrived);
-                byArrival.Push(s, arrived);
                 next++;
             }
             if (now < 6000) continue;
             float truth = Speed * (now - Delay - Offset - Trip) / 1000f;
             float a = bySend.Sample(now).Position.X - truth;
-            float b = byArrival.Sample(now).Position.X - truth;
             if (Math.Abs(a) > worstSend) worstSend = Math.Abs(a);
-            if (b < lowArrival) lowArrival = b;
-            if (b > highArrival) highArrival = b;
         }
-        check(worstSend < 0.02f, $"interp: sender time keeps a steady walk within 2 cm ({worstSend * 100:0.#} cm)");
-        check(highArrival - lowArrival > 0.05f,
-            $"interp: arrival time wobbles the same walk by over 5 cm ({(highArrival - lowArrival) * 100:0.#} cm)");
+        check(worstSend < 0.02f, $"interp: a plain interpolator plays by sender time, a steady walk within 2 cm ({worstSend * 100:0.#} cm)");
 
         // A sender whose clock restarts (a reload, a long pause) must not freeze the copy.
-        var reset = new Interpolator(Delay) { BySenderTime = true };
+        var reset = new Interpolator(Delay);
         for (int i = 0; i < 40; i++) reset.Push(Packet((uint)(i + 1), 100000 + i * 50, i * 0.1f), 200000 + i * 50);
         float before = reset.Sample(201900).Position.X;
         for (int i = 0; i < 80; i++) reset.Push(Packet((uint)(100 + i), 10 + i * 50, 10f + i * 0.1f), 201900 + i * 50);

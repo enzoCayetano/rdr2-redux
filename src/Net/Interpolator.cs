@@ -1,6 +1,7 @@
 // Smooths the partner's movement: snapshots arrive ~20 times a second with
 // jitter, so we draw them a little in the past and blend between the two
-// snapshots either side of that moment.
+// snapshots either side of that moment. Packets are placed on the sender's own
+// clock, so that jitter does not show up as their motion speeding up and slowing down.
 using System;
 using System.Collections.Generic;
 
@@ -10,7 +11,7 @@ namespace RDR2Coop.Net
     {
         struct Entry
         {
-            public long ArrivedMs;
+            public long AtMs;   // the sender's clock, see _offset
             public PlayerState State;
         }
 
@@ -18,7 +19,7 @@ namespace RDR2Coop.Net
         readonly int _maxExtrapolateMs;
         readonly long[] _offsets = new long[32];   // arrival minus sender time, the last 32 packets
         int _offsetAt, _offsetCount;
-        long _offset;
+        long _offset;        // the clock offset: the fastest trip seen, which is what makes the placement exact
         uint _lastSeq;
         bool _any;
         int _usedDelay;      // what sampling actually draws in the past; DelayMs is only where it is heading
@@ -33,12 +34,6 @@ namespace RDR2Coop.Net
 
         /// <summary>The delay sampling uses right now (what the buffered samples are drawn from).</summary>
         public int DelayUsedMs { get { return _usedDelay; } }
-
-        /// <summary>
-        /// True: packets are placed by the sender's own clock, so jitter does not speed up and slow down
-        /// their motion. The clock offset is the fastest trip seen, which is what makes that exact.
-        /// </summary>
-        public bool BySenderTime { get; set; }
 
         public Interpolator(int delayMs = 70, int maxExtrapolateMs = 250)
         {
@@ -63,23 +58,19 @@ namespace RDR2Coop.Net
             if (_any && s.Seq <= _lastSeq) return false;
             _lastSeq = s.Seq;
             _any = true;
-            long at = arrivedMs;
-            if (BySenderTime)
+            long trip = arrivedMs - s.TimeMs;   // clock offset plus this packet's trip
+            if (_offsetCount == 0 || System.Math.Abs(trip - _offset) > 1000)
             {
-                long trip = arrivedMs - s.TimeMs;   // clock offset plus this packet's trip
-                if (_offsetCount == 0 || System.Math.Abs(trip - _offset) > 1000)
-                {
-                    // First packet, or the sender's clock jumped (a reload, a long pause): start over.
-                    _offsetAt = 0; _offsetCount = 0; _offset = trip;
-                }
-                _offsets[_offsetAt] = trip;
-                _offsetAt = (_offsetAt + 1) % _offsets.Length;
-                if (_offsetCount < _offsets.Length) _offsetCount++;
-                _offset = _offsets[0];
-                for (int i = 1; i < _offsetCount; i++) if (_offsets[i] < _offset) _offset = _offsets[i];
-                at = s.TimeMs;   // every entry is placed on the sender's clock, so one offset serves them all
+                // First packet, or the sender's clock jumped (a reload, a long pause): start over.
+                _offsetAt = 0; _offsetCount = 0; _offset = trip;
             }
-            _buffer.Add(new Entry { ArrivedMs = at, State = s });
+            _offsets[_offsetAt] = trip;
+            _offsetAt = (_offsetAt + 1) % _offsets.Length;
+            if (_offsetCount < _offsets.Length) _offsetCount++;
+            _offset = _offsets[0];
+            for (int i = 1; i < _offsetCount; i++) if (_offsets[i] < _offset) _offset = _offsets[i];
+            // Every entry is placed on the sender's clock, so one offset serves them all.
+            _buffer.Add(new Entry { AtMs = s.TimeMs, State = s });
             if (_buffer.Count > 32) _buffer.RemoveRange(0, _buffer.Count - 32);
             return true;
         }
@@ -88,26 +79,26 @@ namespace RDR2Coop.Net
         {
             if (_buffer.Count == 0) throw new InvalidOperationException("no snapshots yet");
             Slew(nowMs);
-            long t = nowMs - _usedDelay;
-            if (BySenderTime) t -= _offset;
+            // Now on the sender's clock: minus how far in the past we draw, minus the clock offset.
+            long t = nowMs - _usedDelay - _offset;
 
-            if (t <= _buffer[0].ArrivedMs) return _buffer[0].State;
+            if (t <= _buffer[0].AtMs) return _buffer[0].State;
 
             for (int i = _buffer.Count - 1; i > 0; i--)
             {
                 var a = _buffer[i - 1];
                 var b = _buffer[i];
-                if (t >= a.ArrivedMs && t <= b.ArrivedMs)
+                if (t >= a.AtMs && t <= b.AtMs)
                 {
-                    float span = Math.Max(1, b.ArrivedMs - a.ArrivedMs);
-                    return Blend(a.State, b.State, (t - a.ArrivedMs) / span);
+                    float span = Math.Max(1, b.AtMs - a.AtMs);
+                    return Blend(a.State, b.State, (t - a.AtMs) / span);
                 }
             }
 
             // Newer than anything we have: carry on along the last velocity,
             // but not for long, so a lost connection doesn't send them flying.
             var last = _buffer[_buffer.Count - 1];
-            float ahead = Math.Min(t - last.ArrivedMs, _maxExtrapolateMs) / 1000f;
+            float ahead = Math.Min(t - last.AtMs, _maxExtrapolateMs) / 1000f;
             var s = last.State;
             s.Position = s.Position + s.Velocity * ahead;
             if (s.Mounted) s.MountPosition = s.MountPosition + s.Velocity * ahead;

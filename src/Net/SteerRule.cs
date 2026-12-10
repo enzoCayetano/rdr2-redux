@@ -10,7 +10,7 @@
 // - at the partner's own gait the copy travels exactly as fast as the point it walks to, so a gap never
 //   closes: the gait has to rise with the gap, and it rises smoothly or it chatters.
 //
-// Pure, so the tests run without the game; Peds.Steer acts on it when [Testing] NewPlayback is on.
+// Pure, so the tests run without the game; Peds.Steer acts on it for a partner's stand-in on foot.
 namespace RDR2Coop.Net
 {
     public enum SteerAct { Hold, Retask, Snap }

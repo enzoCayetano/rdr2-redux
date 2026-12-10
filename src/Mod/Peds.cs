@@ -109,16 +109,17 @@ namespace RDR2Coop.Mod
 
         // Walks, runs or rides `ped` towards a networked position. Horses use
         // wider gait bands. Returns the new last-task time.
+        // standIn: a partner's copy, which uses its own walking rule and paces its horse by their gait.
         // standing: whether the ped already has its standing order (callers
         // reset lastTaskMs to 0 after giving it any other task).
-        public static long Steer(int ped, Vec3 position, Vec3 velocity, float heading, bool horse, long lastTaskMs, ref bool standing, long now)
+        public static long Steer(int ped, Vec3 position, Vec3 velocity, float heading, bool horse, bool standIn, long lastTaskMs, ref bool standing, long now)
         {
             var target = CoopScript.ToGame(position);
             float gap = Position(ped).DistanceTo(target);
             float speed = velocity.Length;
             if (lastTaskMs == 0) standing = false;
 
-            if (Puppet.NewPlayback && !horse) return SteerByRule(ped, position, velocity, target, gap, speed, heading, lastTaskMs, ref standing, now);
+            if (standIn && !horse) return SteerByRule(ped, position, velocity, target, gap, speed, heading, lastTaskMs, ref standing, now);
 
             // Far behind: jump there where nobody sees it; in view, run to catch up
             // (unless it's hopelessly far, or it hasn't caught up in CatchUpMs: a stand-in
@@ -175,7 +176,7 @@ namespace RDR2Coop.Mod
             // snapshots. Blend 1 = walk, 2 = run/canter, 3 = sprint/gallop.
             // A copy's horse aims AimMetres along their travel so the order never nears its point (the task
             // eases off near it), and its speed comes only from the gait.
-            bool paced = horse && Puppet.NewPlayback;
+            bool paced = horse && standIn;
             float lead = horse ? 0.6f : 0.5f;
             var ahead = paced ? CoopScript.ToGame(Puppet.Pace.Aim(position, velocity)) : CoopScript.ToGame(position + velocity * lead);
             float blend = paced

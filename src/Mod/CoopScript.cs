@@ -603,8 +603,8 @@ namespace RDR2Coop.Mod
                 r.Jitter.Push(at, false);
                 r.Interp.DelayMs = (int)r.Jitter.DelayMs;   // the fixed 70 ms is where the peer's jitter starts
                 var forPlayback = s;
-                // Behind NewPlayback the parts drive the stand-in; r.Last stays the session record consumers read.
-                if (Puppet.NewPlayback && extras != null) PartsOverlay.Apply(ref forPlayback, extras);
+                // The parts drive the stand-in; r.Last stays the session record consumers read.
+                if (extras != null) PartsOverlay.Apply(ref forPlayback, extras);
                 if (!r.Interp.Push(forPlayback, at)) return;
                 r.Last = s;
                 r.HasLast = true;
@@ -618,17 +618,16 @@ namespace RDR2Coop.Mod
                     // Played once per sender by sequence. The EventChannel receiver is not used here: with
                     // no resend its gap-holding would stall every later event behind one lost packet, and
                     // a lost draw is corrected by the state anyway.
-                    if (Puppet.NewPlayback)
-                        foreach (var blob in extras.Events)
-                        {
-                            if (blob.Seq <= r.EventSeq) continue;
-                            r.EventSeq = blob.Seq;
-                            if (!SyncEventCodec.TryRead(blob.Payload, out var e)) continue;
-                            if (e.Kind == SyncEventKind.Draw || e.Kind == SyncEventKind.Holster)
-                                r.Puppet?.WeaponEvent(e.Kind == SyncEventKind.Draw, e.Weapon, at);
-                            else if (e.Kind == SyncEventKind.PropOff || e.Kind == SyncEventKind.PropOn)
-                                r.Puppet?.HatEvent(e.Kind == SyncEventKind.PropOff, at);
-                        }
+                    foreach (var blob in extras.Events)
+                    {
+                        if (blob.Seq <= r.EventSeq) continue;
+                        r.EventSeq = blob.Seq;
+                        if (!SyncEventCodec.TryRead(blob.Payload, out var e)) continue;
+                        if (e.Kind == SyncEventKind.Draw || e.Kind == SyncEventKind.Holster)
+                            r.Puppet?.WeaponEvent(e.Kind == SyncEventKind.Draw, e.Weapon, at);
+                        else if (e.Kind == SyncEventKind.PropOff || e.Kind == SyncEventKind.PropOn)
+                            r.Puppet?.HatEvent(e.Kind == SyncEventKind.PropOff, at);
+                    }
                 }
             };
             _link.WorldReceived += (from, w, at) =>
@@ -909,7 +908,7 @@ namespace RDR2Coop.Mod
         Remote RemoteFor(byte id)
         {
             if (!_remotes.TryGetValue(id, out var r))
-                _remotes[id] = r = new Remote { Interp = new Interpolator(_smoothingMs) { BySenderTime = Puppet.NewPlayback }, Jitter = new JitterBuffer() };
+                _remotes[id] = r = new Remote { Interp = new Interpolator(_smoothingMs), Jitter = new JitterBuffer() };
             return r;
         }
 
@@ -1423,7 +1422,7 @@ namespace RDR2Coop.Mod
                 // Their clothes, once we have them (only for the same model).
                 // A hat put back on waits for the look that carries it: the 5 s throttle is skipped once for it,
                 // not for the old hatless look that may still be the newest when the event arrives.
-                if (Puppet.NewPlayback && r.Puppet.HatPutOnWanted)
+                if (r.Puppet.HatPutOnWanted)
                 {
                     r.Puppet.HatPutOnWanted = false;
                     r.HatLookPending = true;
@@ -1441,7 +1440,7 @@ namespace RDR2Coop.Mod
                     Log($"{_link.NameOf(kv.Key)}'s look applied ({r.Look.Tags.Count} pieces)");
                 }
                 if (r.HatLookPending && now - r.HatLookSetMs > 6000) r.HatLookPending = false;   // the hatted look never came
-                if (Puppet.NewPlayback) r.Puppet.CheckHat(now);
+                r.Puppet.CheckHat(now);
                 // The weapon in their hand (the author: "add the showing of the weapons").
                 if (r.Last.Weapon != 0 && r.Last.Weapon != r.LoggedWeapon) { r.LoggedWeapon = r.Last.Weapon; Log($"{_link.NameOf(kv.Key)} holds weapon {r.Last.Weapon:X8}"); }
                 if ((r.Last.Pose & PoseFlags.Aiming) != 0 && !r.LoggedAim) { r.LoggedAim = true; Log($"{_link.NameOf(kv.Key)} aims (weapon {r.Last.Weapon:X8}; their stand-in holds {Peds.CurrentWeapon(r.Puppet.Handle):X8})"); }
@@ -1456,8 +1455,8 @@ namespace RDR2Coop.Mod
                 bool disarmed = !weaponChanged && r.Last.Weapon != 0 && r.Last.Weapon == r.AppliedWeapon && now - r.WeaponTryMs > 1000
                     && (WEAPON.IS_WEAPON_A_GUN(r.Last.Weapon) || WEAPON.IS_WEAPON_BOW(r.Last.Weapon))
                     && !WEAPON.IS_WEAPON_A_GUN(Peds.CurrentWeapon(r.Puppet.Handle)) && !WEAPON.IS_WEAPON_BOW(Peds.CurrentWeapon(r.Puppet.Handle));
-                // NewPlayback: the stand-in animates the change itself; the instant path waits until it is over.
-                bool played = Puppet.NewPlayback && r.Puppet.PlayWeapon(r.Last.Weapon, now);
+                // The stand-in animates the change itself; the instant path waits until it is over.
+                bool played = r.Puppet.PlayWeapon(r.Last.Weapon, now);
                 if (!played && (weaponChanged || disarmed))
                 {
                     r.WeaponTryMs = now;

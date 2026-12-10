@@ -597,7 +597,7 @@ namespace RDR2Coop.Mod
             if ((e.Flags & EntityFlags.Animal) != 0 && PED._IS_THIS_MODEL_A_HORSE(m.Model) && PED._IS_MOUNT_SEAT_FREE(m.Ped, -1)
                 && Peds.Position(m.Ped).DistanceTo(Game.Player.Character.Position) < 3f) return;
             m.LastTaskMs = Peds.Steer(m.Ped, e.Position, e.Velocity, e.Heading,
-                (e.Flags & EntityFlags.Animal) != 0, m.LastTaskMs, ref m.Standing, now);
+                (e.Flags & EntityFlags.Animal) != 0, false, m.LastTaskMs, ref m.Standing, now);
         }
 
         // Busy towns stream dozens of models in at once, often slower than a

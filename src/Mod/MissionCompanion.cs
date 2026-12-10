@@ -245,10 +245,10 @@ namespace RDR2Coop.Mod
             if (s.Mounted && Peds.Exists(t.Mount))
             {
                 if (!PED.IS_PED_ON_MOUNT(t.Ped)) PED.SET_PED_ONTO_MOUNT(t.Ped, t.Mount, -1, true);
-                t.LastTaskMs = Peds.Steer(t.Mount, s.MountPosition, s.Velocity, s.MountHeading, true, t.LastTaskMs, ref t.Standing, now);
+                t.LastTaskMs = Peds.Steer(t.Mount, s.MountPosition, s.Velocity, s.MountHeading, true, false, t.LastTaskMs, ref t.Standing, now);
             }
             else if (!t.Aim.OnFoot(t.Ped, s, now, ref t.LastTaskMs))
-                t.LastTaskMs = Peds.Steer(t.Ped, s.Position, s.Velocity, s.Heading, false, t.LastTaskMs, ref t.Standing, now);
+                t.LastTaskMs = Peds.Steer(t.Ped, s.Position, s.Velocity, s.Heading, false, false, t.LastTaskMs, ref t.Standing, now);
             if (s.Weapon != 0 && s.Weapon != t.Weapon && WEAPON.IS_WEAPON_VALID(s.Weapon))
             {
                 WEAPON.GIVE_WEAPON_TO_PED(t.Ped, s.Weapon, 100, true, false, 0, false, 0.5f, 1f, 0, true, 0f, false);

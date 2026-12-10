@@ -18,7 +18,7 @@ namespace RDR2Coop.Mod
         const int SpawnRetryMs = 500;
 
         readonly NetSim _net = new NetSim(11);
-        readonly Interpolator _interp = new Interpolator(70);   // BySenderTime follows the switch, set in Tick
+        readonly Interpolator _interp = new Interpolator(70);
         readonly JitterBuffer _jitter = new JitterBuffer();   // the real path drives the delay from this too
         readonly DriftStats _drift = new DriftStats();
         readonly DriftStats _horseDrift = new DriftStats();   // the copy's horse against the horse's own part (step 3.7)
@@ -182,7 +182,6 @@ namespace RDR2Coop.Mod
         public void Tick(Ped me, long now)
         {
             if (!On || me == null || !me.Exists()) return;
-            _interp.BySenderTime = Puppet.NewPlayback;   // the ini is read after this object exists
             float dt = _lastTickMs == 0 ? 0f : now - _lastTickMs;
             _lastTickMs = now;
 
@@ -216,7 +215,8 @@ namespace RDR2Coop.Mod
                     RideM(st);
                 }
                 // Draw and holster once per sequence, as the real per-partner loop plays them.
-                if (Puppet.NewPlayback && p.Extras != null)
+                if (p.Extras != null)
+                {
                     foreach (var blob in p.Extras.Events)
                     {
                         if (blob.Seq <= _eventSeq) continue;
@@ -227,6 +227,7 @@ namespace RDR2Coop.Mod
                         else if (e.Kind == SyncEventKind.PropOff || e.Kind == SyncEventKind.PropOn)
                             _puppet?.HatEvent(e.Kind == SyncEventKind.PropOff, now);
                     }
+                }
             }
 
             if (_puppet == null || !_puppet.Exists || _puppet.PedModel != ENTITY.GET_ENTITY_MODEL(me.Handle))
@@ -248,16 +249,13 @@ namespace RDR2Coop.Mod
                 && !WEAPON.IS_WEAPON_A_GUN(hand) && !WEAPON.IS_WEAPON_BOW(hand);
             // The newest state, not the sample: the sample lags the event by the buffer delay and the
             // cue would read that as a lost holster.
-            bool played = Puppet.NewPlayback && _puppet.PlayWeapon(_latestWeapon, now);
-            if (Puppet.NewPlayback)
+            bool played = _puppet.PlayWeapon(_latestWeapon, now);
+            if (_puppet.HatPutOnWanted)
             {
-                if (_puppet.HatPutOnWanted)
-                {
-                    _puppet.HatPutOnWanted = false;
-                    Hats.PutBackPreset(_puppet.Handle);   // the echo copy is never dressed from our look
-                }
-                _puppet.CheckHat(now);
+                _puppet.HatPutOnWanted = false;
+                Hats.PutBackPreset(_puppet.Handle);   // the echo copy is never dressed from our look
             }
+            _puppet.CheckHat(now);
             if (!played && (s.Weapon != _appliedWeapon || disarmed))
             {
                 _weaponTryMs = now;
