@@ -605,6 +605,8 @@ namespace RDR2Coop.Mod
                 var forPlayback = s;
                 // The parts drive the stand-in; r.Last stays the session record consumers read.
                 if (extras != null) PartsOverlay.Apply(ref forPlayback, extras);
+                // Their game restarted under the same id: its events count from 1 again too.
+                if (r.HasLast && s.Seq < r.Last.Seq && r.Last.Seq - s.Seq > Interpolator.RestartGap) r.EventSeq = 0;
                 if (!r.Interp.Push(forPlayback, at)) return;
                 r.Last = s;
                 r.HasLast = true;

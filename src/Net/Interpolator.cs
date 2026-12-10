@@ -52,9 +52,13 @@ namespace RDR2Coop.Net
             _offsetAt = 0; _offsetCount = 0; _offset = 0;
         }
 
+        /// <summary>A sequence this far behind the last is a sender that restarted (same player id, counting from 1), not a late packet.</summary>
+        public const uint RestartGap = 1000;
+
         // Returns false for duplicates and stale (out-of-order) snapshots.
         public bool Push(PlayerState s, long arrivedMs)
         {
+            if (_any && s.Seq < _lastSeq && _lastSeq - s.Seq > RestartGap) Clear();
             if (_any && s.Seq <= _lastSeq) return false;
             _lastSeq = s.Seq;
             _any = true;
