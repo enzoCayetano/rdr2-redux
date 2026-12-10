@@ -44,7 +44,8 @@ namespace RDR2Coop.Mod
         readonly Dictionary<byte, TaskPart> _task = new Dictionary<byte, TaskPart>();
         readonly Dictionary<byte, long> _heardMs = new Dictionary<byte, long>();
         byte _heldBy;                 // the partner whose stand-in holds us (0: none)
-        long _heldAt, _shieldUntil;
+        long _heldAt, _shieldUntil, _freeSince;
+        const int BreakoutMs = 500;        // out of the hold this long in our game: we broke free
         bool _engaged, _fellBack;
         long _lastTakenMs = -TackleRules.CooldownMs;
 
@@ -236,6 +237,7 @@ namespace RDR2Coop.Mod
             _heldAt = now;
             _engaged = false;
             _fellBack = false;
+            _freeSince = 0;
             Melee.Shield(true);
             actor.HoldForGrapple(GrappleGraceMs);
             ENTITY._SET_ENTITY_COORDS_AND_HEADING(actor.Handle, at, heading, false, false, false);
@@ -289,8 +291,13 @@ namespace RDR2Coop.Mod
             // The attacker's stand-in is ours to pose for the whole hold, not its playback's: a 1.5 s hold let the
             // playback end the grapple about a second later (10 Dec, four grapples in a row).
             if (by != null && by.Exists) by.HoldForGrapple(500);
-            bool grappled = PED.GET_PED_IS_BEING_GRAPPLED(me);
-            if (grappled) _engaged = true;
+            // The stand-in's own grapple is the truth: ours reads "not grappled" for a moment between its moves
+            // (10 Dec: false at ~2 s while the stand-in still held us at state 5), and taking that for a breakout
+            // cleared the stand-in and ended every hold.
+            bool grappled = PED.GET_PED_IS_BEING_GRAPPLED(me)
+                || (by != null && by.Exists && (PED.GET_PED_GRAPPLE_STATE(by.Handle) > 0 || TASK.GET_IS_TASK_ACTIVE(by.Handle, (int)TaskId.Grapple)));
+            if (grappled) { _engaged = true; _freeSince = 0; }
+            else if (_engaged && _freeSince == 0) _freeSince = now;
             if (!_engaged && !_fellBack && now - _heldAt >= GrappleGraceMs)
             {
                 // The hold never engaged here (slope, a wall): fall down as the old tackle did; the attacker's end still ends it.
@@ -298,7 +305,7 @@ namespace RDR2Coop.Mod
                 if (by != null && by.Exists) KnockDown(me, by.Position);
                 CoopScript.Log("tackle: the grapple didn't engage here (ragdoll fallback)");
             }
-            else if (_engaged && !grappled && held.Breakout(now))
+            else if (_engaged && !grappled && now - _freeSince >= BreakoutMs && held.Breakout(now))
             {
                 // We broke free in our game: the attacker's game lets go of our stand-in.
                 SendEnd(held.Session, GrappleOutcome.Breakout, now);
