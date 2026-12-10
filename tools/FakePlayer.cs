@@ -466,6 +466,7 @@ static class FakePlayer
             Console.WriteLine($"sent a far-away ambush plan to {guest.Name}; waiting for the outcome");
         };
         ushort otherNetId = 0;   // your net id, from your parts (grapple mode names you with it)
+        long now0 = 0;
         link.StateReceived += (from, s, extras, t) =>
         {
             control?.RecordState(from, s);
@@ -475,7 +476,13 @@ static class FakePlayer
             if (otherState.HasValue && otherState.Value.Shots != s.Shots)
                 Console.WriteLine($"{DateTime.Now:HH:mm:ss} player {from} fired: shot counter {otherState.Value.Shots} -> {s.Shots} (weapon {s.Weapon:X8})");   // their shots reach us
             otherState = s;
-            if (extras != null && extras.SelfId != 0) otherNetId = extras.SelfId;
+            if (extras != null && extras.SelfId != 0 && otherNetId != extras.SelfId)
+            {
+                otherNetId = extras.SelfId;
+                Console.WriteLine($"{DateTime.Now:HH:mm:ss} player {from}'s net id is {otherNetId:X4}");
+            }
+            else if (grapple != null && extras == null && otherNetId == 0 && now0++ % 300 == 0)
+                Console.WriteLine($"{DateTime.Now:HH:mm:ss} player {from}'s state came without parts");
             if (gauntlet && from == gauntletGuest) gauntletGuestPos = s.Position;
             if (down && (s.Flags & StateFlags.Downed) != 0 && otherDownSince < 0)
             {
