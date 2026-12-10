@@ -15,12 +15,6 @@ namespace RDR2Coop.Mod
         public int Handle => _ped;
 
         /// <summary>
-        /// [Testing] NewPlayback: stand-ins played from the parts on the new core. Off by default until
-        /// step 3.8, when it becomes the only path.
-        /// </summary>
-        public static bool NewPlayback;
-
-        /// <summary>
         /// How the copy's horse catches up by pace (`horsepace` on the dev bridge). Shared, so one setting
         /// serves every stand-in, as the echo check tunes it in game.
         /// </summary>
@@ -621,7 +615,7 @@ namespace RDR2Coop.Mod
             if (reloading && Position.DistanceTo(CoopScript.ToGame(s.Position)) < Peds.TeleportDistance) { _lastTaskMs = 0; return; }
             if (!stance && _aim.OnFoot(_ped, s, now, ref _lastTaskMs)) return;   // aiming: its order walks it (a move that started plays out first)
             if (PED.IS_PED_RAGDOLL(_ped)) { _lastTaskMs = 0; return; }
-            _lastTaskMs = Peds.Steer(_ped, s.Position, s.Velocity, s.Heading, false, _lastTaskMs, ref _standing, now);
+            _lastTaskMs = Peds.Steer(_ped, s.Position, s.Velocity, s.Heading, false, true, _lastTaskMs, ref _standing, now);
         }
 
         // Their reload, on this screen: the gun comes up, its clip is emptied, and the game's own aim task loads it
@@ -760,28 +754,24 @@ namespace RDR2Coop.Mod
                 _lastTaskMs = Peds.SteerRider(_ped, s.MountPosition, s.Velocity, s.MountHeading, _lastTaskMs, ref _horseStanding, now);
                 return;
             }
-            _lastTaskMs = Peds.Steer(_horse, s.MountPosition, s.Velocity, s.MountHeading, true, _lastTaskMs, ref _horseStanding, now);
-            if (NewPlayback)
+            _lastTaskMs = Peds.Steer(_horse, s.MountPosition, s.Velocity, s.MountHeading, true, true, _lastTaskMs, ref _horseStanding, now);
+            // The gait barely steers a ridden horse: their speed and gap still pick it, while the task keeps the legs
+            // going. The velocity nudge onto their position is off by default (pull 0): over three replays it did not
+            // beat no nudge. Still available as `horsepace pull=`.
+            if (!_paced)
             {
-                // The gait barely steers a ridden horse: their speed and gap still pick it, while the task keeps the legs
-                // going. The velocity nudge onto their position is off by default (pull 0): over three replays it did not
-                // beat no nudge. Still available as `horsepace pull=`.
-                if (!_paced)
-                {
-                    PED.SET_PED_MOVE_RATE_OVERRIDE(_horse, 1f);   // clear any rate left from the first approach
-                    LastHorseRate = 1f;
-                    _paced = true;
-                }
-                float gap = HorsePace.SignedGap(CoopScript.ToNet(Peds.Position(_horse)), s.MountPosition, s.Velocity);
-                LastHorseGait = Pace.Gait(s.Velocity.Length, gap);
-                TASK.SET_PED_DESIRED_MOVE_BLEND_RATIO(_horse, LastHorseGait);
-                if (!_carrying && Pace.Nudge(CoopScript.ToNet(Peds.Position(_horse)), s.MountPosition, s.Velocity, out var want))
-                {
-                    var cur = ENTITY.GET_ENTITY_VELOCITY(_horse, 0);
-                    ENTITY.SET_ENTITY_VELOCITY(_horse, new Vector3(want.X, want.Y, cur.Z));
-                }
+                PED.SET_PED_MOVE_RATE_OVERRIDE(_horse, 1f);   // clear any rate left from the first approach
+                LastHorseRate = 1f;
+                _paced = true;
             }
-            else Unpace();
+            float gap = HorsePace.SignedGap(CoopScript.ToNet(Peds.Position(_horse)), s.MountPosition, s.Velocity);
+            LastHorseGait = Pace.Gait(s.Velocity.Length, gap);
+            TASK.SET_PED_DESIRED_MOVE_BLEND_RATIO(_horse, LastHorseGait);
+            if (!_carrying && Pace.Nudge(CoopScript.ToNet(Peds.Position(_horse)), s.MountPosition, s.Velocity, out var want))
+            {
+                var cur = ENTITY.GET_ENTITY_VELOCITY(_horse, 0);
+                ENTITY.SET_ENTITY_VELOCITY(_horse, new Vector3(want.X, want.Y, cur.Z));
+            }
             ShowReload(s, now, true, true);   // in the saddle too: the horse is steered, the rider is free to reload
             if (!_reload.Playing) _aim.Mounted(_ped, s, now);
         }
