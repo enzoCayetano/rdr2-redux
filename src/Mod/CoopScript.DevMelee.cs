@@ -91,6 +91,10 @@ namespace RDR2Coop.Mod
             int ped = MeleePed(q, "ped", me, action == "probe" ? "me" : "standin");
             if (ped == 0) return Bad("no ped (ped=me | standin | nearest | <handle>)");
             int target = action == "probe" || action == "flag" ? 0 : MeleePed(q, "target", me, "me");
+            // A stand-in's own playback retasks it every frame: hold it, as a real grapple does.
+            if (action == "swing" || action == "grapple")
+                foreach (var r in _remotes.Values)
+                    if (r.Puppet != null && r.Puppet.Exists && r.Puppet.Handle == ped) r.Puppet.HoldForGrapple(Math.Max(500, Math.Min(q.QInt("hold", 5000), 20000)));
             uint style = HashOf(q.Q("style", ""));
             switch (action)
             {
