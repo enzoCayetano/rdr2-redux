@@ -173,11 +173,11 @@ namespace RDR2Coop.Mod
 
             // Aim a little ahead so the ped doesn't stop and start between
             // snapshots. Blend 1 = walk, 2 = run/canter, 3 = sprint/gallop.
-            // A copy's horse aims a short lead ahead of their travel and takes its gait from their speed, so a
-            // trot is never walked and a gallop doesn't trail 4-5 m behind a fixed 0.6 s lead.
+            // A copy's horse aims AimMetres along their travel so the order never nears its point (the task
+            // eases off near it), and its speed comes only from the gait.
             bool paced = horse && Puppet.NewPlayback;
-            float lead = paced ? Puppet.Pace.LeadSeconds : horse ? 0.6f : 0.5f;
-            var ahead = CoopScript.ToGame(position + velocity * lead);
+            float lead = horse ? 0.6f : 0.5f;
+            var ahead = paced ? CoopScript.ToGame(Puppet.Pace.Aim(position, velocity)) : CoopScript.ToGame(position + velocity * lead);
             float blend = paced
                         ? Puppet.Pace.Gait(speed, HorsePace.SignedGap(CoopScript.ToNet(Position(ped)), position, velocity))
                         : gap > snapAt ? 3f
