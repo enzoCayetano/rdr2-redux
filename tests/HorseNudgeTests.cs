@@ -10,7 +10,12 @@ static class HorseNudgeTests
     public static void Run(Action<bool, string> check)
     {
         var p = new HorsePace();
-        check(Near(p.Pull, 6f) && Near(p.MaxPull, 10f), "nudge: on by default, the strong pull (6, capped at 10 m/s)");
+        // Off by default (the person, 10 Dec): over 3 replays it was not shown to beat no nudge, and pushing a ridden
+        // horse could look like sliding. Kept as a setting (`horsepace pull=6`).
+        check(Near(p.Pull, 0f) && Near(p.MaxPull, 10f), "nudge: off by default, cap 10 m/s for when it is on");
+        Vec3 none;
+        check(!p.Nudge(new Vec3(99f, 200f, 30f), new Vec3(100f, 200f, 30f), new Vec3(6f, 0f, 0f), out none), "nudge: the default does nothing");
+        p.Pull = 6f;
 
         var at = new Vec3(100f, 200f, 30f);
         Vec3 want;
