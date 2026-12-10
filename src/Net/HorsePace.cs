@@ -17,7 +17,7 @@ namespace RDR2Coop.Net
         // Tunable in game (`horsepace` on the dev bridge).
         public float Gain = 0.08f, MaxRate = 1.35f, MinRate = 0.8f;
         public float GaitGain = 0.25f, LeadSeconds = 0.15f, AimMetres = 6f;
-        public float Pull = 6f, MaxPull = 10f;
+        public float Pull = 0f, MaxPull = 10f;
 
         /// <summary>
         /// The blend the game wants for a horse moving at their speed: 1 walk, 2 trot, 3 gallop, straight from
