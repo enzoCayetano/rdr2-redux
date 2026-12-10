@@ -16,7 +16,7 @@ namespace RDR2Coop.Net
 
         // Tunable in game (`horsepace` on the dev bridge).
         public float Gain = 0.08f, MaxRate = 1.35f, MinRate = 0.8f;
-        public float GaitGain = 0.25f, LeadSeconds = 0.15f;
+        public float GaitGain = 0.25f, LeadSeconds = 0.15f, AimMetres = 20f;
 
         /// <summary>
         /// The blend the game wants for a horse moving at their speed: 1 walk, 2 trot, 3 gallop, straight from
@@ -39,6 +39,18 @@ namespace RDR2Coop.Net
         }
 
         static float Clamp(float g) { return g < 0f ? 0f : g > 3f ? 3f : g; }
+
+        /// <summary>
+        /// Where the copy's horse should head: AimMetres along their horizontal direction of travel, at their
+        /// height, so the order never nears its point. Their own spot when they are barely moving.
+        /// </summary>
+        public Vec3 Aim(Vec3 target, Vec3 velocity)
+        {
+            float vx = velocity.X, vy = velocity.Y;
+            float speed = (float)Math.Sqrt(vx * vx + vy * vy);
+            if (speed < MinSpeed) return target;
+            return new Vec3(target.X + AimMetres * vx / speed, target.Y + AimMetres * vy / speed, target.Z);
+        }
 
         /// <summary>
         /// How far the target is ahead of the copy along their horizontal direction of travel: positive means

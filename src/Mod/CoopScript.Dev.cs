@@ -420,6 +420,7 @@ namespace RDR2Coop.Mod
              .Key("horsePaceGain").Num(Puppet.Pace.Gain, "0.##").Key("horsePaceMax").Num(Puppet.Pace.MaxRate, "0.##")
              .Key("horsePaceMin").Num(Puppet.Pace.MinRate, "0.##")
              .Key("horseGaitGain").Num(Puppet.Pace.GaitGain, "0.##").Key("horseLead").Num(Puppet.Pace.LeadSeconds, "0.##")
+             .Key("horseAim").Num(Puppet.Pace.AimMetres, "0.##")
              .Key("mountedMs").Num(_echo.MountedMs, "0.##").Key("riderOffMs").Num(_echo.RiderOffMs, "0.##")
              .Key("aimEndToEndMedian").Num(_echo.AimMedianDeg, "0.##").Key("aimEndToEndOver5").Num(_echo.AimOver5Pct, "0.#")
              .Key("aimEndToEndMax").Num(_echo.AimErrorMaxDeg, "0.#")
@@ -513,11 +514,11 @@ namespace RDR2Coop.Mod
                 if (what == "play") { _echo.StartReplay(_clock.ElapsedMilliseconds); return true; }
                 return false;
             }
-            // Testing (plan step 3.7): the copy's horse pace, horsepace gain=0.08 max=1.35 min=0.8.
+            // Testing (plan step 3.7): the copy's horse pace, horsepace gain=0.08 max=1.35 min=0.8 aim=20.
             if (verb == "horsepace")
             {
                 float gain = Puppet.Pace.Gain, max = Puppet.Pace.MaxRate, min = Puppet.Pace.MinRate;
-                float gaitGain = Puppet.Pace.GaitGain, lead = Puppet.Pace.LeadSeconds;
+                float gaitGain = Puppet.Pace.GaitGain, lead = Puppet.Pace.LeadSeconds, aim = Puppet.Pace.AimMetres;
                 foreach (var p in parts)
                 {
                     var kv = p.Split('=');
@@ -527,14 +528,17 @@ namespace RDR2Coop.Mod
                     else if (kv[0].Equals("min", StringComparison.OrdinalIgnoreCase)) min = Math.Max(0.3f, Math.Min(v, 1f));
                     else if (kv[0].Equals("gaingait", StringComparison.OrdinalIgnoreCase)) gaitGain = Math.Max(0f, Math.Min(v, 2f));
                     else if (kv[0].Equals("lead", StringComparison.OrdinalIgnoreCase)) lead = Math.Max(0f, Math.Min(v, 1f));
+                    else if (kv[0].Equals("aim", StringComparison.OrdinalIgnoreCase)) aim = Math.Max(2f, Math.Min(v, 60f));
                 }
                 Puppet.Pace.Gain = gain;
                 Puppet.Pace.MaxRate = max;
                 Puppet.Pace.MinRate = min;
                 Puppet.Pace.GaitGain = gaitGain;
                 Puppet.Pace.LeadSeconds = lead;
+                Puppet.Pace.AimMetres = aim;
                 Log($"echo: horse pace gain {gain.ToString("0.##", CultureInfo.InvariantCulture)}, max {max.ToString("0.##", CultureInfo.InvariantCulture)}, "
-                    + $"min {min.ToString("0.##", CultureInfo.InvariantCulture)}, gait gain {gaitGain.ToString("0.##", CultureInfo.InvariantCulture)}, lead {lead.ToString("0.##", CultureInfo.InvariantCulture)} s");
+                    + $"min {min.ToString("0.##", CultureInfo.InvariantCulture)}, gait gain {gaitGain.ToString("0.##", CultureInfo.InvariantCulture)}, "
+                    + $"lead {lead.ToString("0.##", CultureInfo.InvariantCulture)} s, aim {aim.ToString("0.##", CultureInfo.InvariantCulture)} m");
                 return true;
             }
             if (verb != "netsim") return false;
