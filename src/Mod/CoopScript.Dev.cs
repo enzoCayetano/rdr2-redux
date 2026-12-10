@@ -515,7 +515,7 @@ namespace RDR2Coop.Mod
                 if (what == "play") { _echo.StartReplay(_clock.ElapsedMilliseconds); return true; }
                 return false;
             }
-            // Testing (plan step 3.7): the copy's horse pace, horsepace gain=0.08 max=1.35 min=0.8 aim=6 pull=6 maxpull=10.
+            // Testing (plan step 3.7): the copy's horse pace, horsepace gain=0.08 max=1.35 min=0.8 aim=6 pull=0 maxpull=10.
             if (verb == "horsepace")
             {
                 float gain = Puppet.Pace.Gain, max = Puppet.Pace.MaxRate, min = Puppet.Pace.MinRate;

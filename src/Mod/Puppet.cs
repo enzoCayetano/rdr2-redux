@@ -763,8 +763,9 @@ namespace RDR2Coop.Mod
             _lastTaskMs = Peds.Steer(_horse, s.MountPosition, s.Velocity, s.MountHeading, true, _lastTaskMs, ref _horseStanding, now);
             if (NewPlayback)
             {
-                // The gait barely steers a ridden horse: their speed and gap still pick it, and the body is also
-                // nudged by velocity onto their position each frame, like a vehicle copy, while the task keeps the legs going.
+                // The gait barely steers a ridden horse: their speed and gap still pick it, while the task keeps the legs
+                // going. The velocity nudge onto their position is off by default (pull 0): over three replays it did not
+                // beat no nudge. Still available as `horsepace pull=`.
                 if (!_paced)
                 {
                     PED.SET_PED_MOVE_RATE_OVERRIDE(_horse, 1f);   // clear any rate left from the first approach
