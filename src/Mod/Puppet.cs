@@ -774,7 +774,7 @@ namespace RDR2Coop.Mod
                 float gap = HorsePace.SignedGap(CoopScript.ToNet(Peds.Position(_horse)), s.MountPosition, s.Velocity);
                 LastHorseGait = Pace.Gait(s.Velocity.Length, gap);
                 TASK.SET_PED_DESIRED_MOVE_BLEND_RATIO(_horse, LastHorseGait);
-                if (Pace.Nudge(CoopScript.ToNet(Peds.Position(_horse)), s.MountPosition, s.Velocity, out var want))
+                if (!_carrying && Pace.Nudge(CoopScript.ToNet(Peds.Position(_horse)), s.MountPosition, s.Velocity, out var want))
                 {
                     var cur = ENTITY.GET_ENTITY_VELOCITY(_horse, 0);
                     ENTITY.SET_ENTITY_VELOCITY(_horse, new Vector3(want.X, want.Y, cur.Z));
