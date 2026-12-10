@@ -43,8 +43,23 @@ namespace RDR2Coop.Mod
             ScanHat(x, me, now);
             AddLooks(x, s, now);
             AddRide(x, s, now);
+            AddTask(x, now);
             AddEvents(x, me, s, now);
             return x;
+        }
+
+        ushort NetIdOfPlayer(byte id) => _netIdOfPlayer.TryGetValue(id, out ushort n) ? n : (ushort)0;
+
+        bool TackleBlocked => _down.IsDown || Activities.Busy || MissionProbe.InMissionScene || Cutscenes.Playing;
+
+        // The grapple we hold, if any (sync step 4): the victim's game starts or ends its side from this when an
+        // event is lost. Sent on change and every second like any Task part.
+        void AddTask(StateExtras x, long now)
+        {
+            var p = _tackle.LeadTask(NetIdOfPlayer);
+            var body = new byte[PartCodec.Size(PartKind.Task)];
+            PartCodec.Write(body, 0, PartKind.Task, ref p);
+            Add(x, _myNetId, PartKind.Task, body, now);
         }
 
         void AddTransform(StateExtras x, ushort entity, Vec3 at, Vec3 velocity, float heading, byte state, long now)
@@ -212,6 +227,13 @@ namespace RDR2Coop.Mod
                 AddEvent(x, new SyncEvent { Kind = kind, Entity = _myNetId, Weapon = s.Weapon, TimeMs = (int)now });
                 _lastWeaponSent = s.Weapon;
             }
+            AddTackleEvents(x);
+        }
+
+        void AddTackleEvents(StateExtras x)
+        {
+            foreach (var e in _tackle.Outbox) AddEvent(x, e);
+            _tackle.Outbox.Clear();
         }
 
         void AddEvent(StateExtras x, SyncEvent e) => x.Events.Add(new EventBlob { Seq = ++_eventSeq, Payload = SyncEventCodec.Write(e) });
