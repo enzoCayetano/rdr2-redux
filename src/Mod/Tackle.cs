@@ -35,6 +35,8 @@ namespace RDR2Coop.Mod
         // Our side as the attacker.
         readonly GrappleLead _lead = new GrappleLead();
         bool _leadEngaged;
+        long _leadFreeSince;
+        const int LeadFreeMs = 500;
         uint _leadStyle;
         readonly Dictionary<byte, long> _sentAt = new Dictionary<byte, long>();
         readonly PunchCue _punch = new PunchCue();
@@ -111,6 +113,7 @@ namespace RDR2Coop.Mod
             _sentAt[id] = now;
             byte session = _lead.Begin(id, now);
             _leadEngaged = false;
+            _leadFreeSince = 0;
             uint style = PED._GET_PED_GRAPPLE_STYLE(me);
             _leadStyle = style != 0 ? style : TackleStyle;
             Outbox.Add(new SyncEvent
@@ -125,11 +128,15 @@ namespace RDR2Coop.Mod
         void TickLead(ServerLink link, int me, Dictionary<byte, Puppet> puppets, long now)
         {
             puppets.TryGetValue(_lead.Victim, out var puppet);
-            bool inGrapple = PED.GET_PED_GRAPPLE_STATE(me) > 0 || TASK.GET_IS_TASK_ACTIVE(me, (int)TaskId.Grapple);
-            if (inGrapple) _leadEngaged = true;
+            // Our readings blink off between grapple moves (11 Dec: one 40 s hold went out as three grapples), so the
+            // hold counts until both sides have read "free" for LeadFreeMs.
+            bool inGrapple = PED.GET_PED_GRAPPLE_STATE(me) > 0 || TASK.GET_IS_TASK_ACTIVE(me, (int)TaskId.Grapple)
+                || (puppet != null && puppet.Exists && PED.GET_PED_IS_BEING_GRAPPLED(puppet.Handle) && PED._GET_PED_GRAPPLER(puppet.Handle) == me);
+            if (inGrapple) { _leadEngaged = true; _leadFreeSince = 0; }
+            else if (_leadEngaged && _leadFreeSince == 0) _leadFreeSince = now;
             GrappleOutcome outcome;
             if (puppet == null || !puppet.Exists) outcome = GrappleOutcome.Abort;
-            else if (_leadEngaged && !inGrapple) outcome = PED.IS_PED_RAGDOLL(puppet.Handle) ? GrappleOutcome.Throw : GrappleOutcome.Release;
+            else if (_leadEngaged && !inGrapple && now - _leadFreeSince >= LeadFreeMs) outcome = PED.IS_PED_RAGDOLL(puppet.Handle) ? GrappleOutcome.Throw : GrappleOutcome.Release;
             else if (!_leadEngaged && now - _lead.StartedMs > GrappleGraceMs) outcome = GrappleOutcome.Abort;
             else return;
             EndLead(link, outcome, now);
