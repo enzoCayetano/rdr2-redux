@@ -185,7 +185,7 @@ namespace RDR2Coop.Mod
         {
             _link = link;
             _ownerId = owner;
-            if (!Quiet) SuppressAmbient();
+            if (!Quiet) { SuppressAmbient(); SourceTick(Game.Player.Character.Position); SweepMinute(now); }
             // Sampled first: the clear keeps an ambient person one of these states is about to adopt (below).
             var states = _buffer.Sample(now);
             _lastStates = states;
@@ -1291,6 +1291,65 @@ namespace RDR2Coop.Mod
             return g == _neutralGroup || g == _hostileGroup;
         }
 
+        // Our own world off at the source while we show another game's area (sync step 6). Bits, set from the dev bridge
+        // (popsource <mask>) while measuring: 1 population budget 0, 2 ambient road population off, 4 a scenario
+        // blocking area around us, 8 the human and scenario-human density multipliers too. Undone by RestoreSource.
+        public static int SourceMask = 0;
+        static int _applied;
+        static int _blockArea;
+        static Vector3 _blockAt;
+        const float BlockHalf = 120f, BlockMove = 60f;
+
+        static void SourceTick(Vector3 me)
+        {
+            int want = SourceMask;
+            if ((want & 1) != 0 && (_applied & 1) == 0) STREAMING.SET_POPULATION_BUDGET_MULTIPLIER(0f);
+            if ((want & 1) == 0 && (_applied & 1) != 0) STREAMING.SET_POPULATION_BUDGET_MULTIPLIER(1f);
+            if ((want & 2) != 0 && (_applied & 2) == 0) POPULATION.DISABLE_AMBIENT_ROAD_POPULATION(true);
+            if ((want & 2) == 0 && (_applied & 2) != 0) POPULATION.ENABLE_AMBIENT_ROAD_POPULATION();
+            if ((want & 4) != 0 && (_blockArea == 0 || me.DistanceTo(_blockAt) > BlockMove))
+            {
+                if (_blockArea != 0) PED.REMOVE_SCENARIO_BLOCKING_AREA((ulong)_blockArea, false);
+                var half = new Vector3(BlockHalf, BlockHalf, 60f);
+                _blockArea = PED.ADD_SCENARIO_BLOCKING_AREA(me - half, me + half, false, 15);
+                _blockAt = me;
+            }
+            if ((want & 4) == 0 && _blockArea != 0) { PED.REMOVE_SCENARIO_BLOCKING_AREA((ulong)_blockArea, false); _blockArea = 0; }
+            if ((want & 8) != 0)
+            {
+                PED._SET_AMBIENT_HUMAN_DENSITY_MULTIPLIER_THIS_FRAME(0f);
+                PED._SET_SCENARIO_HUMAN_DENSITY_MULTIPLIER_THIS_FRAME(0f);
+                PED._SET_SCENARIO_ANIMAL_DENSITY_MULTIPLIER_THIS_FRAME(0f);
+            }
+            if (want != _applied) CoopScript.Log($"guest world: source switches {want} (were {_applied})");
+            _applied = want;
+        }
+
+        internal static void RestoreSource()
+        {
+            if (_applied == 0 && _blockArea == 0) return;
+            if ((_applied & 1) != 0) STREAMING.SET_POPULATION_BUDGET_MULTIPLIER(1f);
+            if ((_applied & 2) != 0) POPULATION.ENABLE_AMBIENT_ROAD_POPULATION();
+            if (_blockArea != 0) { PED.REMOVE_SCENARIO_BLOCKING_AREA((ulong)_blockArea, false); _blockArea = 0; }
+            CoopScript.Log($"guest world: source switches {_applied} undone");
+            _applied = 0;
+        }
+
+        // What the sweep removes, per minute (the measure for step 6: 0-2 a minute in Valentine).
+        int _sweptPeds, _sweptVehicles, _sweptHidden;
+        long _sweepMinuteAt;
+        public int LastMinutePeds { get; private set; } = -1;
+
+        void SweepMinute(long now)
+        {
+            if (_sweepMinuteAt == 0) { _sweepMinuteAt = now; return; }
+            if (now - _sweepMinuteAt < 60000) return;
+            LastMinutePeds = _sweptPeds;
+            CoopScript.Log($"guest sweep: last minute removed {_sweptPeds} of our own people and {_sweptVehicles} vehicles, hid {_sweptHidden} (source switches {_applied})");
+            _sweptPeds = _sweptVehicles = _sweptHidden = 0;
+            _sweepMinuteAt = now;
+        }
+
         internal static void SuppressAmbient()
         {
             PED._SET_AMBIENT_PED_DENSITY_MULTIPLIER_THIS_FRAME(0f);
@@ -1381,7 +1440,9 @@ namespace RDR2Coop.Mod
                 }
                 ENTITY.SET_ENTITY_AS_MISSION_ENTITY(h, true, true);   // ambient peds can only be deleted as mission entities
                 Peds.Delete(h);
+                if (!IsCopyGroup(h)) _sweptPeds++;
             }
+            _sweptHidden += hid;
             if (orphans > 0) CoopScript.Log($"swept {orphans} orphan copies");
             if (removedHostile > 0) CoopScript.Log($"guest clear: removed {removedHostile} of our own script-made people who fight, dislike or hate us");
             if (hid > 0) CoopScript.Log($"hid {hid} of our own script-made people (camp, side quests) while showing the owner's world ({_hidden.Count} hidden)" +
@@ -1397,6 +1458,7 @@ namespace RDR2Coop.Mod
                 if (Peds.Position(h).DistanceTo(mePos) > ClearRadius) continue;
                 ENTITY.SET_ENTITY_AS_MISSION_ENTITY(h, true, true);
                 Peds.Delete(h);
+                _sweptVehicles++;
             }
         }
 
@@ -1749,6 +1811,8 @@ namespace RDR2Coop.Mod
 
         void Clear(bool keepPool)
         {
+            if (!Echo) RestoreSource();   // our own world back at the source (step 6)
+            _sweepMinuteAt = 0;
             if (!keepPool)
                 foreach (int h in _pool.TakeAll()) { int x = h; if (Peds.Exists(x)) Peds.Delete(x); }
             ShowHidden();
