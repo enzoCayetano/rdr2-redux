@@ -154,16 +154,17 @@ namespace RDR2Coop.Mod
                         break;
                     case EnrageGuestStep.Start:
                         string file = _file;
+                        Start(file);   // before the flags: a throw leaves us not claiming enRage is back
                         _file = null;
                         EnrageLink.StoppedForGuest = false;
-                        Start(file);
                         CoopScript.Log("enRage: started again (no longer a guest)");
                         break;
                 }
             }
             catch (Exception e)
             {
-                Unavailable(e.GetType().Name + ": " + e.Message);   // never let a loader throw escape our tick
+                var x = (e as TargetInvocationException)?.InnerException ?? e;   // reflection wraps the loader's own throw
+                Unavailable(x.GetType().Name + ": " + x.Message);   // never let a loader throw escape our tick
             }
         }
 
@@ -215,7 +216,8 @@ namespace RDR2Coop.Mod
             }
             catch (Exception e)
             {
-                Unavailable(e.GetType().Name + ": " + e.Message);
+                var x = (e as TargetInvocationException)?.InnerException ?? e;
+                Unavailable(x.GetType().Name + ": " + x.Message);
                 return false;
             }
         }
