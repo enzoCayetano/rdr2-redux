@@ -826,6 +826,8 @@ namespace RDR2Coop.Mod
             AppDomain.CurrentDomain.SetData("rdr2coop.copies", null);
             AppDomain.CurrentDomain.SetData("rdr2coop.puppetNames", null);
             _sharedPuppets = new int[0]; _sharedCopies = new int[0]; _sharedNames = new string[0];
+            _sharedAllSet.Clear();
+            _earlyShares = 0;
             _cutscenes.Stop("session ended");
             _dialogue.Stop("session ended");
             _leash.Clear();
@@ -1543,7 +1545,7 @@ namespace RDR2Coop.Mod
             // (and F stays the game's): it counts as being down.
             if (!_browser.IsOpen) _ride.Tick(me.Handle, _down.IsDown || Activities.Busy, puppets, id => _remotes[id].Last, _link, now);
             Trace("tick: share with enRage");
-            ShareWithEnrage(puppets.Where(kv => kv.Value.Exists).Select(kv => (kv.Value.Handle, _link.NameOf(kv.Key))), (bubble ? _bubbleMirrors.Values.SelectMany(m => m.CopyHandles()) : _mirror.CopyHandles()).Concat(Carrying.Copies), now);
+            ShareWithEnrage(puppets, bubble, now);
 
             Melee.Tick(Sync.Brawling && !bubble && owner != myId);
 
@@ -1556,6 +1558,7 @@ namespace RDR2Coop.Mod
             if (bubble)
             {
                 BubbleTick(me, myId, myPos, owner, puppets, others, followTransition, now);
+                ShareWithEnrage(puppets, true, now);   // the copies made just now go out in this tick
             }
             else if (owner == myId)
             {
@@ -1603,6 +1606,8 @@ namespace RDR2Coop.Mod
                 Trace("tick: mirror");
                 _posse.Clear();
                 _mirror.Tick(_link, owner, puppets, now);
+                // A copy made just now goes out in this tick, not up to 250 ms later. Bubble mode made its own above.
+                ShareWithEnrage(puppets, false, now);
                 _doors.Tick(_link, owner, null, now);
                 if (Sync.FriendlyFire)
                 {
@@ -1784,19 +1789,50 @@ namespace RDR2Coop.Mod
         long _lastShareMs;
         int[] _sharedPuppets = new int[0], _sharedCopies = new int[0];
         string[] _sharedNames = new string[0];
+        readonly HashSet<int> _sharedAllSet = new HashSet<int>();   // every handle enRage was last told about
+        readonly List<int> _currentHandles = new List<int>();       // this tick's handles, reused
+        long _earlyShareLogMs;
+        int _earlyShares;
 
-        void ShareWithEnrage(IEnumerable<(int handle, string name)> puppets, IEnumerable<int> copies, long now)
+        // The handles and names enRage should know about: the partners' stand-ins, and every copy in this game's area.
+        void ShareWithEnrage(IDictionary<byte, Puppet> puppets, bool bubble, long now)
         {
-            if (now - _lastShareMs < 250) return;
+            // Cheap first (this runs every tick, twice): raw handles only, no native calls and no LINQ. A handle that
+            // is gone makes one share early; the next 250 ms share drops it.
+            _currentHandles.Clear();
+            foreach (var kv in puppets)
+                if (kv.Value.Handle != 0) _currentHandles.Add(kv.Value.Handle);
+            if (bubble)
+            {
+                foreach (var m in _bubbleMirrors.Values) m.AddCopyHandlesTo(_currentHandles);
+            }
+            else _mirror.AddCopyHandlesTo(_currentHandles);
+            _currentHandles.AddRange(Carrying.Copies);
+            EnrageCompanions.AddHandlesTo(_currentHandles);
+            if (_earlyShares > 0 && now - _earlyShareLogMs >= 10000)
+            {
+                Log($"enRage share: {_earlyShares} shared at once for a new stand-in or copy in 10 s");
+                _earlyShares = 0;
+            }
+            if (!EnrageShare.Due(now, _lastShareMs, _currentHandles, _sharedAllSet)) return;   // nothing new, timer not up
+            if (now - _lastShareMs < EnrageShare.EveryMs)
+            {
+                if (_earlyShares == 0) _earlyShareLogMs = now;   // the 10 s summary counts from the first early share
+                _earlyShares++;
+            }
             _lastShareMs = now;
-            var list = puppets.OrderBy(p => p.handle).ToList();
+            var list = puppets.Where(kv => kv.Value.Exists).Select(kv => (handle: kv.Value.Handle, name: _link.NameOf(kv.Key)))
+                .OrderBy(p => p.handle).ToList();
             var p2 = list.Select(p => p.handle).ToArray();
             var names = list.Select(p => p.name).ToArray();
-            var c = copies.Concat(EnrageCompanions.AsCopies()).OrderBy(h => h).ToArray();
+            var c = (bubble ? _bubbleMirrors.Values.SelectMany(m => m.CopyHandles()) : _mirror.CopyHandles())
+                .Concat(Carrying.Copies).Concat(EnrageCompanions.AsCopies()).OrderBy(h => h).ToArray();
             AppDomain.CurrentDomain.SetData("rdr2coop.myName", _link.NameOf(_link.MyId));
             if (!names.SequenceEqual(_sharedNames)) { _sharedNames = names; AppDomain.CurrentDomain.SetData("rdr2coop.puppetNames", names); }
             if (!p2.SequenceEqual(_sharedPuppets)) { _sharedPuppets = p2; AppDomain.CurrentDomain.SetData("rdr2coop.puppets", p2); }
             if (!c.SequenceEqual(_sharedCopies)) { _sharedCopies = c; AppDomain.CurrentDomain.SetData("rdr2coop.copies", c); }
+            _sharedAllSet.Clear();
+            _sharedAllSet.UnionWith(_currentHandles);
         }
 
         // Use the same player positions and reach that both participants validate during the revive.
