@@ -406,6 +406,8 @@ namespace RDR2Coop.Mod
                  .Key("actionMismatch").Num(_npcEcho.ActionMismatch).Key("aimMismatch").Num(_npcEcho.AimMismatch).Key("fleeMismatch").Num(_npcEcho.FleeMismatch)
                  .Key("byAction").Obj();
                 foreach (var kv in _npcEcho.MismatchByAction) j.Key(kv.Key.ToString()).Num(kv.Value);
+                j.End().Key("scenarioNoSeat").Num(_npcEcho.ScenarioNoSeat).Key("scenarioInPlace").Num(_npcEcho.ScenarioInPlace).Key("inPlaceHashes").Obj();
+                foreach (var kv in _npcEcho.InPlaceHashes.OrderByDescending(x => x.Value).Take(8)) j.Key(kv.Key.ToString("X8")).Num(kv.Value);
                 j.End().End();
             }
             return j.End();

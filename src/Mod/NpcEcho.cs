@@ -31,6 +31,8 @@ namespace RDR2Coop.Mod
 
         public int Sends, Arrivals, Checks, ActionMismatch, AimMismatch, FleeMismatch;
         public readonly Dictionary<EntityAction, int> MismatchByAction = new Dictionary<EntityAction, int>();
+        public int ScenarioNoSeat, ScenarioInPlace;
+        public readonly Dictionary<uint, int> InPlaceHashes = new Dictionary<uint, int>();
         public int Copies => _mirror?.MirrorCount ?? 0;
         public int InFlight => _net.InFlightCount;
 
@@ -40,6 +42,8 @@ namespace RDR2Coop.Mod
         {
             Sends = Arrivals = Checks = ActionMismatch = AimMismatch = FleeMismatch = 0;
             MismatchByAction.Clear();
+            ScenarioNoSeat = ScenarioInPlace = 0;
+            InPlaceHashes.Clear();
             _actionWrongSince.Clear();
         }
 
@@ -95,6 +99,17 @@ namespace RDR2Coop.Mod
                     {
                         ActionMismatch++;
                         MismatchByAction[e.Action] = MismatchByAction.TryGetValue(e.Action, out int n) ? n + 1 : 1;
+                        if (e.Action == EntityAction.Scenario)
+                        {
+                            // A seat or prop scenario 30 m east has no seat there: the copy stands by design (PlayScenario).
+                            var at = CoopScript.ToGame(e.Position);
+                            if (at.Z - MirrorWorld.OnGround(at).Z > 0.4f) ScenarioNoSeat++;
+                            else
+                            {
+                                ScenarioInPlace++;
+                                InPlaceHashes[e.Scenario] = InPlaceHashes.TryGetValue(e.Scenario, out int c) ? c + 1 : 1;
+                            }
+                        }
                     }
                 }
                 else _actionWrongSince.Remove(e.Id);
