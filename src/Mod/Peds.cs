@@ -112,7 +112,7 @@ namespace RDR2Coop.Mod
         // standIn: a partner's copy, which uses its own walking rule and paces its horse by their gait.
         // standing: whether the ped already has its standing order (callers
         // reset lastTaskMs to 0 after giving it any other task).
-        public static long Steer(int ped, Vec3 position, Vec3 velocity, float heading, bool horse, bool standIn, long lastTaskMs, ref bool standing, long now)
+        public static long Steer(int ped, Vec3 position, Vec3 velocity, float heading, bool horse, bool standIn, long lastTaskMs, ref bool standing, long now, bool fleeing = false)
         {
             var target = CoopScript.ToGame(position);
             float gap = Position(ped).DistanceTo(target);
@@ -181,9 +181,7 @@ namespace RDR2Coop.Mod
             var ahead = paced ? CoopScript.ToGame(Puppet.Pace.Aim(position, velocity)) : CoopScript.ToGame(position + velocity * lead);
             float blend = paced
                         ? Puppet.Pace.Gait(speed, HorsePace.SignedGap(CoopScript.ToNet(Position(ped)), position, velocity))
-                        : gap > snapAt ? 3f
-                        : horse ? (speed > 9f ? 3f : speed > 3.5f ? 2f : 1f)
-                                : (speed > 5.5f ? 3f : speed > 2.2f ? 2f : 1f);
+                        : NpcGait.Blend(speed, horse, fleeing, gap > snapAt);
             TASK.TASK_GO_STRAIGHT_TO_COORD(ped, ahead, blend, -1, heading, horse ? 0.5f : 0.2f, 0);
             standing = false;
             return now;
