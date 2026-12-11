@@ -1199,9 +1199,7 @@ namespace RDR2Coop.Mod
             SlowMo.Tick(_link, now);
             NoSlowMo.Tick();   // every frame: with shared slow motion on it only keeps the weapon wheel at normal speed
             ComfortTick(now);
-#if !NET48
             EnrageGuest.Tick(_link.State == LinkState.Connected && !_link.IAmHost && _link.Roster.Count > 1, now);
-#endif
             // Before the Connected gate: the bodyguard exists for a game with nobody else in it, which is often a
             // dropped or never-finished connection. The gate only stops it spawning into a world being rebuilt.
             _crew.Tick(Bodyguard.AloneNow(_link), Peds.Gate.Open, _down.IsDown, now);
