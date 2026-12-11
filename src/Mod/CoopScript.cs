@@ -1195,7 +1195,6 @@ namespace RDR2Coop.Mod
                 Log(gate < 0 ? $"world gate: closed ({(HostWorld.Swapping ? "story swap" : "loading screen")}): no copies or stand-ins made until the world settles"
                              : "world gate: open again");
             StandInRegistry.Check(now);   // leftovers of an earlier copy: waits for one of our own stand-ins, then deletes them
-            MirrorWorld.TakeBlockFromLastCopy();   // the area a reloading copy couldn't take down (11 Dec crash)
             SceneQuiet.Update(_party.Blacked, hostInScene);   // before PauseAll and SlowMo: no time scale of ours between scenes
             PauseAll.Tick(_link, now);   // first: a partner's pause holds the time scale at 0, and nothing after it sets one
             Arrest.Tick(now);   // every frame, connected or not: the hold also stops our own moves

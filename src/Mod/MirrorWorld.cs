@@ -1305,7 +1305,8 @@ namespace RDR2Coop.Mod
         // not on by default). Measured 11 Dec in Valentine as a guest: without 2 the game refilled 230-700 vehicles a
         // minute; with 1+2+4+8 the sweep removed 0 people and 0 vehicles a minute (from ~900 people at first). The dev
         // bridge's popsource <mask> changes it. Undone by RestoreSource.
-        public static int SourceMask = 15;
+        // 4 is off by default: removing its area crashed the game around a reload (11 Dec); popsource can turn it on.
+        public static int SourceMask = 11;
         static int _applied;
         static int _blockArea;
         static long _blockLoggedAt = -120000;
@@ -1313,8 +1314,8 @@ namespace RDR2Coop.Mod
         static Vector3 _blockAt, _genAt;
         const float BlockHalf = ClearRadius + 20f, BlockMove = 60f;   // the whole sweep circle: a scenario person at 138 m came back every second (11 Dec)
 
-        // The mod is stopping (a save load or Insert): the world may already be tearing down, and these natives crashed
-        // the game on a handle that no longer existed (11 Dec), so the next copy takes the area down instead.
+        // The mod is stopping (a save load or Insert): the game may already be tearing down its world, so RestoreSource
+        // leaves the blocking area alone rather than hand a dying world a native call.
         internal static bool Stopping;
 
         // Hands a blocking area back only while the game still has it: REMOVE on a stale handle is what crashed.
@@ -1324,14 +1325,6 @@ namespace RDR2Coop.Mod
             if (PED._IS_SCENARIO_BLOCKING_AREA_VALID(native)) { PED.REMOVE_SCENARIO_BLOCKING_AREA(native, false); return true; }
             if (h != _blockGone) { _blockGone = h; CoopScript.Log($"guest world: scenario block {h:X8} was already gone"); }
             return false;
-        }
-
-        // The area the last copy handed over: the game still has it, so this one takes it down.
-        internal static void TakeBlockFromLastCopy()
-        {
-            if (!(AppDomain.CurrentDomain.GetData("rdr2coop.scenarioBlock") is int h) || h == 0) return;
-            AppDomain.CurrentDomain.SetData("rdr2coop.scenarioBlock", null);
-            if (RemoveBlock(h)) CoopScript.Log($"guest world: scenario block {h:X8} from the last copy removed");
         }
 
         static void SourceTick(Vector3 me)
@@ -1383,8 +1376,7 @@ namespace RDR2Coop.Mod
             {
                 if (Stopping)
                 {
-                    AppDomain.CurrentDomain.SetData("rdr2coop.scenarioBlock", _blockArea);
-                    CoopScript.Log($"guest world: scenario block {_blockArea:X8} handed to the next copy of the mod");
+                    CoopScript.Log($"guest world: scenario block {_blockArea:X8} left in place (the mod is stopping)");
                 }
                 else RemoveBlock(_blockArea);
                 _blockArea = 0;
