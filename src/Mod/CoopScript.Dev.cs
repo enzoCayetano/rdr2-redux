@@ -399,6 +399,7 @@ namespace RDR2Coop.Mod
             foreach (var n in _devNotices) j.Str(n);
             j.End();
             if (Echo.On) EchoStats(j);
+            j.Key("guestSweep").Obj().Key("sourceMask").Num(MirrorWorld.SourceMask).Key("lastMinutePeds").Num(_mirror.LastMinutePeds).End();
             if (NpcEcho.On)
             {
                 j.Key("npcEcho").Obj().Key("copies").Num(_npcEcho.Copies).Key("sends").Num(_npcEcho.Sends).Key("arrivals").Num(_npcEcho.Arrivals)
@@ -530,6 +531,38 @@ namespace RDR2Coop.Mod
                 if (what == "save") { _echo.SaveRecording(); return true; }
                 if (what == "play") { _echo.StartReplay(_clock.ElapsedMilliseconds); return true; }
                 return false;
+            }
+            // Testing (sync step 6): be a guest on a test server on this PC, and come back, without saving the settings
+            // file (the browser's join and host write Server, Port and Password there). devjoin <port> | devhost.
+            if (verb == "devjoin" && parts.Length > 1 && int.TryParse(parts[1], out int devPort) && ServerLink.ValidPort(devPort) == devPort)
+            {
+                Log($"dev: joining the test server at 127.0.0.1:{devPort} as a guest (settings file unchanged)");
+                _link?.Dispose();
+                ClearSession();
+                _builtIn?.Dispose();
+                _builtIn = null;
+                _wantsHost = false;
+                Connect("127.0.0.1", devPort, _hostPassword);
+                return true;
+            }
+            if (verb == "devhost")
+            {
+                Log("dev: hosting our own game again (settings file unchanged)");
+                _link?.Dispose();
+                ClearSession();
+                _builtIn?.Dispose();
+                _password = _hostPassword;
+                _wantsHost = true;
+                _builtIn = StartOwnServer(_hostPassword);
+                Connect("127.0.0.1", _hostPort, _hostPassword);
+                return true;
+            }
+            // Testing (sync step 6): popsource <mask>: which source switches run while we're a guest (MirrorWorld.SourceMask).
+            if (verb == "popsource" && parts.Length > 1 && int.TryParse(parts[1], out int mask) && mask >= 0 && mask <= 15)
+            {
+                MirrorWorld.SourceMask = mask;
+                Log($"dev: guest world source switches set to {mask}");
+                return true;
             }
             // Testing (sync step 5.0): npcecho on|off|reset.
             if (verb == "npcecho")
