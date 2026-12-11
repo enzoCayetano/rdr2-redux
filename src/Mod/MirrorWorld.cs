@@ -146,6 +146,13 @@ namespace RDR2Coop.Mod
 
         public void Push(WorldSnapshot w, long at) => _buffer.Push(w, at);
 
+        /// <summary>The newest sampled state of each copy with its ped (the NPC echo's checks).</summary>
+        public IEnumerable<(EntityState state, int ped)> CopiesNow()
+        {
+            foreach (var s in _lastStates)
+                if (_mirrors.TryGetValue(s.Id, out var m) && m.Ped != 0) yield return (s, m.Ped);
+        }
+
         public void ConfirmKill(byte owner, string text, long now)
         {
             if (owner != _ownerId || !KillReceipt.Read(text, out uint seq, out ushort id)
@@ -164,6 +171,11 @@ namespace RDR2Coop.Mod
         /// world; nothing of ours is suppressed, cleared or hidden here then (the crowd rule in CoopScript decides).</summary>
         public static bool Bubbles;
 
+        /// <summary>The NPC echo (sync step 5.0, NpcEcho.cs): copies of our own people beside them. Nothing of ours is
+        /// suppressed, swept, adopted or hidden, and our trains keep running.</summary>
+        public bool Echo;
+        bool Quiet => Bubbles || Echo;
+
         /// <summary>Everything this mirror made (copies, their vehicles, stand-in drivers, trains): our own world never
         /// sends these on (bubbles).</summary>
         public IEnumerable<int> MadeHandles() =>
@@ -173,12 +185,12 @@ namespace RDR2Coop.Mod
         {
             _link = link;
             _ownerId = owner;
-            if (!Bubbles) SuppressAmbient();
+            if (!Quiet) SuppressAmbient();
             // Sampled first: the clear keeps an ambient person one of these states is about to adopt (below).
             var states = _buffer.Sample(now);
             _lastStates = states;
             PoolTick(now);
-            if (!Bubbles && now - _lastClearMs > 1000 && now >= _noSweepUntil)
+            if (!Quiet && now - _lastClearMs > 1000 && now >= _noSweepUntil)
             {
                 _lastClearMs = now;
                 ClearLocalPeds(puppets.Values, states);
@@ -198,7 +210,7 @@ namespace RDR2Coop.Mod
             LogStats(now);
 
             // Trains: none of our own while we show someone else's area.
-            if (!_trainsOff && !Bubbles) { VEHICLE.SET_RANDOM_TRAINS(false); VEHICLE.DELETE_ALL_TRAINS(); _trainsOff = true; }
+            if (!_trainsOff && !Quiet) { VEHICLE.SET_RANDOM_TRAINS(false); VEHICLE.DELETE_ALL_TRAINS(); _trainsOff = true; }
             foreach (int old in _oldTrains.ToList()) { int h = old; if (Peds.Exists(h)) DeleteTrain(ref h); if (!Peds.Exists(old)) _oldTrains.Remove(old); }
             var tseen = new HashSet<ushort>();
             foreach (var t in _buffer.LatestTrains())
@@ -1105,7 +1117,7 @@ namespace RDR2Coop.Mod
         long _talkScanMs;
         void TalkScan(long now)
         {
-            if (!Sync.Talk || Bubbles || now - _talkScanMs < 250) return;
+            if (!Sync.Talk || Quiet || now - _talkScanMs < 250) return;
             _talkScanMs = now;
             int me = PLAYER.PLAYER_ID();
             var mePos = Game.Player.Character.Position;
@@ -1407,7 +1419,7 @@ namespace RDR2Coop.Mod
         // delete + spawn popped in towns). Guests only: in bubbles our own people are the real world here.
         int Adopt(EntityState e)
         {
-            if (Bubbles || e.Dead || (e.Flags & (EntityFlags.Protected | EntityFlags.PlayerHorse)) != 0) return 0;
+            if (Quiet || e.Dead || (e.Flags & (EntityFlags.Protected | EntityFlags.PlayerHorse)) != 0) return 0;
             var at = CoopScript.ToGame(e.Position);
             var me = Game.Player.Character;
             var cands = new List<AdoptCandidate>();

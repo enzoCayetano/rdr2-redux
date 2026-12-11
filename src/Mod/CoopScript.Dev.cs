@@ -399,6 +399,15 @@ namespace RDR2Coop.Mod
             foreach (var n in _devNotices) j.Str(n);
             j.End();
             if (Echo.On) EchoStats(j);
+            if (NpcEcho.On)
+            {
+                j.Key("npcEcho").Obj().Key("copies").Num(_npcEcho.Copies).Key("sends").Num(_npcEcho.Sends).Key("arrivals").Num(_npcEcho.Arrivals)
+                 .Key("inFlight").Num(_npcEcho.InFlight).Key("checks").Num(_npcEcho.Checks)
+                 .Key("actionMismatch").Num(_npcEcho.ActionMismatch).Key("aimMismatch").Num(_npcEcho.AimMismatch).Key("fleeMismatch").Num(_npcEcho.FleeMismatch)
+                 .Key("byAction").Obj();
+                foreach (var kv in _npcEcho.MismatchByAction) j.Key(kv.Key.ToString()).Num(kv.Value);
+                j.End().End();
+            }
             return j.End();
         }
 
@@ -519,6 +528,15 @@ namespace RDR2Coop.Mod
                 if (what == "play") { _echo.StartReplay(_clock.ElapsedMilliseconds); return true; }
                 return false;
             }
+            // Testing (sync step 5.0): npcecho on|off|reset.
+            if (verb == "npcecho")
+            {
+                string what = parts.Length > 1 ? parts[1].ToLowerInvariant() : "";
+                if (what == "on") { NpcEcho.On = true; return true; }
+                if (what == "off") { NpcEcho.On = false; return true; }
+                if (what == "reset") { _npcEcho.Reset(); Log("npc echo: counters reset"); return true; }
+                return false;
+            }
             // Testing (plan step 3.7): the copy's horse pace, horsepace gain=0.08 max=1.35 min=0.8 aim=6 pull=0 maxpull=10.
             if (verb == "horsepace")
             {
@@ -563,6 +581,7 @@ namespace RDR2Coop.Mod
                 else if (kv[0].Equals("loss", StringComparison.OrdinalIgnoreCase)) loss = Math.Max(0, Math.Min(v, 100));
             }
             _echo.Sim(lat, jitter, loss);
+            _npcEcho.Sim(lat, jitter, loss);
             Log($"echo: netsim lat {lat} ms, jitter {jitter} ms, loss {loss}%");
             return true;
         }

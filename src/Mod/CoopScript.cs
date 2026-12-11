@@ -164,6 +164,7 @@ namespace RDR2Coop.Mod
         readonly Campfires _campfires = new Campfires();
         readonly HorseStow _horseStow = new HorseStow();
         readonly TackleSync _tackle = new TackleSync();
+        readonly NpcEcho _npcEcho = new NpcEcho();   // testing (sync step 5.0)
         readonly TestBridge _testBridge = new TestBridge();
         readonly Echo _echo = new Echo();   // testing: our own state through a simulated link onto a copy beside us
         long _lastMountCheck, _lastMountSent;
@@ -486,6 +487,7 @@ namespace RDR2Coop.Mod
             catch (Exception e) { Log("other mods: couldn't look (" + e.GetType().Name + ")"); }
 
             _owned = new OwnedWorld(worldHz);
+            _owned.Sent = _npcEcho.Sent;
             _hostWorld = new HostWorld(id => _remotes.TryGetValue(id, out var hr) && hr.HasLast ? hr.Last : (PlayerState?)null);
             _hostWorld.PreparePlayerSnapshot = _companions.PreparePlayerSnapshot;
             _hostWorld.AtStart(_clock.ElapsedMilliseconds);
@@ -1566,8 +1568,14 @@ namespace RDR2Coop.Mod
                     positions.Add(_remotes[kv.Key].Last.Position);
                 }
                 Trace("tick: owned area");
+                if (NpcEcho.On || _npcEcho.Copies > 0)
+                {
+                    OwnedWorld.Skip.Clear();
+                    _npcEcho.Skip(OwnedWorld.Skip);
+                }
                 _owned.Tick(_link, followers, puppets.Values, positions, now, id => _remotes.TryGetValue(id, out var pr) && pr.HasLast ? pr.Last.Pose : PoseFlags.None,
                             id => _remotes.TryGetValue(id, out var lh) ? lh.HeardMs : 0);
+                _npcEcho.Tick(_link, puppets, now);
                 _law.OwnerTick(_link, followers, now);
                 _doors.Tick(_link, owner, positions, now);
                 Trace("tick: posse combat");
