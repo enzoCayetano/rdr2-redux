@@ -403,6 +403,7 @@ namespace RDR2Coop.Mod
             {
                 j.Key("npcEcho").Obj().Key("copies").Num(_npcEcho.Copies).Key("sends").Num(_npcEcho.Sends).Key("arrivals").Num(_npcEcho.Arrivals)
                  .Key("inFlight").Num(_npcEcho.InFlight).Key("checks").Num(_npcEcho.Checks)
+                 .Key("newIds").Num(_npcEcho.NewIds).Key("returned").Num(_npcEcho.Returned).Key("remade").Num(_npcEcho.Remade)
                  .Key("actionMismatch").Num(_npcEcho.ActionMismatch).Key("aimMismatch").Num(_npcEcho.AimMismatch).Key("fleeMismatch").Num(_npcEcho.FleeMismatch)
                  .Key("byAction").Obj();
                 foreach (var kv in _npcEcho.MismatchByAction) j.Key(kv.Key.ToString()).Num(kv.Value);
