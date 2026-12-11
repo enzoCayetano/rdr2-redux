@@ -1317,6 +1317,7 @@ static class FakePlayer
                 if (mode == "doors" && otherState != null) DoorsDemo(link, owner, other, otherState.Value, ref s, now);
                 if (owner && HostAt.At.HasValue) { s.Position = HostAt.At.Value; s.Velocity = new Vec3(0, 0, 0); s.Heading = HostAt.Heading; }
                 control?.ApplyState(link.MyId, ref s);
+                if (grapple != null && args.Contains("ff")) s.Pose |= PoseFlags.FriendlyFire;   // "grapple victim ff": its stand-in can be grabbed with your friendly fire on
                 if (grapple != null && otherState != null)
                 {
                     var o = otherState.Value.Position;
