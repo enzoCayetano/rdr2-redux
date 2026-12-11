@@ -1350,6 +1350,7 @@ namespace RDR2Coop.Mod
 
         // What the sweep removes, per minute (the measure for step 6: 0-2 a minute in Valentine).
         int _sweptPeds, _sweptVehicles, _sweptHidden;
+        readonly HashSet<uint> _sweptNamed = new HashSet<uint>();
         long _sweepMinuteAt;
         public int LastMinutePeds { get; private set; } = -1;
 
@@ -1361,6 +1362,7 @@ namespace RDR2Coop.Mod
             if (_sweptPeds + _sweptVehicles + _sweptHidden > 0)
                 CoopScript.Log($"guest sweep: last minute removed {_sweptPeds} of our own people and {_sweptVehicles} vehicles, hid {_sweptHidden} (source switches {_applied})");
             _sweptPeds = _sweptVehicles = _sweptHidden = 0;
+            _sweptNamed.Clear();
             _sweepMinuteAt = now;
         }
 
@@ -1452,6 +1454,10 @@ namespace RDR2Coop.Mod
                     // kept for Update to bind as the mirror (v14: the old delete + spawn was the visible pop).
                     if (WantedForAdoption(h, states)) continue;
                 }
+                uint swept = ENTITY.GET_ENTITY_MODEL(h);
+                if (_sweptNamed.Add(swept))   // diagnostic (step 6): who keeps coming back, once per model a minute
+                    CoopScript.Log($"guest sweep: removing our {swept:X8} {Peds.Position(h).DistanceTo(mePos):0} m away (population type {ENTITY.GET_ENTITY_POPULATION_TYPE(h)}, "
+                        + $"{(PED.IS_PED_HUMAN(h) ? "human" : "animal")}, in vehicle {PED.IS_PED_IN_ANY_VEHICLE(h, false)}, scenario {PED.IS_PED_USING_ANY_SCENARIO(h)})");
                 ENTITY.SET_ENTITY_AS_MISSION_ENTITY(h, true, true);   // ambient peds can only be deleted as mission entities
                 bool copy = IsCopyGroup(h);
                 Peds.Delete(h);
