@@ -26,7 +26,7 @@ namespace RDR2Coop.Mod
         readonly List<byte[]> _arrived = new List<byte[]>();
         readonly WorldAssembler _assembler = new WorldAssembler();
         MirrorWorld _mirror;
-        long _checkMs;
+        long _checkMs, _aimLogMs;
         readonly Dictionary<ushort, long> _actionWrongSince = new Dictionary<ushort, long>();
 
         public int Sends, Arrivals, Checks, ActionMismatch, AimMismatch, FleeMismatch;
@@ -116,7 +116,17 @@ namespace RDR2Coop.Mod
                 bool gun = e.Weapon != 0 && WEAPON.IS_WEAPON_A_GUN(e.Weapon);
                 if (CopyAim.ShouldAim(gun, e.Aim, e.Velocity.Length, e.Flags, e.Action) && !PED.IS_PED_AIMING_FROM_COVER(ped)
                     && !TASK.GET_IS_TASK_ACTIVE(ped, (int)TaskId.Aiming) && !TASK.GET_IS_TASK_ACTIVE(ped, (int)TaskId.WeaponAiming)
-                    && !TASK.GET_IS_TASK_ACTIVE(ped, (int)TaskId.Gun)) AimMismatch++;
+                    && !TASK.GET_IS_TASK_ACTIVE(ped, (int)TaskId.Gun))
+                {
+                    AimMismatch++;
+                    if (now - _aimLogMs > 5000)
+                    {
+                        _aimLogMs = now;
+                        var tasks = TaskCatalog.Interesting.Where(t => TASK.GET_IS_TASK_ACTIVE(ped, (int)t)).Select(t => t.ToString());
+                        CoopScript.Log($"npc echo: copy {e.Id} should aim (weapon {e.Weapon:X8}, target {e.Aim}, {e.Velocity.Length:0.0} m/s, flags {e.Flags}) "
+                            + $"but holds {Peds.CurrentWeapon(ped):X8}, tasks [{string.Join(",", tasks)}], ragdoll {PED.IS_PED_RAGDOLL(ped)}");
+                    }
+                }
                 if ((e.Flags & EntityFlags.Fleeing) != 0 && !TASK.IS_PED_RUNNING(ped) && !TASK.IS_PED_SPRINTING(ped) && e.Velocity.Length > 2f) FleeMismatch++;
             }
         }
