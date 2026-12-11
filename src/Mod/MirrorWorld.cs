@@ -583,8 +583,8 @@ namespace RDR2Coop.Mod
             if (!guarded && !m.Bound && e.Action == EntityAction.None && now - m.LastFlinchMs < 300 && PED.IS_PED_RAGDOLL(m.Ped)) return;
             if (ActOut(m, e, puppets, now)) return;
 
-            // Between shots: aim at whoever the owner says they fight.
-            if ((e.Flags & EntityFlags.Shooting) != 0 && e.Aim != 0 && e.Velocity.Length < 1f)
+            // Aim at whoever the owner says they fight: between shots, and at gunpoint without a shot (CopyAim, step 5.2).
+            if (CopyAim.ShouldAim(e.Weapon != 0 && WEAPON.IS_WEAPON_A_GUN(e.Weapon), e.Aim, e.Velocity.Length, e.Flags, e.Action))
             {
                 if (now - m.LastTaskMs < Peds.RetaskEveryMs) return;
                 m.LastTaskMs = now;
