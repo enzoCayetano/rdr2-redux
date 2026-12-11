@@ -467,6 +467,8 @@ static class FakePlayer
         };
         ushort otherNetId = 0;   // your net id, from your parts (grapple mode names you with it)
         long now0 = 0;
+        uint grappleSeqSeen = 0;
+        ushort myNetIdSeen = (ushort)0x2001;   // player 2's first net id (NetEntities: owner << 12 | counter)
         link.StateReceived += (from, s, extras, t) =>
         {
             control?.RecordState(from, s);
@@ -483,6 +485,18 @@ static class FakePlayer
             }
             else if (mode == "grapple" && otherNetId == 0 && now0++ % 300 == 0)
                 Console.WriteLine($"{DateTime.Now:HH:mm:ss} player {from}'s state: " + (extras == null ? "no parts block" : $"self id {extras.SelfId}, {extras.Parts.Count} parts, {extras.Events.Count} events"));
+            if (mode == "grapple" && extras != null)
+                foreach (var blob in extras.Events)
+                    if (blob.Seq > grappleSeqSeen && SyncEventCodec.TryRead(blob.Payload, out var ge))
+                    {
+                        grappleSeqSeen = blob.Seq;
+                        if (ge.Kind == SyncEventKind.GrappleStart)
+                            Console.WriteLine($"{DateTime.Now:HH:mm:ss} heard: player {from} grabbed {(ge.Target == myNetIdSeen ? "me" : ge.Target.ToString("X4"))} (grapple {ge.Session}, style {ge.Style:X8})");
+                        else if (ge.Kind == SyncEventKind.GrappleEnd)
+                            Console.WriteLine($"{DateTime.Now:HH:mm:ss} heard: player {from}'s grapple {ge.Session} ended ({ge.Outcome})");
+                        else if (ge.Kind == SyncEventKind.Punch)
+                            Console.WriteLine($"{DateTime.Now:HH:mm:ss} heard: player {from} punched {(ge.Target == 0 ? "nobody" : ge.Target == myNetIdSeen ? "me" : ge.Target.ToString("X4"))}");
+                    }
             if (gauntlet && from == gauntletGuest) gauntletGuestPos = s.Position;
             if (down && (s.Flags & StateFlags.Downed) != 0 && otherDownSince < 0)
             {
@@ -613,7 +627,8 @@ static class FakePlayer
         // "grapple" (sync step 4): this player grabs you every 15 s and lets go 6 s later, by events and the Task part.
         // "grapple nostart": the start event is left out, so your game starts from the Task part alone.
         // "grapple noend": the end event is left out, so your game ends when the Task part stops naming you.
-        var grapple = mode == "grapple" ? new GrappleMode { NoStart = args.Contains("nostart"), NoEnd = args.Contains("noend") } : null;
+        // "grapple victim": never grabs; stands 1.2 m from you and prints the grapples and punches your game sends.
+        var grapple = mode == "grapple" ? new GrappleMode { NoStart = args.Contains("nostart"), NoEnd = args.Contains("noend"), Victim = args.Contains("victim") } : null;
         long lastFfShot = -1; byte ffShots = 0; Vec3? ffAt = null;
         long pausedAt = -1, lastPauseEnd = -30000;
         bool justResumed = false;
@@ -1947,7 +1962,8 @@ static class ShopMode
 // you, the Task part naming you for 6 s, then GrappleEnd(Release).
 sealed class GrappleMode
 {
-    public bool NoStart, NoEnd;
+    public bool NoStart, NoEnd, Victim;
+    public ushort Self => _self;
     readonly NetEntities _ids = new NetEntities();
     ushort _self;
     byte _session;
@@ -1960,6 +1976,7 @@ sealed class GrappleMode
         if (_self == 0) _self = _ids.Add(myId, EntityKind.Ped, now);
         var x = new StateExtras { SelfId = _self, Origin = s.Position };
         if (_nextStart < 0) _nextStart = now + 5000;
+        if (Victim) _nextStart = long.MaxValue;   // only listens
         if (_endAt < 0 && now >= _nextStart)
         {
             _session = (byte)(_session == 255 ? 1 : _session + 1);
