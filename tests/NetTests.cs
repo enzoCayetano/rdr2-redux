@@ -35,6 +35,8 @@ static partial class NetTests
         Run("grapple rules: the attacker owns it, the part covers a lost event, breakout", () => GrappleRulesTests.Run(Check));
         Run("punch cue: one punch per move start, 250 ms apart, stale after 1 s", () => PunchCueTests.Run(Check));
         Run("interpolation: a sender that restarts its count is taken back", () => InterpolatorRestartTests.Run(Check));
+        Run("handover pool: copies wait 5 s for the new owner's same people", () => HandoverPoolTests.Run(Check));
+        Run("copy aim: a gun and a named player aim, shooting or not", () => CopyAimTests.Run(Check));
         Run("ride overlay: the horse's own transform and the ride part over the old mount fields", () => RideOverlayTests.Run(Check));
         Run("horse pace: the gap along their travel as a move-rate multiplier", () => HorsePaceTests.Run(Check));
         Run("horse gait: their speed in the blend scale, corrected by the gap", () => HorseGaitTests.Run(Check));
