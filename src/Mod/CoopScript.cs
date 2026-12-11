@@ -1259,7 +1259,7 @@ namespace RDR2Coop.Mod
             }
             if (owner != _owner)
             {
-                if (!bubble) { if (Cutscenes.Active) _cutscenes.Stop("area owner changed"); _mirror.Clear(); }
+                if (!bubble) { if (Cutscenes.Active) _cutscenes.Stop("area owner changed"); _mirror.Handover(owner == myId, now); }   // the people stay (step 5.1)
                 if (_owner != 0 && !bubble) Note(owner == myId ? "Co-op: your game runs this area" : $"Co-op: sharing {_link.NameOf(owner)}'s world");
                 string why = owner != myId || _link.IAmHost ? ""
                     : Activities.Busy && !Tables.Seated ? " (we're busy with an activity: our game runs it)"
@@ -1556,7 +1556,7 @@ namespace RDR2Coop.Mod
             }
             else if (owner == myId)
             {
-                if (!_mirror.Empty) { if (Cutscenes.Active) _cutscenes.Stop("area owner changed"); _mirror.Clear(); }   // copies belong to a follower only, whatever path made us the owner
+                if (!_mirror.Empty) { if (Cutscenes.Active) _cutscenes.Stop("area owner changed"); _mirror.Handover(true, now); }   // copies belong to a follower only, whatever path made us the owner: ours now (step 5.1)
                 var followers = new Dictionary<byte, Puppet>();
                 var positions = new List<Vec3>();
                 foreach (var kv in puppets)

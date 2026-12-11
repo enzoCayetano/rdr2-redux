@@ -177,7 +177,8 @@ namespace RDR2Coop.Mod
             // Sampled first: the clear keeps an ambient person one of these states is about to adopt (below).
             var states = _buffer.Sample(now);
             _lastStates = states;
-            if (!Bubbles && now - _lastClearMs > 1000)
+            PoolTick(now);
+            if (!Bubbles && now - _lastClearMs > 1000 && now >= _noSweepUntil)
             {
                 _lastClearMs = now;
                 ClearLocalPeds(puppets.Values, states);
@@ -410,11 +411,13 @@ namespace RDR2Coop.Mod
                 if (bound) { ped = b.handle; oldMax = b.maxHealth; }
                 else
                 {
-                    ped = Adopt(e);   // a matching ambient ped of ours: bound, not deleted + spawned
+                    ped = TakePooled(e, now);   // a copy that waited through an owner change (step 5.1)
+                    if (ped == 0) ped = Adopt(e);   // a matching ambient ped of ours: bound, not deleted + spawned
                     if (ped == 0)
                     {
                         if (!ModelReady(e.Model, now) || !_spawns.Take()) return;   // no budget left this frame: next frame
                         ped = Peds.Spawn(e.Model, CoopScript.ToGame(e.Position), e.Heading);
+                        if (ped != 0 && _handoverOpen) _handSpawned++;
                         if (ped == 0)
                         {
                             if (_retry.Failed(e.Model, now, 5000))
@@ -1295,6 +1298,7 @@ namespace RDR2Coop.Mod
         {
             var me = Game.Player.Character;
             var keep = new HashSet<int>(_mirrors.Values.Select(m => m.Ped)) { me.Handle };
+            keep.UnionWith(_pool.Handles);   // copies waiting through an owner change
             _clerks.RemoveWhere(c => !Peds.Exists(c) || Peds.Position(c).DistanceTo(me.Position) > HiddenPeople.ReleaseRadius);
             keep.UnionWith(_clerks);
             keep.UnionWith(Cutscenes.Scripted);
@@ -1661,8 +1665,80 @@ namespace RDR2Coop.Mod
             }
         }
 
-        public void Clear()
+        // Area handover (sync step 5.1): the owner changed. The people stay where they stand instead of being deleted.
+        // weOwnNow: our game runs the area from now on, so each copy becomes one of our own NPCs, and our scan sends it
+        // with our id. Otherwise the copies wait in the pool for the new owner's same people (Update takes them before
+        // spawning), and our own sweep holds off so the new owner's first snapshot can adopt our people too.
+        readonly HandoverPool _pool = new HandoverPool();
+        long _noSweepUntil, _handoverAt;
+        int _handTaken, _handSpawned;
+        bool _handoverOpen;
+        public const int SweepGraceMs = 3000;
+
+        public void Handover(bool weOwnNow, long now)
         {
+            int kept = 0, released = 0;
+            foreach (var kv in _mirrors.ToList())
+            {
+                var m = kv.Value;
+                if (m.Bound || !Peds.Exists(m.Ped) || ENTITY.IS_ENTITY_DEAD(m.Ped) || Cutscenes.Scripted.Contains(m.Ped)
+                    || PosseBountyCarry.IsRetained(m.Ped)) continue;   // the usual Remove path below handles these
+                m.RopeActor?.EndLasso(m.Ped);
+                Blips.Remove(ref m.Blip);
+                _mirrors.Remove(kv.Key);
+                if (weOwnNow) { Release(m.Ped, kv.Key); released++; }
+                else if (_pool.Add(m.Ped, m.Model, CoopScript.ToNet(Peds.Position(m.Ped)), now)) kept++;
+            }
+            Clear(keepPool: true);
+            _noSweepUntil = weOwnNow ? 0 : now + SweepGraceMs;
+            _handoverAt = now;
+            _handTaken = _handSpawned = 0;
+            _handoverOpen = !weOwnNow;
+            CoopScript.Log($"handover: {(weOwnNow ? "our game runs the area" : "a new owner")}: {released} copies became ours, {kept} wait for the new owner's people");
+        }
+
+        // A copy that becomes one of our own NPCs: out of the copy group, no damage trap, its own mind back.
+        void Release(int ped, ushort id)
+        {
+            PED.SET_PED_RELATIONSHIP_GROUP_HASH(ped, PED.GET_PED_RELATIONSHIP_GROUP_DEFAULT_HASH(ped));   // our scan deletes copy-grouped strays
+            ENTITY.SET_ENTITY_INVINCIBLE(ped, false);
+            ENTITY.SET_ENTITY_CAN_BE_DAMAGED(ped, true);
+            int max = PED._IS_THIS_MODEL_A_HORSE(ENTITY.GET_ENTITY_MODEL(ped)) ? 400 : 300;
+            PED.SET_PED_MAX_HEALTH(ped, max);   // the trap's pool comes off; the owner's health fraction carries over
+            ENTITY.SET_ENTITY_HEALTH(ped, Math.Max(1, max * LastHealthPct(id) / 100), 0);
+            PED.SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(ped, false);
+            PED.SET_PED_KEEP_TASK(ped, false);
+            ENTITY.SET_ENTITY_AS_MISSION_ENTITY(ped, false, true);
+            Peds.Ours.Remove(ped);
+            if (!PED.IS_PED_USING_ANY_SCENARIO(ped) && !PED.IS_PED_IN_ANY_VEHICLE(ped, false) && !PED.IS_PED_ON_MOUNT(ped))
+                TASK.TASK_WANDER_STANDARD(ped, 10f, 10);
+        }
+
+        int TakePooled(EntityState e, long now)
+        {
+            if (_pool.Count == 0 || e.Dead) return 0;
+            int ped = _pool.Take(e.Model, e.Position, now);
+            if (ped != 0 && !Peds.Exists(ped)) return 0;
+            if (ped != 0) _handTaken++;
+            return ped;
+        }
+
+        void PoolTick(long now)
+        {
+            foreach (int h in _pool.Expired(now)) { int x = h; if (Peds.Exists(x)) Peds.Delete(x); }
+            if (_handoverOpen && now - _handoverAt >= HandoverPool.KeepMs)
+            {
+                _handoverOpen = false;
+                CoopScript.Log($"handover: the new owner's people took {_handTaken} waiting copies, {_handSpawned} were spawned");
+            }
+        }
+
+        public void Clear() => Clear(keepPool: false);
+
+        void Clear(bool keepPool)
+        {
+            if (!keepPool)
+                foreach (int h in _pool.TakeAll()) { int x = h; if (Peds.Exists(x)) Peds.Delete(x); }
             ShowHidden();
             _clerks.Clear();
             _clerkFor.Clear();

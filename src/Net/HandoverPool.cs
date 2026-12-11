@@ -14,6 +14,7 @@ namespace RDR2Coop.Net
         readonly Dictionary<int, Entry> _peds = new Dictionary<int, Entry>();
 
         public int Count => _peds.Count;
+        public IEnumerable<int> Handles => _peds.Keys;
 
         /// <summary>A copy waits for the new owner. False for handle 0. The same ped again just moves.</summary>
         public bool Add(int handle, uint model, Vec3 at, long now)
