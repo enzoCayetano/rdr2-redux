@@ -26,7 +26,10 @@ namespace RDR2Coop.Mod
         readonly List<byte[]> _arrived = new List<byte[]>();
         readonly WorldAssembler _assembler = new WorldAssembler();
         MirrorWorld _mirror;
-        long _checkMs, _aimLogMs;
+        long _checkMs, _aimLogMs, _remadeLogMs;
+        readonly Dictionary<ushort, int> _pedOf = new Dictionary<ushort, int>();
+        readonly HashSet<ushort> _everSeen = new HashSet<ushort>();
+        public int NewIds, Returned, Remade;
         static uint _aimTask;
         static uint AimTask => _aimTask != 0 ? _aimTask : (_aimTask = MISC.GET_HASH_KEY("SCRIPT_TASK_AIM_GUN_AT_COORD"));
         readonly Dictionary<ushort, long> _actionWrongSince = new Dictionary<ushort, long>();
@@ -45,6 +48,9 @@ namespace RDR2Coop.Mod
             Sends = Arrivals = Checks = ActionMismatch = AimMismatch = FleeMismatch = 0;
             MismatchByAction.Clear();
             ScenarioNoSeat = ScenarioInPlace = 0;
+            NewIds = Returned = Remade = 0;
+            _pedOf.Clear();
+            _everSeen.Clear();
             InPlaceHashes.Clear();
             _actionWrongSince.Clear();
         }
@@ -88,8 +94,16 @@ namespace RDR2Coop.Mod
 
         void Check(long now)
         {
+            var seenNow = new HashSet<ushort>();
             foreach (var (e, ped) in _mirror.CopiesNow())
             {
+                seenNow.Add(e.Id);
+                // Churn: a new id is someone entering the 40 m window; the same id on a new ped is a copy made again.
+                if (_pedOf.TryGetValue(e.Id, out int was)) { if (was != ped) { Remade++; if (now - _remadeLogMs > 3000) { _remadeLogMs = now; CoopScript.Log($"npc echo: copy {e.Id} ({e.Model:X8}) was made again (ped {was} -> {ped}, old one {(Peds.Exists(was) ? "still there" : "gone")})"); } } }
+                else if (_everSeen.Contains(e.Id)) Returned++;
+                else NewIds++;
+                _pedOf[e.Id] = ped;
+                _everSeen.Add(e.Id);
                 if (!Peds.Exists(ped) || e.Dead) continue;
                 Checks++;
                 EntityAction shown = OwnedWorld.ActionOf(ped, out _);
@@ -132,6 +146,7 @@ namespace RDR2Coop.Mod
                 }
                 if ((e.Flags & EntityFlags.Fleeing) != 0 && !TASK.IS_PED_RUNNING(ped) && !TASK.IS_PED_SPRINTING(ped) && e.Velocity.Length > 2f) FleeMismatch++;
             }
+            foreach (var id in _pedOf.Keys.Where(id => !seenNow.Contains(id)).ToList()) _pedOf.Remove(id);
         }
 
         public void Clear() { _mirror?.Clear(); _mirror = null; _net.Clear(); }
