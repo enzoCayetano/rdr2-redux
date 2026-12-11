@@ -1301,7 +1301,7 @@ namespace RDR2Coop.Mod
         static int _applied;
         static int _blockArea;
         static Vector3 _blockAt, _genAt;
-        const float BlockHalf = 120f, BlockMove = 60f;
+        const float BlockHalf = ClearRadius + 20f, BlockMove = 60f;   // the whole sweep circle: a scenario person at 138 m came back every second (11 Dec)
 
         static void SourceTick(Vector3 me)
         {
