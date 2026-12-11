@@ -20,6 +20,8 @@ namespace RDR2Coop.Mod
         public static bool On;
         public const float Radius = 40f;
         public const int MaxPeople = 24;
+        public const float KeepRadius = 55f;
+        readonly HashSet<ushort> _echoed = new HashSet<ushort>();
         static readonly Vec3 Offset = new Vec3(30f, 0f, 0f);
 
         readonly NetSim _net = new NetSim(23);
@@ -60,10 +62,14 @@ namespace RDR2Coop.Mod
         {
             if (!On) return;
             var me = CoopScript.ToNet(Game.Player.Character.Position);
+            // Someone already echoed stays until KeepRadius, so people at the edge don't flicker out and back.
             var people = w.Entities
-                .Where(e => e.MountId == 0 && e.VehicleId == 0 && (e.Flags & EntityFlags.PlayerHorse) == 0 && Vec3.Distance(e.Position, me) <= Radius)
-                .OrderBy(e => Vec3.Distance(e.Position, me)).Take(MaxPeople)
+                .Where(e => e.MountId == 0 && e.VehicleId == 0 && (e.Flags & EntityFlags.PlayerHorse) == 0
+                            && Vec3.Distance(e.Position, me) <= (_echoed.Contains(e.Id) ? KeepRadius : Radius))
+                .OrderBy(e => _echoed.Contains(e.Id) ? 0 : 1).ThenBy(e => Vec3.Distance(e.Position, me)).Take(MaxPeople)
                 .Select(e => { e.Position = e.Position + Offset; return e; }).ToList();
+            _echoed.Clear();
+            foreach (var e in people) _echoed.Add(e.Id);
             var echo = new WorldSnapshot { Seq = w.Seq, Entities = people, Vehicles = new List<VehicleState>(), Trains = new List<TrainState>() };
             foreach (var part in Protocol.World(echo)) _net.Send(part, now);
             Sends++;
