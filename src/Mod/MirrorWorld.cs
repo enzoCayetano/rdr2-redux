@@ -1340,6 +1340,8 @@ namespace RDR2Coop.Mod
         readonly HashSet<int> _sweptHandles = new HashSet<int>();
         readonly Dictionary<uint, int> _sweptModels = new Dictionary<uint, int>();
         readonly Dictionary<int, int> _sweptPop = new Dictionary<int, int>();
+        readonly Dictionary<uint, int> _sweptVehicleModels = new Dictionary<uint, int>();
+        int _sweptStandIns, _sweptCopyVehicles;
         long _sweepMinuteAt;
         public int LastMinutePeds { get; private set; } = -1;
 
@@ -1350,8 +1352,12 @@ namespace RDR2Coop.Mod
             LastMinutePeds = _sweptPeds;
             CoopScript.Log($"guest sweep: last minute removed {_sweptPeds} of our own people ({_sweptHandles.Count} different, {_sweptSurvived} still there after the delete) and {_sweptVehicles} vehicles, hid {_sweptHidden} (source switches {_applied}); "
                 + "top models " + string.Join(" ", _sweptModels.OrderByDescending(kv => kv.Value).Take(5).Select(kv => $"{kv.Key:X8}x{kv.Value}"))
-                + "; population types " + string.Join(" ", _sweptPop.OrderBy(kv => kv.Key).Select(kv => $"{kv.Key}x{kv.Value}")));
+                + "; population types " + string.Join(" ", _sweptPop.OrderBy(kv => kv.Key).Select(kv => $"{kv.Key}x{kv.Value}"))
+                + $"; copy wagon drivers {_sweptStandIns}, copy vehicles {_sweptCopyVehicles}, vehicle models "
+                + string.Join(" ", _sweptVehicleModels.OrderByDescending(kv => kv.Value).Take(4).Select(kv => $"{kv.Key:X8}x{kv.Value}")));
             _sweptPop.Clear();
+            _sweptVehicleModels.Clear();
+            _sweptStandIns = _sweptCopyVehicles = 0;
             _sweptPeds = _sweptVehicles = _sweptHidden = _sweptSurvived = 0;
             _sweptHandles.Clear();
             _sweptModels.Clear();
@@ -1446,6 +1452,7 @@ namespace RDR2Coop.Mod
                     // kept for Update to bind as the mirror (v14: the old delete + spawn was the visible pop).
                     if (WantedForAdoption(h, states)) continue;
                 }
+                if (_vehicles.Values.Any(v => v.StandIn == h)) _sweptStandIns++;   // diagnostic (step 6): a copy wagon's driver?
                 int popBefore = ENTITY.GET_ENTITY_POPULATION_TYPE(h);   // diagnostic (step 6): before the mission flag changes it
                 bool human = PED.IS_PED_HUMAN(h);
                 ENTITY.SET_ENTITY_AS_MISSION_ENTITY(h, true, true);   // ambient peds can only be deleted as mission entities
@@ -1476,6 +1483,8 @@ namespace RDR2Coop.Mod
             {
                 if (keepVehicles.Contains(h) || !Peds.Exists(h) || ENTITY.IS_ENTITY_A_MISSION_ENTITY(h) || Cutscenes.IsSceneEntity(h)) continue;
                 if (Peds.Position(h).DistanceTo(mePos) > ClearRadius) continue;
+                if (_vehicles.Values.Any(v => v.Veh == h)) _sweptCopyVehicles++;   // diagnostic (step 6)
+                if (_sweptVehicleModels.Count < 50) { uint vm = ENTITY.GET_ENTITY_MODEL(h); _sweptVehicleModels[vm] = _sweptVehicleModels.TryGetValue(vm, out int vc) ? vc + 1 : 1; }
                 ENTITY.SET_ENTITY_AS_MISSION_ENTITY(h, true, true);
                 Peds.Delete(h);
                 _sweptVehicles++;
