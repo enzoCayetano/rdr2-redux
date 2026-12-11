@@ -39,6 +39,7 @@ static partial class NetTests
         Run("copy aim: a gun and a named player aim, shooting or not", () => CopyAimTests.Run(Check));
         Run("NPC gait: speed bands, and a fleeing person runs once it moves", () => NpcGaitTests.Run(Check));
         Run("leftovers: an old copy's ped is deleted only while it's still ours", () => LeftoversTests.Run(Check));
+        Run("scenario block: the handle goes back to the game unchanged", () => ScenarioBlockTests.Run(Check));
         Run("arrest hold: no co-op moves from the arrest through its fade and 10 s after", () => ArrestHoldTests.Run(Check));
         Run("enRage share: every 250 ms, a new stand-in or copy at once", () => EnrageShareTests.Run(Check));
         Run("enRage guest: stopped for a guest, back 30 s after", () => EnrageGuestRuleTests.Run(Check));
