@@ -1352,6 +1352,7 @@ namespace RDR2Coop.Mod
         readonly Dictionary<int, int> _sweptPop = new Dictionary<int, int>();
         readonly Dictionary<uint, int> _sweptVehicleModels = new Dictionary<uint, int>();
         int _sweptStandIns, _sweptCopyVehicles;
+        string _firstVehicleNote = "";
         long _sweepMinuteAt;
         public int LastMinutePeds { get; private set; } = -1;
 
@@ -1364,7 +1365,8 @@ namespace RDR2Coop.Mod
                 + "top models " + string.Join(" ", _sweptModels.OrderByDescending(kv => kv.Value).Take(5).Select(kv => $"{kv.Key:X8}x{kv.Value}"))
                 + "; population types " + string.Join(" ", _sweptPop.OrderBy(kv => kv.Key).Select(kv => $"{kv.Key}x{kv.Value}"))
                 + $"; copy wagon drivers {_sweptStandIns}, copy vehicles {_sweptCopyVehicles}, vehicle models "
-                + string.Join(" ", _sweptVehicleModels.OrderByDescending(kv => kv.Value).Take(4).Select(kv => $"{kv.Key:X8}x{kv.Value}")));
+                + string.Join(" ", _sweptVehicleModels.OrderByDescending(kv => kv.Value).Take(4).Select(kv => $"{kv.Key:X8}x{kv.Value}"))
+                + $"; first vehicle this minute {_firstVehicleNote}");
             _sweptPop.Clear();
             _sweptVehicleModels.Clear();
             _sweptStandIns = _sweptCopyVehicles = 0;
@@ -1494,6 +1496,8 @@ namespace RDR2Coop.Mod
                 if (keepVehicles.Contains(h) || !Peds.Exists(h) || ENTITY.IS_ENTITY_A_MISSION_ENTITY(h) || Cutscenes.IsSceneEntity(h)) continue;
                 if (Peds.Position(h).DistanceTo(mePos) > ClearRadius) continue;
                 if (_vehicles.Values.Any(v => v.Veh == h)) _sweptCopyVehicles++;   // diagnostic (step 6)
+                if (_sweptVehicles == 0) _firstVehicleNote = $"{ENTITY.GET_ENTITY_MODEL(h):X8} {Peds.Position(h).DistanceTo(mePos):0} m away at {Peds.Position(h)}, speed {ENTITY.GET_ENTITY_SPEED(h):0.0}, "
+                    + $"on screen {ENTITY.IS_ENTITY_ON_SCREEN(h)}, driver {VEHICLE.GET_PED_IN_VEHICLE_SEAT(h, -1)}";
                 if (_sweptVehicleModels.Count < 50) { uint vm = ENTITY.GET_ENTITY_MODEL(h); _sweptVehicleModels[vm] = _sweptVehicleModels.TryGetValue(vm, out int vc) ? vc + 1 : 1; }
                 ENTITY.SET_ENTITY_AS_MISSION_ENTITY(h, true, true);
                 Peds.Delete(h);
