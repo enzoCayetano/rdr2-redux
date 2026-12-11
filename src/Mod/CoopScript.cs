@@ -1193,6 +1193,7 @@ namespace RDR2Coop.Mod
                              : "world gate: open again");
             SceneQuiet.Update(_party.Blacked, hostInScene);   // before PauseAll and SlowMo: no time scale of ours between scenes
             PauseAll.Tick(_link, now);   // first: a partner's pause holds the time scale at 0, and nothing after it sets one
+            Arrest.Tick(now);   // every frame, connected or not: the hold also stops our own moves
             SlowMo.Tick(_link, now);
             NoSlowMo.Tick();   // every frame: with shared slow motion on it only keeps the weapon wheel at normal speed
             ComfortTick(now);
@@ -1639,7 +1640,7 @@ namespace RDR2Coop.Mod
                 int veh = PED.GET_VEHICLE_PED_IS_IN(me.Handle, false);
                 vehiclePassenger = VEHICLE.GET_PED_IN_VEHICLE_SEAT(veh, -1) != me.Handle;
             }
-            bool leashSuspended = _down.IsDown || me.IsDead || hostUnavailable
+            bool leashSuspended = _down.IsDown || me.IsDead || hostUnavailable || Arrest.Held
                 || PED.IS_PED_FALLING(me.Handle) || PED.IS_PED_RAGDOLL(me.Handle) || PED.IS_PED_CLIMBING(me.Handle) || PED.IS_PED_SWIMMING(me.Handle)
                 || PED.IS_PED_IN_ANY_TRAIN(me.Handle) || vehiclePassenger || RideDouble.With != 0
                 || Activities.Busy || TableGames.Busy || HostWorld.Swapping || MissionProbe.InMissionScene || Cutscenes.Playing || _party.Blacked;
@@ -1688,7 +1689,10 @@ namespace RDR2Coop.Mod
                 bool hostDeadOrFaded = (hs.Flags & (StateFlags.Dead | StateFlags.ScreenFaded)) != 0;
                 bool hostTeleported = _lastHostPos.HasValue && Vec3.Distance(_lastHostPos.Value, hs.Position) > 30f;
                 if (_down.IsDown && _party.IsMember && ((!hostDeadOrFaded && _hostWasDeadOrFaded) || hostTeleported))
-                    _down.GetUp(hostTeleported ? ToGame(hs.Position) + new Vector3(2f, 2f, 0f) : (Vector3?)null, "mission checkpoint restarted");
+                {
+                    if (hostTeleported && Arrest.Held) Arrest.Skipped("checkpoint get-up move");
+                    _down.GetUp(hostTeleported && !Arrest.Held ? ToGame(hs.Position) + new Vector3(2f, 2f, 0f) : (Vector3?)null, "mission checkpoint restarted");
+                }
                 _hostWasDeadOrFaded = hostDeadOrFaded;
                 _lastHostPos = hs.Position;
             }

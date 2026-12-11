@@ -4,6 +4,7 @@ Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
 ## Unreleased
+- Getting arrested with partners in the session: the game's busted sequence now finishes and lets you go; co-op no longer holds it back or moves you to a partner until 10 s after.
 - A partner's stand-in now plays back from the new sync data: steadier on a jittery connection, aims and fires as they do, draws and holsters its guns, loses and picks up its hat, and rides at their gait.
 - A partner's stand-in shows the gun you just drew straight away instead of holding the old one for a couple of seconds: the mod now sends the weapon in your hand rather than the one the game still considered equipped, and switching no longer sends a stray holster and draw of its own.
 - A partner's stand-in keeps its gun loaded, so the shots it plays stay on your screen through a long session, and its aim no longer drops when it swaps weapons.

@@ -29,6 +29,7 @@ namespace RDR2Coop.Mod
         public static void Start(PlayerState host, byte slot, long now, string note = null)
         {
             if (Busy) return;
+            if (Arrest.Held) { Arrest.Skipped("move to the host"); return; }
             if (Held) { CAM.DO_SCREEN_FADE_IN(800); return; }   // a caller that faded out first must not be left black
             var me = Game.Player.Character;
             if (me == null || !me.Exists()) { CAM.DO_SCREEN_FADE_IN(800); return; }

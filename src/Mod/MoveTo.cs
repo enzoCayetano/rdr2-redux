@@ -27,6 +27,11 @@ namespace RDR2Coop.Mod
         public static void Start(Vector3 at, string note, Func<int, bool> land = null)
         {
             if (_busy) return;
+            if (Arrest.Held)
+            {
+                Arrest.Skipped("travel");
+                return;
+            }
             var me = Game.Player.Character;
             if (me == null || !me.Exists()) return;
             _mover = RideDouble.Mover(me);
