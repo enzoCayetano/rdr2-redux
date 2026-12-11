@@ -1195,6 +1195,7 @@ namespace RDR2Coop.Mod
                 Log(gate < 0 ? $"world gate: closed ({(HostWorld.Swapping ? "story swap" : "loading screen")}): no copies or stand-ins made until the world settles"
                              : "world gate: open again");
             StandInRegistry.Check(now);   // leftovers of an earlier copy: waits for one of our own stand-ins, then deletes them
+            MirrorWorld.TakeBlockFromLastCopy();   // the area a reloading copy couldn't take down (11 Dec crash)
             SceneQuiet.Update(_party.Blacked, hostInScene);   // before PauseAll and SlowMo: no time scale of ours between scenes
             PauseAll.Tick(_link, now);   // first: a partner's pause holds the time scale at 0, and nothing after it sets one
             Arrest.Tick(now);   // every frame, connected or not: the hold also stops our own moves
@@ -2328,6 +2329,7 @@ namespace RDR2Coop.Mod
 
         void Cleanup()
         {
+            MirrorWorld.Stopping = true;   // a reload: no world natives that need a live world
             NativePrompt.DeleteAll();   // a reload never leaves a button prompt on screen
             // Wrapped one by one: a throw in one step must not skip the ones after (GetUp first, so a failure later
             // can't leave the picture faded).
@@ -2351,8 +2353,11 @@ namespace RDR2Coop.Mod
             _cutscenes?.Stop("script aborted");
             _dialogue?.Stop("script aborted");
             _objectives?.Clear();
-            _mirror?.Clear();
-            ClearBubbleMirrors();
+            // Wrapped: a mirror that throws on the way out must not skip the deletes after it (bug: 11 Dec reload crash).
+            try { _mirror?.Clear(); }
+            catch (Exception e) { Log("cleanup: mirror clear failed: " + e.Message); }
+            try { ClearBubbleMirrors(); }
+            catch (Exception e) { Log("cleanup: mirror clear failed: " + e.Message); }
             _waypoints.Clear();
             _explosions.Clear();   // nobody stays fire- and explosion-proof
             _campfires.Clear();

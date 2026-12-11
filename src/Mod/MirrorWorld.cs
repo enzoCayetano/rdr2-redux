@@ -1308,8 +1308,31 @@ namespace RDR2Coop.Mod
         public static int SourceMask = 15;
         static int _applied;
         static int _blockArea;
+        static long _blockLoggedAt = -120000;
+        static int _blockGone;
         static Vector3 _blockAt, _genAt;
         const float BlockHalf = ClearRadius + 20f, BlockMove = 60f;   // the whole sweep circle: a scenario person at 138 m came back every second (11 Dec)
+
+        // The mod is stopping (a save load or Insert): the world may already be tearing down, and these natives crashed
+        // the game on a handle that no longer existed (11 Dec), so the next copy takes the area down instead.
+        internal static bool Stopping;
+
+        // Hands a blocking area back only while the game still has it: REMOVE on a stale handle is what crashed.
+        static bool RemoveBlock(int h)
+        {
+            ulong native = ScenarioBlock.ToNative(h);
+            if (PED._IS_SCENARIO_BLOCKING_AREA_VALID(native)) { PED.REMOVE_SCENARIO_BLOCKING_AREA(native, false); return true; }
+            if (h != _blockGone) { _blockGone = h; CoopScript.Log($"guest world: scenario block {h:X8} was already gone"); }
+            return false;
+        }
+
+        // The area the last copy handed over: the game still has it, so this one takes it down.
+        internal static void TakeBlockFromLastCopy()
+        {
+            if (!(AppDomain.CurrentDomain.GetData("rdr2coop.scenarioBlock") is int h) || h == 0) return;
+            AppDomain.CurrentDomain.SetData("rdr2coop.scenarioBlock", null);
+            if (RemoveBlock(h)) CoopScript.Log($"guest world: scenario block {h:X8} from the last copy removed");
+        }
 
         static void SourceTick(Vector3 me)
         {
@@ -1320,12 +1343,18 @@ namespace RDR2Coop.Mod
             if ((want & 2) == 0 && (_applied & 2) != 0) POPULATION.ENABLE_AMBIENT_ROAD_POPULATION();
             if ((want & 4) != 0 && (_blockArea == 0 || me.DistanceTo(_blockAt) > BlockMove))
             {
-                if (_blockArea != 0) PED.REMOVE_SCENARIO_BLOCKING_AREA((ulong)_blockArea, false);
+                if (_blockArea != 0) RemoveBlock(_blockArea);
                 var half = new Vector3(BlockHalf, BlockHalf, 60f);
                 _blockArea = PED.ADD_SCENARIO_BLOCKING_AREA(me - half, me + half, false, 15);
                 _blockAt = me;
+                long at = Environment.TickCount;
+                if (at - _blockLoggedAt > 60000)   // we walk out of one area into the next: keep the log quiet
+                {
+                    _blockLoggedAt = at;
+                    CoopScript.Log($"guest world: scenario block {_blockArea:X8} around us");
+                }
             }
-            if ((want & 4) == 0 && _blockArea != 0) { PED.REMOVE_SCENARIO_BLOCKING_AREA((ulong)_blockArea, false); _blockArea = 0; }
+            if ((want & 4) == 0 && _blockArea != 0) { RemoveBlock(_blockArea); _blockArea = 0; }
             // 16: vehicle generators off around us (a parked or waiting wagon and its driver came back every second, 11 Dec).
             if ((want & 16) != 0 && ((_applied & 16) == 0 || me.DistanceTo(_genAt) > BlockMove))
             {
@@ -1350,7 +1379,16 @@ namespace RDR2Coop.Mod
             if (_applied == 0 && _blockArea == 0) return;
             if ((_applied & 1) != 0) STREAMING.SET_POPULATION_BUDGET_MULTIPLIER(1f);
             if ((_applied & 2) != 0) POPULATION.ENABLE_AMBIENT_ROAD_POPULATION();
-            if (_blockArea != 0) { PED.REMOVE_SCENARIO_BLOCKING_AREA((ulong)_blockArea, false); _blockArea = 0; }
+            if (_blockArea != 0)
+            {
+                if (Stopping)
+                {
+                    AppDomain.CurrentDomain.SetData("rdr2coop.scenarioBlock", _blockArea);
+                    CoopScript.Log($"guest world: scenario block {_blockArea:X8} handed to the next copy of the mod");
+                }
+                else RemoveBlock(_blockArea);
+                _blockArea = 0;
+            }
             if ((_applied & 16) != 0) VEHICLE.SET_ALL_VEHICLE_GENERATORS_ACTIVE();
             CoopScript.Log($"guest world: source switches {_applied} undone");
             _applied = 0;
