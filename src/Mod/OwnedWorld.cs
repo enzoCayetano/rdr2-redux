@@ -59,6 +59,9 @@ namespace RDR2Coop.Mod
 
         public void ForceNext() => _forceNext = true;
 
+        /// <summary>Every snapshot our area sends (the NPC echo listens, sync step 5.0).</summary>
+        public Action<WorldSnapshot, long> Sent;
+
         public int LastCandidates { get; private set; }
         public int LastSentPeds { get; private set; }
         public int LastSentVehicles { get; private set; }
@@ -183,7 +186,9 @@ namespace RDR2Coop.Mod
                     $"players at {string.Join(" ", points)}; followers {followers.Count}");
             }
             CoopScript.Trace("owned: send");
-            link.SendWorld(new WorldSnapshot { Seq = ++_seq, Entities = list, Vehicles = vehicles, Trains = trains });
+            var snapshot = new WorldSnapshot { Seq = ++_seq, Entities = list, Vehicles = vehicles, Trains = trains };
+            link.SendWorld(snapshot);
+            Sent?.Invoke(snapshot, now);   // the NPC echo (testing)
             SendLooks(link, picked, list, followers.Keys, now);
             SendNames(link, picked, list, now);
         }

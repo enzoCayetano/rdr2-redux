@@ -146,6 +146,13 @@ namespace RDR2Coop.Mod
 
         public void Push(WorldSnapshot w, long at) => _buffer.Push(w, at);
 
+        /// <summary>The newest sampled state of each copy with its ped (the NPC echo's checks).</summary>
+        public IEnumerable<(EntityState state, int ped)> CopiesNow()
+        {
+            foreach (var s in _lastStates)
+                if (_mirrors.TryGetValue(s.Id, out var m) && m.Ped != 0) yield return (s, m.Ped);
+        }
+
         public void ConfirmKill(byte owner, string text, long now)
         {
             if (owner != _ownerId || !KillReceipt.Read(text, out uint seq, out ushort id)
@@ -164,6 +171,11 @@ namespace RDR2Coop.Mod
         /// world; nothing of ours is suppressed, cleared or hidden here then (the crowd rule in CoopScript decides).</summary>
         public static bool Bubbles;
 
+        /// <summary>The NPC echo (sync step 5.0, NpcEcho.cs): copies of our own people beside them. Nothing of ours is
+        /// suppressed, swept, adopted or hidden, and our trains keep running.</summary>
+        public bool Echo;
+        bool Quiet => Bubbles || Echo;
+
         /// <summary>Everything this mirror made (copies, their vehicles, stand-in drivers, trains): our own world never
         /// sends these on (bubbles).</summary>
         public IEnumerable<int> MadeHandles() =>
@@ -173,11 +185,12 @@ namespace RDR2Coop.Mod
         {
             _link = link;
             _ownerId = owner;
-            if (!Bubbles) SuppressAmbient();
+            if (!Quiet) SuppressAmbient();
             // Sampled first: the clear keeps an ambient person one of these states is about to adopt (below).
             var states = _buffer.Sample(now);
             _lastStates = states;
-            if (!Bubbles && now - _lastClearMs > 1000)
+            PoolTick(now);
+            if (!Quiet && now - _lastClearMs > 1000 && now >= _noSweepUntil)
             {
                 _lastClearMs = now;
                 ClearLocalPeds(puppets.Values, states);
@@ -197,7 +210,7 @@ namespace RDR2Coop.Mod
             LogStats(now);
 
             // Trains: none of our own while we show someone else's area.
-            if (!_trainsOff && !Bubbles) { VEHICLE.SET_RANDOM_TRAINS(false); VEHICLE.DELETE_ALL_TRAINS(); _trainsOff = true; }
+            if (!_trainsOff && !Quiet) { VEHICLE.SET_RANDOM_TRAINS(false); VEHICLE.DELETE_ALL_TRAINS(); _trainsOff = true; }
             foreach (int old in _oldTrains.ToList()) { int h = old; if (Peds.Exists(h)) DeleteTrain(ref h); if (!Peds.Exists(old)) _oldTrains.Remove(old); }
             var tseen = new HashSet<ushort>();
             foreach (var t in _buffer.LatestTrains())
@@ -410,11 +423,13 @@ namespace RDR2Coop.Mod
                 if (bound) { ped = b.handle; oldMax = b.maxHealth; }
                 else
                 {
-                    ped = Adopt(e);   // a matching ambient ped of ours: bound, not deleted + spawned
+                    ped = TakePooled(e, now);   // a copy that waited through an owner change (step 5.1)
+                    if (ped == 0) ped = Adopt(e);   // a matching ambient ped of ours: bound, not deleted + spawned
                     if (ped == 0)
                     {
                         if (!ModelReady(e.Model, now) || !_spawns.Take()) return;   // no budget left this frame: next frame
                         ped = Peds.Spawn(e.Model, CoopScript.ToGame(e.Position), e.Heading);
+                        if (ped != 0 && _handoverOpen) _handSpawned++;
                         if (ped == 0)
                         {
                             if (_retry.Failed(e.Model, now, 5000))
@@ -583,8 +598,8 @@ namespace RDR2Coop.Mod
             if (!guarded && !m.Bound && e.Action == EntityAction.None && now - m.LastFlinchMs < 300 && PED.IS_PED_RAGDOLL(m.Ped)) return;
             if (ActOut(m, e, puppets, now)) return;
 
-            // Between shots: aim at whoever the owner says they fight.
-            if ((e.Flags & EntityFlags.Shooting) != 0 && e.Aim != 0 && e.Velocity.Length < 1f)
+            // Aim at whoever the owner says they fight: between shots, and at gunpoint without a shot (CopyAim, step 5.2).
+            if (CopyAim.ShouldAim(e.Weapon != 0 && WEAPON.IS_WEAPON_A_GUN(e.Weapon), e.Aim, e.Velocity.Length, e.Flags, e.Action))
             {
                 if (now - m.LastTaskMs < Peds.RetaskEveryMs) return;
                 m.LastTaskMs = now;
@@ -1102,7 +1117,7 @@ namespace RDR2Coop.Mod
         long _talkScanMs;
         void TalkScan(long now)
         {
-            if (!Sync.Talk || Bubbles || now - _talkScanMs < 250) return;
+            if (!Sync.Talk || Quiet || now - _talkScanMs < 250) return;
             _talkScanMs = now;
             int me = PLAYER.PLAYER_ID();
             var mePos = Game.Player.Character.Position;
@@ -1295,6 +1310,7 @@ namespace RDR2Coop.Mod
         {
             var me = Game.Player.Character;
             var keep = new HashSet<int>(_mirrors.Values.Select(m => m.Ped)) { me.Handle };
+            keep.UnionWith(_pool.Handles);   // copies waiting through an owner change
             _clerks.RemoveWhere(c => !Peds.Exists(c) || Peds.Position(c).DistanceTo(me.Position) > HiddenPeople.ReleaseRadius);
             keep.UnionWith(_clerks);
             keep.UnionWith(Cutscenes.Scripted);
@@ -1403,7 +1419,7 @@ namespace RDR2Coop.Mod
         // delete + spawn popped in towns). Guests only: in bubbles our own people are the real world here.
         int Adopt(EntityState e)
         {
-            if (Bubbles || e.Dead || (e.Flags & (EntityFlags.Protected | EntityFlags.PlayerHorse)) != 0) return 0;
+            if (Quiet || e.Dead || (e.Flags & (EntityFlags.Protected | EntityFlags.PlayerHorse)) != 0) return 0;
             var at = CoopScript.ToGame(e.Position);
             var me = Game.Player.Character;
             var cands = new List<AdoptCandidate>();
@@ -1661,8 +1677,80 @@ namespace RDR2Coop.Mod
             }
         }
 
-        public void Clear()
+        // Area handover (sync step 5.1): the owner changed. The people stay where they stand instead of being deleted.
+        // weOwnNow: our game runs the area from now on, so each copy becomes one of our own NPCs, and our scan sends it
+        // with our id. Otherwise the copies wait in the pool for the new owner's same people (Update takes them before
+        // spawning), and our own sweep holds off so the new owner's first snapshot can adopt our people too.
+        readonly HandoverPool _pool = new HandoverPool();
+        long _noSweepUntil, _handoverAt;
+        int _handTaken, _handSpawned;
+        bool _handoverOpen;
+        public const int SweepGraceMs = 3000;
+
+        public void Handover(bool weOwnNow, long now)
         {
+            int kept = 0, released = 0;
+            foreach (var kv in _mirrors.ToList())
+            {
+                var m = kv.Value;
+                if (m.Bound || !Peds.Exists(m.Ped) || ENTITY.IS_ENTITY_DEAD(m.Ped) || Cutscenes.Scripted.Contains(m.Ped)
+                    || PosseBountyCarry.IsRetained(m.Ped)) continue;   // the usual Remove path below handles these
+                m.RopeActor?.EndLasso(m.Ped);
+                Blips.Remove(ref m.Blip);
+                _mirrors.Remove(kv.Key);
+                if (weOwnNow) { Release(m.Ped, kv.Key); released++; }
+                else if (_pool.Add(m.Ped, m.Model, CoopScript.ToNet(Peds.Position(m.Ped)), now)) kept++;
+            }
+            Clear(keepPool: true);
+            _noSweepUntil = weOwnNow ? 0 : now + SweepGraceMs;
+            _handoverAt = now;
+            _handTaken = _handSpawned = 0;
+            _handoverOpen = !weOwnNow;
+            CoopScript.Log($"handover: {(weOwnNow ? "our game runs the area" : "a new owner")}: {released} copies became ours, {kept} wait for the new owner's people");
+        }
+
+        // A copy that becomes one of our own NPCs: out of the copy group, no damage trap, its own mind back.
+        void Release(int ped, ushort id)
+        {
+            PED.SET_PED_RELATIONSHIP_GROUP_HASH(ped, PED.GET_PED_RELATIONSHIP_GROUP_DEFAULT_HASH(ped));   // our scan deletes copy-grouped strays
+            ENTITY.SET_ENTITY_INVINCIBLE(ped, false);
+            ENTITY.SET_ENTITY_CAN_BE_DAMAGED(ped, true);
+            int max = PED._IS_THIS_MODEL_A_HORSE(ENTITY.GET_ENTITY_MODEL(ped)) ? 400 : 300;
+            PED.SET_PED_MAX_HEALTH(ped, max);   // the trap's pool comes off; the owner's health fraction carries over
+            ENTITY.SET_ENTITY_HEALTH(ped, Math.Max(1, max * LastHealthPct(id) / 100), 0);
+            PED.SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(ped, false);
+            PED.SET_PED_KEEP_TASK(ped, false);
+            ENTITY.SET_ENTITY_AS_MISSION_ENTITY(ped, false, true);
+            Peds.Ours.Remove(ped);
+            if (!PED.IS_PED_USING_ANY_SCENARIO(ped) && !PED.IS_PED_IN_ANY_VEHICLE(ped, false) && !PED.IS_PED_ON_MOUNT(ped))
+                TASK.TASK_WANDER_STANDARD(ped, 10f, 10);
+        }
+
+        int TakePooled(EntityState e, long now)
+        {
+            if (_pool.Count == 0 || e.Dead) return 0;
+            int ped = _pool.Take(e.Model, e.Position, now);
+            if (ped != 0 && !Peds.Exists(ped)) return 0;
+            if (ped != 0) _handTaken++;
+            return ped;
+        }
+
+        void PoolTick(long now)
+        {
+            foreach (int h in _pool.Expired(now)) { int x = h; if (Peds.Exists(x)) Peds.Delete(x); }
+            if (_handoverOpen && now - _handoverAt >= HandoverPool.KeepMs)
+            {
+                _handoverOpen = false;
+                CoopScript.Log($"handover: the new owner's people took {_handTaken} waiting copies, {_handSpawned} were spawned");
+            }
+        }
+
+        public void Clear() => Clear(keepPool: false);
+
+        void Clear(bool keepPool)
+        {
+            if (!keepPool)
+                foreach (int h in _pool.TakeAll()) { int x = h; if (Peds.Exists(x)) Peds.Delete(x); }
             ShowHidden();
             _clerks.Clear();
             _clerkFor.Clear();
