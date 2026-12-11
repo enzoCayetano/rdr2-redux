@@ -13,6 +13,8 @@ Everything compiled in the download comes from this repository:
 | `RDR2ReduxSetup.exe` (Windows installer) | `tools/WinSetup` | `tools/WinSetup/RDR2CoopSetup.csproj` |
 | `setup.py`, `server/relay.py`, `server/setup-server.sh` (installer and server downloads) | as is (Python / shell, not compiled) | - |
 
+`host/build.sh` also builds MinHook (`host/build-minhook.sh`, vendored in `host/third_party/minhook`) and links it into the loader; on Windows it runs under Git Bash, with zig for Windows set in `ZIG` and a `python3` on `PATH`.
+
 `api/` is a port of ScriptHookRDR2DotNet V2 by crosire and Halen84 (zlib licence:
 `api/LICENSE`, `api/NOTICE`; shipped as `RDR2Coop/NOTICE.txt`). Not in the download
 (third-party, players get them from their authors):
