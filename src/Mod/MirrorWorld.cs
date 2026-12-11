@@ -1336,7 +1336,9 @@ namespace RDR2Coop.Mod
         }
 
         // What the sweep removes, per minute (the measure for step 6: 0-2 a minute in Valentine).
-        int _sweptPeds, _sweptVehicles, _sweptHidden;
+        int _sweptPeds, _sweptVehicles, _sweptHidden, _sweptSurvived;
+        readonly HashSet<int> _sweptHandles = new HashSet<int>();
+        readonly Dictionary<uint, int> _sweptModels = new Dictionary<uint, int>();
         long _sweepMinuteAt;
         public int LastMinutePeds { get; private set; } = -1;
 
@@ -1345,8 +1347,11 @@ namespace RDR2Coop.Mod
             if (_sweepMinuteAt == 0) { _sweepMinuteAt = now; return; }
             if (now - _sweepMinuteAt < 60000) return;
             LastMinutePeds = _sweptPeds;
-            CoopScript.Log($"guest sweep: last minute removed {_sweptPeds} of our own people and {_sweptVehicles} vehicles, hid {_sweptHidden} (source switches {_applied})");
-            _sweptPeds = _sweptVehicles = _sweptHidden = 0;
+            CoopScript.Log($"guest sweep: last minute removed {_sweptPeds} of our own people ({_sweptHandles.Count} different, {_sweptSurvived} still there after the delete) and {_sweptVehicles} vehicles, hid {_sweptHidden} (source switches {_applied}); "
+                + "top models " + string.Join(" ", _sweptModels.OrderByDescending(kv => kv.Value).Take(5).Select(kv => $"{kv.Key:X8}x{kv.Value}")));
+            _sweptPeds = _sweptVehicles = _sweptHidden = _sweptSurvived = 0;
+            _sweptHandles.Clear();
+            _sweptModels.Clear();
             _sweepMinuteAt = now;
         }
 
@@ -1439,8 +1444,16 @@ namespace RDR2Coop.Mod
                     if (WantedForAdoption(h, states)) continue;
                 }
                 ENTITY.SET_ENTITY_AS_MISSION_ENTITY(h, true, true);   // ambient peds can only be deleted as mission entities
+                bool copy = IsCopyGroup(h);
                 Peds.Delete(h);
-                if (!IsCopyGroup(h)) _sweptPeds++;
+                if (!copy)
+                {
+                    _sweptPeds++;
+                    _sweptHandles.Add(h);
+                    if (Peds.Exists(h)) _sweptSurvived++;
+                    uint sm = ENTITY.GET_ENTITY_MODEL(h);
+                    if (_sweptModels.Count < 400) _sweptModels[sm] = _sweptModels.TryGetValue(sm, out int c) ? c + 1 : 1;
+                }
             }
             _sweptHidden += hid;
             if (orphans > 0) CoopScript.Log($"swept {orphans} orphan copies");
