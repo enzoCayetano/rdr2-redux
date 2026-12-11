@@ -8,6 +8,8 @@ the server's relay.py together with the mod.
 - A partner's stand-in shows the gun you just drew straight away instead of holding the old one for a couple of seconds: the mod now sends the weapon in your hand rather than the one the game still considered equipped, and switching no longer sends a stray holster and draw of its own.
 - A partner's stand-in keeps its gun loaded, so the shots it plays stay on your screen through a long session, and its aim no longer drops when it swaps weapons.
 - A lawman or gunman holding someone at gunpoint now aims at them on every player's screen, not only while firing.
+- Frightened townsfolk run on every player's screen instead of walking after the others.
+- When another player's game takes over running your area, the people already there stay put instead of vanishing and being made again.
 - Tackles and grabs between players now start and end together on both screens: the tackler's game decides, the grabbed player can break free, and a stand-in holding you can no longer hurt you on its own (only your partner's game can, with friendly fire on).
 
 ## 0.10.0-beta.21 (beta, 7 Dec 2026) - protocol 14
