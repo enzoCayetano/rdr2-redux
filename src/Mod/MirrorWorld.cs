@@ -1339,6 +1339,7 @@ namespace RDR2Coop.Mod
         int _sweptPeds, _sweptVehicles, _sweptHidden, _sweptSurvived;
         readonly HashSet<int> _sweptHandles = new HashSet<int>();
         readonly Dictionary<uint, int> _sweptModels = new Dictionary<uint, int>();
+        readonly Dictionary<int, int> _sweptPop = new Dictionary<int, int>();
         long _sweepMinuteAt;
         public int LastMinutePeds { get; private set; } = -1;
 
@@ -1348,7 +1349,9 @@ namespace RDR2Coop.Mod
             if (now - _sweepMinuteAt < 60000) return;
             LastMinutePeds = _sweptPeds;
             CoopScript.Log($"guest sweep: last minute removed {_sweptPeds} of our own people ({_sweptHandles.Count} different, {_sweptSurvived} still there after the delete) and {_sweptVehicles} vehicles, hid {_sweptHidden} (source switches {_applied}); "
-                + "top models " + string.Join(" ", _sweptModels.OrderByDescending(kv => kv.Value).Take(5).Select(kv => $"{kv.Key:X8}x{kv.Value}")));
+                + "top models " + string.Join(" ", _sweptModels.OrderByDescending(kv => kv.Value).Take(5).Select(kv => $"{kv.Key:X8}x{kv.Value}"))
+                + "; population types " + string.Join(" ", _sweptPop.OrderBy(kv => kv.Key).Select(kv => $"{kv.Key}x{kv.Value}")));
+            _sweptPop.Clear();
             _sweptPeds = _sweptVehicles = _sweptHidden = _sweptSurvived = 0;
             _sweptHandles.Clear();
             _sweptModels.Clear();
@@ -1445,13 +1448,15 @@ namespace RDR2Coop.Mod
                 }
                 ENTITY.SET_ENTITY_AS_MISSION_ENTITY(h, true, true);   // ambient peds can only be deleted as mission entities
                 bool copy = IsCopyGroup(h);
+                uint sm = ENTITY.GET_ENTITY_MODEL(h);
+                int popType = ENTITY.GET_ENTITY_POPULATION_TYPE(h);
                 Peds.Delete(h);
                 if (!copy)
                 {
                     _sweptPeds++;
                     _sweptHandles.Add(h);
                     if (Peds.Exists(h)) _sweptSurvived++;
-                    uint sm = ENTITY.GET_ENTITY_MODEL(h);
+                    _sweptPop[popType] = _sweptPop.TryGetValue(popType, out int pc) ? pc + 1 : 1;
                     if (_sweptModels.Count < 400) _sweptModels[sm] = _sweptModels.TryGetValue(sm, out int c) ? c + 1 : 1;
                 }
             }
