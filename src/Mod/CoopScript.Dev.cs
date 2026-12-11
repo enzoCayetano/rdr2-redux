@@ -526,6 +526,8 @@ namespace RDR2Coop.Mod
                 string what = parts.Length > 1 ? parts[1].ToLowerInvariant() : "";
                 if (what == "on") { Echo.On = true; Log("echo: on"); return true; }
                 if (what == "off") { _echo.Clear(); Echo.On = false; Log("echo: off"); return true; }
+                if (what == "leak") { _echo.Leak(); return true; }
+                if (what == "dropleak") { _echo.DropLeak(); return true; }
                 if (what == "reset") { _echo.Reset(); return true; }
                 if (what == "rec") { _echo.StartRecording(); return true; }
                 if (what == "save") { _echo.SaveRecording(); return true; }

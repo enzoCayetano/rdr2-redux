@@ -69,6 +69,7 @@ namespace RDR2Coop.Mod
             PED.SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(ped, true);
             PED.SET_PED_KEEP_TASK(ped, true);
             Ours.Add(ped);
+            StandInRegistry.Spawned(ped);   // a handle an earlier copy left is this copy's own now
             if (Ours.Count > 4096) Ours.RemoveWhere(h => !Exists(h));   // handles of peds gone some other way
             return ped;
         }

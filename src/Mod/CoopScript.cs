@@ -191,6 +191,7 @@ namespace RDR2Coop.Mod
             Aborted += OnAborted;
             AppDomain.CurrentDomain.FirstChanceException += OnFirstChance;
             _party.Paid += _cards.Paid;   // a guest's share of the mission money is the card's money, per guest
+            StandInRegistry.Init();   // what an earlier copy of the mod left behind: deleted once a stand-in of ours says which script owns us
 
             // A game start rotates the log and notices a crash; a reload (updater, Insert) only re-marks, so one
             // game keeps one log. The AppDomain outlives the scripts (like rdr2coop.updatedTo in Updater.cs).
@@ -1193,6 +1194,7 @@ namespace RDR2Coop.Mod
             if (gate != 0 && _link.State == LinkState.Connected)
                 Log(gate < 0 ? $"world gate: closed ({(HostWorld.Swapping ? "story swap" : "loading screen")}): no copies or stand-ins made until the world settles"
                              : "world gate: open again");
+            StandInRegistry.Check(now);   // leftovers of an earlier copy: waits for one of our own stand-ins, then deletes them
             SceneQuiet.Update(_party.Blacked, hostInScene);   // before PauseAll and SlowMo: no time scale of ours between scenes
             PauseAll.Tick(_link, now);   // first: a partner's pause holds the time scale at 0, and nothing after it sets one
             Arrest.Tick(now);   // every frame, connected or not: the hold also stops our own moves

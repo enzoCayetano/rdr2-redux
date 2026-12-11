@@ -4,6 +4,7 @@ Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
 ## Unreleased
+- After a save load or a mod reload, a partner's old stand-in no longer stays behind in the world next to the new one.
 - Loading a save or reloading the mod while your pause menu is open lets partners' games run again the moment the old copy stops, instead of 3 s later.
 - The ScriptHookRDR2DotNet (.NET 4.8) build also switches enRage off while you're a guest, as the main build already did.
 - enRage hears about a partner's stand-in or a copied NPC the moment it appears, so it no longer names one or picks it as a nemesis.

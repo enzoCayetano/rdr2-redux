@@ -63,6 +63,7 @@ namespace RDR2Coop.Mod
             // Non-blocking: request the model and retry on a later tick instead of stalling OnTick.
             int ped = Peds.TrySpawn(spawnModel, at, heading);
             if (ped == 0) return null;
+            StandInRegistry.Record(ped, spawnModel);
 
             ENTITY.SET_ENTITY_INVINCIBLE(ped, true);
             PED.SET_PED_CAN_BE_KNOCKED_OFF_VEHICLE(ped, 1);   // never: on or off a horse is their game's call (it threw riders off at speed)
@@ -720,6 +721,7 @@ namespace RDR2Coop.Mod
                 DeleteHorse();
                 _horse = Peds.TrySpawn(s.MountModel, CoopScript.ToGame(s.MountPosition), s.MountHeading);
                 if (_horse == 0) return;
+                StandInRegistry.Record(_horse, s.MountModel);
                 _horseModel = s.MountModel;
                 ENTITY.SET_ENTITY_INVINCIBLE(_horse, true);
                 ENTITY.SET_ENTITY_CAN_BE_DAMAGED(_horse, false);
@@ -823,6 +825,7 @@ namespace RDR2Coop.Mod
             Unpace();
             WaitingHorses.Take(_horse);
             RideDouble.LetGo(_horse);   // never with our player still sitting on it
+            StandInRegistry.Remove(_horse);
             Peds.Delete(_horse);
             _horse = 0;
             _horseModel = 0;
@@ -835,6 +838,7 @@ namespace RDR2Coop.Mod
             Blips.Remove(ref _threatBlip);
             Blips.Remove(ref _blip);
             DeleteHorse();
+            StandInRegistry.Remove(_ped);
             Peds.Delete(_ped);
             _ped = 0;
         }

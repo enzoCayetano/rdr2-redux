@@ -33,6 +33,7 @@ namespace RDR2Coop.Mod
         uint _eventSeq, _latestWeapon;
         long _weaponTryMs;
         long _hatAt;   // when HatMatch was last read
+        int _leaked;   // a copy leaked on purpose for `echo dropleak` (dev tooling)
 
         // The horse as its own entity (step 3.7): where the state's mount was last frame, when the copy was
         // told to mount, and the last horse pair that was told not to collide with each other.
@@ -520,6 +521,35 @@ namespace RDR2Coop.Mod
             Sends = Arrivals = PartCount = EventCount = 0; _downedMs = _downedHeldMs = 0;
             _aimEndToEnd.Clear(); _aimPlayback.Clear(); _aimAt = 0;
             CoopScript.Log("echo: counters reset");
+        }
+
+        // Dev tooling, not a real path: forget the copy without deleting it, so the next reload sees a leftover of a
+        // kind players reported. Its handle stays in the stand-in registry on purpose.
+        public void Leak()
+        {
+            if (_puppet == null)
+            {
+                CoopScript.Log("echo: nothing to leak (no copy right now)");
+                return;
+            }
+            _leaked = _puppet.Handle;
+            _puppet = null;   // no Delete: the ped stays in the world
+            CoopScript.Log($"echo: copy leaked on purpose (handle {_leaked})");
+        }
+
+        // Removes the leaked ped another way, without taking its handle out of the registry: the next reload finds a
+        // stale entry, as it would after the game deleted one of the strays itself.
+        public void DropLeak()
+        {
+            if (_leaked == 0)
+            {
+                CoopScript.Log("echo: nothing leaked to drop");
+                return;
+            }
+            int h = _leaked;
+            _leaked = 0;
+            Peds.Delete(h);
+            CoopScript.Log($"echo: leaked copy {h} deleted, its handle stays in the registry");
         }
 
         public void Clear()
