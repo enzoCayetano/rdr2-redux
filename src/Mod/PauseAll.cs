@@ -120,6 +120,7 @@ namespace RDR2Coop.Mod
                 {
                     lock (_gate)
                     {
+                        if (_stopBeacon) return;   // Stop is sending the last "0": no "1" may follow it
                         long tick = System.Environment.TickCount;
                         if (!_beaconOk || _beaconLink == null || !PauseShare.Stalled(tick, _lastTick)) continue;
                         if (_beaconSending && tick - _beaconSentAt < PauseShare.EveryMs) continue;
@@ -143,9 +144,22 @@ namespace RDR2Coop.Mod
         /// <summary>The mod is stopping (a reload): everyone runs again and the beacon thread ends.</summary>
         public static void Stop()
         {
-            _stopBeacon = true;
+            bool said, sent = false; ServerLink link; long stood; int words;
+            lock (_gate)
+            {
+                _stopBeacon = true;   // under the gate: a beacon already waiting on it must not send after our "0"
+                said = PauseShare.PartingWord(_sent, _beaconSending);
+                link = _beaconLink; stood = System.Environment.TickCount - _lastTick; words = _beaconWords;
+                // A save load stops the old copy before any tick sends the "0": without it partners stay paused for LapseMs.
+                if (said && link != null && link.State == LinkState.Connected)
+                {
+                    try { link.SendNotice(Protocol.Broadcast, NoticeKind.Pause, PauseShare.Format(false)); sent = true; }
+                    catch { }   // the link may be closing with the session
+                }
+            }
             Clear();
             _beacon = null;
+            CoopScript.Log(sent ? $"pause: the mod stopped (our game stood still {stood} ms, {words} beacon words sent): said 0" : "pause: the mod stopped");
         }
 
         static void Resume(string why)

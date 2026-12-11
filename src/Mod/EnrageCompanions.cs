@@ -56,6 +56,14 @@ namespace RDR2Coop.Mod
 
         public static IEnumerable<int> AsCopies() => PatchHere ? Enumerable.Empty<int>() : _handles.Where(h => h != 0);
 
+        /// <summary>The men as raw copy handles, no LINQ: the every-tick enRage share check (ShareWithEnrage).</summary>
+        public static void AddHandlesTo(List<int> into)
+        {
+            if (PatchHere) return;
+            foreach (int h in _handles)
+                if (h != 0) into.Add(h);
+        }
+
         public static int CampCompanions()
         {
             try { return AppDomain.CurrentDomain.GetData(CampKey) is Func<int> f ? Math.Max(0, f()) : 0; }

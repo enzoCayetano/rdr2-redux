@@ -215,6 +215,8 @@ namespace RDR2Coop.Mod
             if (_mode != Mode.Member) return;
             if (link.HostId != _host) { Leave(); return; }
             if (HostMove.Busy) return;   // a move to the host is landing: the screen and the player are its
+            // Being arrested: the game has our player and its own fade, so no prompt, fade or move of ours.
+            if (Arrest.Held) { CancelMove(); Arrest.Skipped("party move"); return; }
             if (!hostState.HasValue || Activities.Busy)
             {
                 Near = false;

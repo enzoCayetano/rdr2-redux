@@ -75,13 +75,21 @@ namespace RDR2Coop.Mod
             var me = Me;
             if (at.HasValue)
             {
-                STREAMING.REQUEST_COLLISION_AT_COORD(at.Value);
-                ENTITY.SET_ENTITY_COORDS(me.Handle, at.Value, false, false, false, false);
+                if (Arrest.Held) Arrest.Skipped("get-up move");   // the arrest has us: no teleport until it lets go
+                else
+                {
+                    STREAMING.REQUEST_COLLISION_AT_COORD(at.Value);
+                    ENTITY.SET_ENTITY_COORDS(me.Handle, at.Value, false, false, false, false);
+                }
             }
             ENTITY.SET_ENTITY_INVINCIBLE(me.Handle, false);
             ENTITY.SET_ENTITY_HEALTH(me.Handle, MaxHealth / 2, 0);
-            PLAYER.SET_PLAYER_CONTROL(Game.Player.Handle, true, 0, false);
-            TASK.CLEAR_PED_TASKS(me.Handle, false, false);
+            // Being arrested: the game's busted task has the player, and these would cancel it mid-sequence.
+            if (!Arrest.Held)
+            {
+                PLAYER.SET_PLAYER_CONTROL(Game.Player.Handle, true, 0, false);
+                TASK.CLEAR_PED_TASKS(me.Handle, false, false);
+            }
             Feed.Say("Co-op: " + why);
             CoopScript.Log("up: " + why);
         }
@@ -128,7 +136,7 @@ namespace RDR2Coop.Mod
             // their game's death (up to 5 s) can get up first. Until then the death is still held back.
             bool everyoneDownEnded = partners > 0 && _everyone.Tick(allOthersDown, now);
             bool canRevive = partners > 0 && !everyoneDownEnded && !_bledOut;
-            Guard(canRevive && !_letGo && !_gaveUp);   // once given up on a death, the hold stays off until we're alive: switched back on every tick it held the game's respawn forever (players stuck dead, 31 Oct)
+            Guard(ArrestHold.GuardDeath(canRevive, Arrest.Held) && !_letGo && !_gaveUp);   // once given up on a death, the hold stays off until we're alive: switched back on every tick it held the game's respawn forever (players stuck dead, 31 Oct)
 
             if (me.IsDead)
             {
@@ -157,9 +165,13 @@ namespace RDR2Coop.Mod
                     else if (_calmSince < 0) _calmSince = now;
                     else if (now - _calmSince > CalmMs)
                     {
-                        _returnAfterDeath = false;
-                        ENTITY.SET_ENTITY_COORDS(me.Handle, Beside(ownerPos.Value), false, false, false, false);
-                        Feed.Say($"Co-op: back with {ownerName}");
+                        if (Arrest.Held) Arrest.Skipped("return after death");   // kept pending: back with them after the arrest lets go
+                        else
+                        {
+                            _returnAfterDeath = false;
+                            ENTITY.SET_ENTITY_COORDS(me.Handle, Beside(ownerPos.Value), false, false, false, false);
+                            Feed.Say($"Co-op: back with {ownerName}");
+                        }
                     }
                 }
                 return;

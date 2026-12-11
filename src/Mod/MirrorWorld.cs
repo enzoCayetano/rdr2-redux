@@ -969,6 +969,14 @@ namespace RDR2Coop.Mod
         public IEnumerable<(uint model, Vector3 pos)> CopyModels() => _mirrors.Values.Where(m => Peds.Exists(m.Ped)).Select(m => (m.Model, Peds.Position(m.Ped)));
         public IEnumerable<int> CopyHandles() => _mirrors.Values.Select(m => m.Ped).Where(Peds.Exists);
 
+        /// <summary>Raw copy handles, no existence check: the every-tick enRage share check (ShareWithEnrage). A copy
+        /// that is gone makes one share early; the 250 ms one then drops it.</summary>
+        public void AddCopyHandlesTo(List<int> into)
+        {
+            foreach (var m in _mirrors.Values)
+                if (m.Ped != 0) into.Add(m.Ped);
+        }
+
         public int VehicleHandle(ushort id) => id != 0 && _vehicles.TryGetValue(id, out var mv) && Peds.Exists(mv.Veh) ? mv.Veh
             : Sync.Trains && id != 0 && _trains.TryGetValue(id, out var mt) && Peds.Exists(mt.Train) ? mt.Train : 0;   // a train: its engine
 

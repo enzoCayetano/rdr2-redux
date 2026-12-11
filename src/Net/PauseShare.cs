@@ -58,5 +58,9 @@ namespace RDR2Coop.Net
         public const int StallMs = 1000;
 
         public static bool Stalled(long nowTick, long lastTick) => nowTick - lastTick > StallMs;
+
+        /// <summary>Whether the mod stopping owes partners a last "0": our tick or the beacon had said "1", and a player
+        /// who goes quiet only stops pausing us after LapseMs.</summary>
+        public static bool PartingWord(bool tickSaidPaused, bool beaconSaidPaused) => tickSaidPaused || beaconSaidPaused;
     }
 }

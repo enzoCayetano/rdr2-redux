@@ -826,6 +826,8 @@ namespace RDR2Coop.Mod
             AppDomain.CurrentDomain.SetData("rdr2coop.copies", null);
             AppDomain.CurrentDomain.SetData("rdr2coop.puppetNames", null);
             _sharedPuppets = new int[0]; _sharedCopies = new int[0]; _sharedNames = new string[0];
+            _sharedAllSet.Clear();
+            _earlyShares = 0;
             _cutscenes.Stop("session ended");
             _dialogue.Stop("session ended");
             _leash.Clear();
@@ -1193,12 +1195,11 @@ namespace RDR2Coop.Mod
                              : "world gate: open again");
             SceneQuiet.Update(_party.Blacked, hostInScene);   // before PauseAll and SlowMo: no time scale of ours between scenes
             PauseAll.Tick(_link, now);   // first: a partner's pause holds the time scale at 0, and nothing after it sets one
+            Arrest.Tick(now);   // every frame, connected or not: the hold also stops our own moves
             SlowMo.Tick(_link, now);
             NoSlowMo.Tick();   // every frame: with shared slow motion on it only keeps the weapon wheel at normal speed
             ComfortTick(now);
-#if !NET48
             EnrageGuest.Tick(_link.State == LinkState.Connected && !_link.IAmHost && _link.Roster.Count > 1, now);
-#endif
             // Before the Connected gate: the bodyguard exists for a game with nobody else in it, which is often a
             // dropped or never-finished connection. The gate only stops it spawning into a world being rebuilt.
             _crew.Tick(Bodyguard.AloneNow(_link), Peds.Gate.Open, _down.IsDown, now);
@@ -1542,7 +1543,7 @@ namespace RDR2Coop.Mod
             // (and F stays the game's): it counts as being down.
             if (!_browser.IsOpen) _ride.Tick(me.Handle, _down.IsDown || Activities.Busy, puppets, id => _remotes[id].Last, _link, now);
             Trace("tick: share with enRage");
-            ShareWithEnrage(puppets.Where(kv => kv.Value.Exists).Select(kv => (kv.Value.Handle, _link.NameOf(kv.Key))), (bubble ? _bubbleMirrors.Values.SelectMany(m => m.CopyHandles()) : _mirror.CopyHandles()).Concat(Carrying.Copies), now);
+            ShareWithEnrage(puppets, bubble, now);
 
             Melee.Tick(Sync.Brawling && !bubble && owner != myId);
 
@@ -1555,6 +1556,7 @@ namespace RDR2Coop.Mod
             if (bubble)
             {
                 BubbleTick(me, myId, myPos, owner, puppets, others, followTransition, now);
+                ShareWithEnrage(puppets, true, now);   // the copies made just now go out in this tick
             }
             else if (owner == myId)
             {
@@ -1602,6 +1604,8 @@ namespace RDR2Coop.Mod
                 Trace("tick: mirror");
                 _posse.Clear();
                 _mirror.Tick(_link, owner, puppets, now);
+                // A copy made just now goes out in this tick, not up to 250 ms later. Bubble mode made its own above.
+                ShareWithEnrage(puppets, false, now);
                 _doors.Tick(_link, owner, null, now);
                 if (Sync.FriendlyFire)
                 {
@@ -1639,7 +1643,7 @@ namespace RDR2Coop.Mod
                 int veh = PED.GET_VEHICLE_PED_IS_IN(me.Handle, false);
                 vehiclePassenger = VEHICLE.GET_PED_IN_VEHICLE_SEAT(veh, -1) != me.Handle;
             }
-            bool leashSuspended = _down.IsDown || me.IsDead || hostUnavailable
+            bool leashSuspended = _down.IsDown || me.IsDead || hostUnavailable || Arrest.Held
                 || PED.IS_PED_FALLING(me.Handle) || PED.IS_PED_RAGDOLL(me.Handle) || PED.IS_PED_CLIMBING(me.Handle) || PED.IS_PED_SWIMMING(me.Handle)
                 || PED.IS_PED_IN_ANY_TRAIN(me.Handle) || vehiclePassenger || RideDouble.With != 0
                 || Activities.Busy || TableGames.Busy || HostWorld.Swapping || MissionProbe.InMissionScene || Cutscenes.Playing || _party.Blacked;
@@ -1688,7 +1692,10 @@ namespace RDR2Coop.Mod
                 bool hostDeadOrFaded = (hs.Flags & (StateFlags.Dead | StateFlags.ScreenFaded)) != 0;
                 bool hostTeleported = _lastHostPos.HasValue && Vec3.Distance(_lastHostPos.Value, hs.Position) > 30f;
                 if (_down.IsDown && _party.IsMember && ((!hostDeadOrFaded && _hostWasDeadOrFaded) || hostTeleported))
-                    _down.GetUp(hostTeleported ? ToGame(hs.Position) + new Vector3(2f, 2f, 0f) : (Vector3?)null, "mission checkpoint restarted");
+                {
+                    if (hostTeleported && Arrest.Held) Arrest.Skipped("checkpoint get-up move");
+                    _down.GetUp(hostTeleported && !Arrest.Held ? ToGame(hs.Position) + new Vector3(2f, 2f, 0f) : (Vector3?)null, "mission checkpoint restarted");
+                }
                 _hostWasDeadOrFaded = hostDeadOrFaded;
                 _lastHostPos = hs.Position;
             }
@@ -1780,19 +1787,50 @@ namespace RDR2Coop.Mod
         long _lastShareMs;
         int[] _sharedPuppets = new int[0], _sharedCopies = new int[0];
         string[] _sharedNames = new string[0];
+        readonly HashSet<int> _sharedAllSet = new HashSet<int>();   // every handle enRage was last told about
+        readonly List<int> _currentHandles = new List<int>();       // this tick's handles, reused
+        long _earlyShareLogMs;
+        int _earlyShares;
 
-        void ShareWithEnrage(IEnumerable<(int handle, string name)> puppets, IEnumerable<int> copies, long now)
+        // The handles and names enRage should know about: the partners' stand-ins, and every copy in this game's area.
+        void ShareWithEnrage(IDictionary<byte, Puppet> puppets, bool bubble, long now)
         {
-            if (now - _lastShareMs < 250) return;
+            // Cheap first (this runs every tick, twice): raw handles only, no native calls and no LINQ. A handle that
+            // is gone makes one share early; the next 250 ms share drops it.
+            _currentHandles.Clear();
+            foreach (var kv in puppets)
+                if (kv.Value.Handle != 0) _currentHandles.Add(kv.Value.Handle);
+            if (bubble)
+            {
+                foreach (var m in _bubbleMirrors.Values) m.AddCopyHandlesTo(_currentHandles);
+            }
+            else _mirror.AddCopyHandlesTo(_currentHandles);
+            _currentHandles.AddRange(Carrying.Copies);
+            EnrageCompanions.AddHandlesTo(_currentHandles);
+            if (_earlyShares > 0 && now - _earlyShareLogMs >= 10000)
+            {
+                Log($"enRage share: {_earlyShares} shared at once for a new stand-in or copy in 10 s");
+                _earlyShares = 0;
+            }
+            if (!EnrageShare.Due(now, _lastShareMs, _currentHandles, _sharedAllSet)) return;   // nothing new, timer not up
+            if (now - _lastShareMs < EnrageShare.EveryMs)
+            {
+                if (_earlyShares == 0) _earlyShareLogMs = now;   // the 10 s summary counts from the first early share
+                _earlyShares++;
+            }
             _lastShareMs = now;
-            var list = puppets.OrderBy(p => p.handle).ToList();
+            var list = puppets.Where(kv => kv.Value.Exists).Select(kv => (handle: kv.Value.Handle, name: _link.NameOf(kv.Key)))
+                .OrderBy(p => p.handle).ToList();
             var p2 = list.Select(p => p.handle).ToArray();
             var names = list.Select(p => p.name).ToArray();
-            var c = copies.Concat(EnrageCompanions.AsCopies()).OrderBy(h => h).ToArray();
+            var c = (bubble ? _bubbleMirrors.Values.SelectMany(m => m.CopyHandles()) : _mirror.CopyHandles())
+                .Concat(Carrying.Copies).Concat(EnrageCompanions.AsCopies()).OrderBy(h => h).ToArray();
             AppDomain.CurrentDomain.SetData("rdr2coop.myName", _link.NameOf(_link.MyId));
             if (!names.SequenceEqual(_sharedNames)) { _sharedNames = names; AppDomain.CurrentDomain.SetData("rdr2coop.puppetNames", names); }
             if (!p2.SequenceEqual(_sharedPuppets)) { _sharedPuppets = p2; AppDomain.CurrentDomain.SetData("rdr2coop.puppets", p2); }
             if (!c.SequenceEqual(_sharedCopies)) { _sharedCopies = c; AppDomain.CurrentDomain.SetData("rdr2coop.copies", c); }
+            _sharedAllSet.Clear();
+            _sharedAllSet.UnionWith(_currentHandles);
         }
 
         // Use the same player positions and reach that both participants validate during the revive.
@@ -2289,8 +2327,12 @@ namespace RDR2Coop.Mod
         void Cleanup()
         {
             NativePrompt.DeleteAll();   // a reload never leaves a button prompt on screen
-            if (_down != null && _down.IsDown) _down.GetUp(null, "co-op stopped");   // first, so a failure later can't leave the picture faded
-            PauseAll.Stop();         // a reload during a partner's pause must not keep the game slow
+            // Wrapped one by one: a throw in one step must not skip the ones after (GetUp first, so a failure later
+            // can't leave the picture faded).
+            try { if (_down != null && _down.IsDown) _down.GetUp(null, "co-op stopped"); }
+            catch (Exception e) { Log("cleanup: GetUp failed: " + e.Message); }
+            try { PauseAll.Stop(); }         // a reload during a partner's pause must not keep the game slow
+            catch (Exception e) { Log("cleanup: PauseAll.Stop failed: " + e.Message); }
             SlowMo.Stop();           // nor during shared slow motion
             _companions.Clear();
             _testBridge.Close();
