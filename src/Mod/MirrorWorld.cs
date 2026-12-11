@@ -1446,10 +1446,12 @@ namespace RDR2Coop.Mod
                     // kept for Update to bind as the mirror (v14: the old delete + spawn was the visible pop).
                     if (WantedForAdoption(h, states)) continue;
                 }
+                int popBefore = ENTITY.GET_ENTITY_POPULATION_TYPE(h);   // diagnostic (step 6): before the mission flag changes it
+                bool human = PED.IS_PED_HUMAN(h);
                 ENTITY.SET_ENTITY_AS_MISSION_ENTITY(h, true, true);   // ambient peds can only be deleted as mission entities
                 bool copy = IsCopyGroup(h);
                 uint sm = ENTITY.GET_ENTITY_MODEL(h);
-                int popType = ENTITY.GET_ENTITY_POPULATION_TYPE(h);
+                int popType = popBefore * 10 + (human ? 1 : 0);   // type, then 1 human / 0 animal
                 Peds.Delete(h);
                 if (!copy)
                 {
