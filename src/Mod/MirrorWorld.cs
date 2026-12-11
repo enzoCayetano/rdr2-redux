@@ -1297,7 +1297,7 @@ namespace RDR2Coop.Mod
         public static int SourceMask = 0;
         static int _applied;
         static int _blockArea;
-        static Vector3 _blockAt;
+        static Vector3 _blockAt, _genAt;
         const float BlockHalf = 120f, BlockMove = 60f;
 
         static void SourceTick(Vector3 me)
@@ -1315,6 +1315,15 @@ namespace RDR2Coop.Mod
                 _blockAt = me;
             }
             if ((want & 4) == 0 && _blockArea != 0) { PED.REMOVE_SCENARIO_BLOCKING_AREA((ulong)_blockArea, false); _blockArea = 0; }
+            // 16: vehicle generators off around us (a parked or waiting wagon and its driver came back every second, 11 Dec).
+            if ((want & 16) != 0 && ((_applied & 16) == 0 || me.DistanceTo(_genAt) > BlockMove))
+            {
+                if ((_applied & 16) != 0) VEHICLE.SET_ALL_VEHICLE_GENERATORS_ACTIVE();
+                var half = new Vector3(BlockHalf, BlockHalf, 60f);
+                VEHICLE.SET_ALL_VEHICLE_GENERATORS_ACTIVE_IN_AREA(me - half, me + half, false, false);
+                _genAt = me;
+            }
+            if ((want & 16) == 0 && (_applied & 16) != 0) VEHICLE.SET_ALL_VEHICLE_GENERATORS_ACTIVE();
             if ((want & 8) != 0)
             {
                 PED._SET_AMBIENT_HUMAN_DENSITY_MULTIPLIER_THIS_FRAME(0f);
@@ -1331,6 +1340,7 @@ namespace RDR2Coop.Mod
             if ((_applied & 1) != 0) STREAMING.SET_POPULATION_BUDGET_MULTIPLIER(1f);
             if ((_applied & 2) != 0) POPULATION.ENABLE_AMBIENT_ROAD_POPULATION();
             if (_blockArea != 0) { PED.REMOVE_SCENARIO_BLOCKING_AREA((ulong)_blockArea, false); _blockArea = 0; }
+            if ((_applied & 16) != 0) VEHICLE.SET_ALL_VEHICLE_GENERATORS_ACTIVE();
             CoopScript.Log($"guest world: source switches {_applied} undone");
             _applied = 0;
         }

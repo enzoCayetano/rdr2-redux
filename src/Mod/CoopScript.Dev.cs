@@ -558,7 +558,7 @@ namespace RDR2Coop.Mod
                 return true;
             }
             // Testing (sync step 6): popsource <mask>: which source switches run while we're a guest (MirrorWorld.SourceMask).
-            if (verb == "popsource" && parts.Length > 1 && int.TryParse(parts[1], out int mask) && mask >= 0 && mask <= 15)
+            if (verb == "popsource" && parts.Length > 1 && int.TryParse(parts[1], out int mask) && mask >= 0 && mask <= 31)
             {
                 MirrorWorld.SourceMask = mask;
                 Log($"dev: guest world source switches set to {mask}");
