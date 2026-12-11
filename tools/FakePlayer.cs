@@ -487,7 +487,8 @@ static class FakePlayer
                 Console.WriteLine($"{DateTime.Now:HH:mm:ss} player {from}'s state: " + (extras == null ? "no parts block" : $"self id {extras.SelfId}, {extras.Parts.Count} parts, {extras.Events.Count} events"));
             if (mode == "grapple" && extras != null)
                 foreach (var blob in extras.Events)
-                    if (blob.Seq > grappleSeqSeen && SyncEventCodec.TryRead(blob.Payload, out var ge))
+                    if ((blob.Seq > grappleSeqSeen || grappleSeqSeen - blob.Seq > 1000 || (grappleSeqSeen > 0 && blob.Seq < 50 && blob.Seq < grappleSeqSeen)) // your mod reloaded: its count starts over
+                        && SyncEventCodec.TryRead(blob.Payload, out var ge))
                     {
                         grappleSeqSeen = blob.Seq;
                         if (ge.Kind == SyncEventKind.GrappleStart)
