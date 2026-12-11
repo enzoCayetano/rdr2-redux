@@ -2327,8 +2327,12 @@ namespace RDR2Coop.Mod
         void Cleanup()
         {
             NativePrompt.DeleteAll();   // a reload never leaves a button prompt on screen
-            if (_down != null && _down.IsDown) _down.GetUp(null, "co-op stopped");   // first, so a failure later can't leave the picture faded
-            PauseAll.Stop();         // a reload during a partner's pause must not keep the game slow
+            // Wrapped one by one: a throw in one step must not skip the ones after (GetUp first, so a failure later
+            // can't leave the picture faded).
+            try { if (_down != null && _down.IsDown) _down.GetUp(null, "co-op stopped"); }
+            catch (Exception e) { Log("cleanup: GetUp failed: " + e.Message); }
+            try { PauseAll.Stop(); }         // a reload during a partner's pause must not keep the game slow
+            catch (Exception e) { Log("cleanup: PauseAll.Stop failed: " + e.Message); }
             SlowMo.Stop();           // nor during shared slow motion
             _companions.Clear();
             _testBridge.Close();

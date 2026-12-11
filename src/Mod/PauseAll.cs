@@ -144,8 +144,22 @@ namespace RDR2Coop.Mod
         public static void Stop()
         {
             _stopBeacon = true;
+            bool said; ServerLink link; long stood; int words;
+            lock (_gate)
+            {
+                said = PauseShare.PartingWord(_sent, _beaconSending);
+                link = _beaconLink; stood = System.Environment.TickCount - _lastTick; words = _beaconWords;
+            }
+            // A save load stops the old copy before any tick sends the "0": without it partners stay paused for LapseMs.
+            bool sent = false;
+            if (said && link != null && link.State == LinkState.Connected)
+            {
+                try { link.SendNotice(Protocol.Broadcast, NoticeKind.Pause, PauseShare.Format(false)); sent = true; }
+                catch { }   // the link may be closing with the session
+            }
             Clear();
             _beacon = null;
+            CoopScript.Log(sent ? $"pause: the mod stopped (our game stood still {stood} ms, {words} beacon words sent): said 0" : "pause: the mod stopped");
         }
 
         static void Resume(string why)
