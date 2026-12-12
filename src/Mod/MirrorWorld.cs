@@ -71,6 +71,7 @@ namespace RDR2Coop.Mod
             public bool Blipped;
             public bool Destroyed;
             public int PropTries;
+            public bool PropRequested;   // the cargo set was asked for once: later tries only wait for it to load
             public long NextPropTryMs;
         }
 
@@ -837,13 +838,28 @@ namespace RDR2Coop.Mod
             var plan = _lookBook.Plan(id, want);
             if (!plan.SetLivery && !plan.SetTint && plan.ExtrasOn == 0 && plan.ExtrasOff == 0 && plan.PropSet == PropSetAction.None) return;
             if (mv.PropTries > 0 && now < mv.NextPropTryMs) return;
-            bool done = VehicleLooks.Apply(mv.Veh, plan, want);
-            if (done) { _lookBook.Applied(id, want); mv.PropTries = 0; return; }
+            bool done;
+            if (plan.PropSet == PropSetAction.Replace && mv.PropRequested)
+            {
+                // Asked for on the first try: asking again rebuilt the set on every retry. Only its load is waited for.
+                var rest = plan;
+                rest.PropSet = PropSetAction.None;
+                VehicleLooks.Apply(mv.Veh, rest, want);
+                done = PROPSET._IS_VEHICLE_PROP_SET_LOADED(mv.Veh);
+            }
+            else
+            {
+                done = VehicleLooks.Apply(mv.Veh, plan, want);
+                if (plan.PropSet == PropSetAction.Replace) mv.PropRequested = true;
+            }
+            if (done) { _lookBook.Applied(id, want); mv.PropTries = 0; mv.PropRequested = false; return; }
             mv.PropTries++;
             mv.NextPropTryMs = now + 1000;
             if (mv.PropTries >= 5)
             {
                 _lookBook.Applied(id, want);
+                mv.PropTries = 0;
+                mv.PropRequested = false;
                 CoopScript.Log($"vehicle look: cargo set for copy {id} did not load, left as is");
             }
         }
@@ -1720,8 +1736,24 @@ namespace RDR2Coop.Mod
 
         public void OnVehicleLooks(IList<VehicleLook> looks)
         {
-            if (_wantedLooks.Count + looks.Count > 64) _wantedLooks.Clear();
-            foreach (var look in looks) _wantedLooks[look.Id] = look;
+            // Its own cap, not a flush: a batch's ids are still in the owner's snapshot, so never cleared.
+            if (_wantedLooks.Count + looks.Count(l => !_wantedLooks.ContainsKey(l.Id)) > 64)
+            {
+                var inBatch = new HashSet<ushort>(looks.Select(l => l.Id));
+                foreach (var id in _wantedLooks.Keys.Where(id => !inBatch.Contains(id)).ToList()) _wantedLooks.Remove(id);
+            }
+            foreach (var look in looks)
+            {
+                // Another cargo set: the copy's retry state was for the old one.
+                if (_wantedLooks.TryGetValue(look.Id, out var old) && old.PropSet != look.PropSet
+                    && _vehicles.TryGetValue(look.Id, out var mvr))
+                {
+                    mvr.PropTries = 0;
+                    mvr.NextPropTryMs = 0;
+                    mvr.PropRequested = false;
+                }
+                _wantedLooks[look.Id] = look;
+            }
         }
 
 

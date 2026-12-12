@@ -47,9 +47,12 @@ namespace RDR2Coop.Net
             }
             else
             {
-                uint changed = (applied.Extras ^ wanted.Extras) & present;
-                plan.ExtrasOn = changed & wanted.Extras;
-                plan.ExtrasOff = changed & ~wanted.Extras;
+                // An extra that was not on the owner's vehicle at the last look is set as on a first look,
+                // however its bit reads in what we applied (it was never there to compare).
+                uint added = present & ~applied.ExtrasPresent;
+                uint changed = (applied.Extras ^ wanted.Extras) & present & ~added;
+                plan.ExtrasOn = (changed & wanted.Extras) | (added & wanted.Extras);
+                plan.ExtrasOff = (changed & ~wanted.Extras) | (added & ~wanted.Extras);
             }
 
             uint have = hasApplied ? applied.PropSet : 0;
@@ -87,7 +90,13 @@ namespace RDR2Coop.Net
             return VehicleLookDiff.Plan(_applied.TryGetValue(id, out applied), applied, wanted);
         }
 
-        public void Applied(ushort id, VehicleLook wanted) { _applied[id] = wanted; }
+        public void Applied(ushort id, VehicleLook wanted)
+        {
+            VehicleLook old;
+            // An unknown read says nothing about the copy's cargo: it still has the set the book knows.
+            if (wanted.PropSet == VehicleLook.PropSetUnknown && _applied.TryGetValue(id, out old)) wanted.PropSet = old.PropSet;
+            _applied[id] = wanted;
+        }
 
         public void Forget(ushort id) { _applied.Remove(id); }
 
