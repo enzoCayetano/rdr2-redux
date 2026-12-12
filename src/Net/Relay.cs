@@ -38,7 +38,7 @@ namespace RDR2Coop.Net
             public string Name, Build;
             public bool PreferHost;
             public double LastHeard, Joined;
-            public long Total;   // packets counted for the fan-out (Hello and Bye are not), and the busiest clock second
+            public long Total;   // packets counted for the fan-out (Hello and Bye are not)
             public long CurKey = long.MinValue, CurPackets, CurBytes;
             public long PeakPackets, PeakBytes;
             public readonly TokenBucket Bucket = new TokenBucket(RatePerS, RateBurst);
