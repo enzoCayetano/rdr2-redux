@@ -156,8 +156,17 @@ static class VehicleLookTests
         check(liveryOnly.SetLivery && !liveryOnly.SetTint && liveryOnly.ExtrasOn == 0 && liveryOnly.ExtrasOff == 0 && liveryOnly.PropSet == PropSetAction.None,
             "look diff: only the livery changed, only the livery is set");
 
+        // Setting a tint overwrites the livery in the game (probed 12 Dec), so a tint change sets the livery again after it.
         var tintOnly = VehicleLookDiff.Plan(true, Look(5, 2, 1, 0u, 0u, 0u), Look(5, 2, 3, 0u, 0u, 0u));
-        check(!tintOnly.SetLivery && tintOnly.SetTint, "look diff: only the tint changed, only the tint is set");
+        check(tintOnly.SetTint && tintOnly.SetLivery, "look diff: a tint change sets the livery again, the tint wipes it");
+        var tintNoLivery = VehicleLookDiff.Plan(true, Look(5, -1, 1, 0u, 0u, 0u), Look(5, -1, 3, 0u, 0u, 0u));
+        check(tintNoLivery.SetTint && !tintNoLivery.SetLivery, "look diff: a tint change on a vehicle with no livery sets only the tint");
+        var tintFirst = VehicleLookDiff.Plan(false, default(VehicleLook), Look(5, 4, 1, 0u, 0u, 0u));
+        check(tintFirst.SetTint && tintFirst.SetLivery, "look diff: a first look sets both");
+        var tintBook = new VehicleLookBook();
+        tintBook.Applied(6, Look(6, 4, 1, 0u, 0u, 0u));
+        var tintBookPlan = tintBook.Plan(6, Look(6, 4, 7, 0u, 0u, 0u));
+        check(tintBookPlan.SetTint && tintBookPlan.SetLivery, "look book: a tint change sets the livery again here too");
 
         var flip = VehicleLookDiff.Plan(true, Look(5, 0, 0, 1u, 3u, 0u), Look(5, 0, 0, 2u, 3u, 0u));
         check(flip.ExtrasOn == 2u && flip.ExtrasOff == 1u, "look diff: an extra turned on and another off, nothing else");
