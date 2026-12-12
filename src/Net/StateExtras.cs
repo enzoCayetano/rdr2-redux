@@ -29,9 +29,10 @@ namespace RDR2Coop.Net
         public readonly List<AckEntry> Acks = new List<AckEntry>();
         public readonly List<PartBlob> Parts = new List<PartBlob>();
         public readonly List<EventBlob> Events = new List<EventBlob>();
+        public readonly List<VehicleLook> VehicleLooks = new List<VehicleLook>();
 
-        public int Count { get { return Parts.Count + Events.Count; } }
-        public void Clear() { Acks.Clear(); Parts.Clear(); Events.Clear(); }
+        public int Count { get { return Parts.Count + Events.Count + VehicleLooks.Count; } }
+        public void Clear() { Acks.Clear(); Parts.Clear(); Events.Clear(); VehicleLooks.Clear(); }
 
         public bool TryPart(ushort entity, PartKind kind, out byte[] body)
         {
@@ -45,9 +46,10 @@ namespace RDR2Coop.Net
     public static class StateExtrasCodec
     {
         public const byte Marker = 0x53;     // 'S'
-        public const byte TypeParts = 1, TypeEvents = 2;
+        public const byte TypeParts = 1, TypeEvents = 2, TypeVehicleLooks = 3;
         public const int BlockHead = 4;      // marker, type, length
         public const int MaxBlockBytes = 1200;
+        public const int MaxVehicleLooks = 16;
 
         /// <summary>Blocks left out because their body was over the cap. A silent drop hides a bug: /net shows this.</summary>
         public static int DroppedBlocks;
@@ -103,12 +105,35 @@ namespace RDR2Coop.Net
             }
         }
 
+        public static byte[] VehicleLooksBlock(StateExtras x)
+        {
+            if (x.VehicleLooks.Count == 0) return null;
+            int count = x.VehicleLooks.Count < MaxVehicleLooks ? x.VehicleLooks.Count : MaxVehicleLooks;
+            using (var ms = new MemoryStream(2 + VehicleLook.WireSize * count))
+            using (var w = new BinaryWriter(ms))
+            {
+                w.Write((ushort)count);
+                for (int i = 0; i < count; i++)
+                {
+                    var look = x.VehicleLooks[i];
+                    w.Write(look.Id);
+                    w.Write(look.Livery);
+                    w.Write(look.Tint);
+                    w.Write(look.Extras);
+                    w.Write(look.ExtrasPresent);
+                    w.Write(look.PropSet);
+                }
+                return ms.ToArray();
+            }
+        }
+
         /// <summary>Every block, envelope included: what goes behind the fixed State fields.</summary>
         public static List<byte[]> Blocks(StateExtras x)
         {
             var blocks = new List<byte[]>();
             Add(blocks, TypeParts, PartsBlock(x));
             Add(blocks, TypeEvents, EventsBlock(x));
+            Add(blocks, TypeVehicleLooks, VehicleLooksBlock(x));
             return blocks;
         }
 
@@ -141,6 +166,7 @@ namespace RDR2Coop.Net
                 if (x == null) x = new StateExtras();
                 if (type == TypeParts) ReadParts(body, x);
                 else if (type == TypeEvents) ReadEvents(body, x);
+                else if (type == TypeVehicleLooks) ReadVehicleLooks(body, x);
                 // any other type: its length was enough to skip it
             }
             return x;
@@ -191,6 +217,29 @@ namespace RDR2Coop.Net
                 System.Buffer.BlockCopy(body, at, payload, 0, len);
                 at += len;
                 x.Events.Add(new EventBlob { Seq = seq, Payload = payload });
+            }
+        }
+
+        // A count that promises more than the body holds keeps only the looks that are all there.
+        static void ReadVehicleLooks(byte[] body, StateExtras x)
+        {
+            if (body.Length < 2) return;
+            int count = body[0] | (body[1] << 8);
+            if (count > MaxVehicleLooks) count = MaxVehicleLooks;
+            int at = 2;
+            for (int i = 0; i < count; i++)
+            {
+                if (at + VehicleLook.WireSize > body.Length) return;
+                x.VehicleLooks.Add(new VehicleLook
+                {
+                    Id = (ushort)(body[at] | (body[at + 1] << 8)),
+                    Livery = (sbyte)body[at + 2],
+                    Tint = (sbyte)body[at + 3],
+                    Extras = (uint)(body[at + 4] | (body[at + 5] << 8) | (body[at + 6] << 16) | (body[at + 7] << 24)),
+                    ExtrasPresent = (uint)(body[at + 8] | (body[at + 9] << 8) | (body[at + 10] << 16) | (body[at + 11] << 24)),
+                    PropSet = (uint)(body[at + 12] | (body[at + 13] << 8) | (body[at + 14] << 16) | (body[at + 15] << 24)),
+                });
+                at += VehicleLook.WireSize;
             }
         }
     }
