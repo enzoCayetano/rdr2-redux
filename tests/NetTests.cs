@@ -211,6 +211,7 @@ static partial class NetTests
         Run("relay: a Hello flood keeps one source's times and the whole rate table bounded", RelayHelloFlood);
         Run("relay: full rate and login tables still admit a new player; the oldest login goes first", RelayFullTablesAdmitNewPlayer);
         Run("relay: four players behind one address are all answered; the limit is 80 Hellos per 10 s per address", RelayOneAddressFourPlayers);
+        Run("relay: a player leaving logs its packets and its peak packets and KB per second", RelayLeaveLogsPeakRate);
         Run("relay: each player's packets are capped at 1000/s, burst 2000", RelayRateLimit);
         Run("connect help: refusals and drops say what to do", ConnectHelpTexts);
         Run("hidden people: gone ones forgotten, far ones let go, near ones kept", HiddenPeopleFates);
@@ -5017,6 +5018,41 @@ static partial class NetTests
             if (First(r.Handle(Protocol.Hello("spam", false), from), PacketType.Challenge, from) != null) answered++;
         }
         Check(answered == 80, "20 * MaxPlayers Hellos per 10 s per address, for every address: " + answered);
+    }
+
+    static void RelayLeaveLogsPeakRate()
+    {
+        var lines = new System.Collections.Generic.List<string>();
+        double t = 1000;
+        var r = new Relay("pw", () => t, lines.Add);
+        var a = Addr("1.1.1.1", 1);
+        var b = Addr("2.2.2.2", 2);
+        Join(r, a, "A", true);
+        Join(r, b, "B");
+
+        // A State packet of the given total size: the relay forwards the body without reading it.
+        void Send(double at, int size)
+        {
+            t = at;
+            var pkt = new byte[size];
+            pkt[0] = (byte)'R'; pkt[1] = (byte)'D'; pkt[2] = (byte)'C'; pkt[3] = (byte)'O';
+            pkt[4] = (byte)PacketType.State; pkt[5] = 1; pkt[6] = Protocol.Broadcast;
+            r.Handle(pkt, a);
+        }
+
+        for (int i = 0; i < 50; i++) Send(1000.0 + i * 0.01, 100);
+        for (int i = 0; i < 200; i++) Send(1001.0 + i * 0.004, 1000);
+        for (int i = 0; i < 50; i++) Send(1002.0 + i * 0.01, 100);
+        Send(1001.5, 100);   // a clock that steps back into the peak second: a bucket of its own, the peak stays 200
+        t = 1002.6;
+        r.Handle(Protocol.Bye(), a);
+        Check(lines.Contains("A (id 1) left (301 packets in 2 s, peak 200 packets/s, 195 KB/s)"),
+            "the leaving line carries the totals and the peaks: " + string.Join(" | ", lines.FindAll(l => l.StartsWith("A "))));
+
+        t = 1030;   // B never sent anything
+        r.Expire();
+        Check(lines.Contains("B (id 2) timed out (0 packets in 30 s, peak 0 packets/s, 0 KB/s)"),
+            "a silent player's timeout line: " + string.Join(" | ", lines.FindAll(l => l.StartsWith("B "))));
     }
 
     static void RelayRateLimit()
