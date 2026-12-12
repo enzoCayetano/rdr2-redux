@@ -162,7 +162,6 @@ static void TestScanMemory()
     CHECK(!incomplete);
 
     // The same bytes elsewhere make it two: a unique-looking pattern is not unique when a region hides one.
-    m[10] = 0xA1; m[11] = 0xB2; m[12] = 0xC3; m[13] = 0xD4;
     VirtualProtect(m, page, PAGE_READWRITE, &old);
     m[10] = 0xA1; m[11] = 0xB2; m[12] = 0xC3; m[13] = 0xD4;
     VirtualProtect(m, page, PAGE_READONLY, &old);

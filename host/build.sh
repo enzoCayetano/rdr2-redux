@@ -8,7 +8,7 @@ OUT=${1:-../dist}
 ZIG=${ZIG:-$HOME/.local/zig/zig-x86_64-linux-0.17.0/zig}
 [ -x "$ZIG" ] || { echo "zig not found at $ZIG (set ZIG=/path/to/zig)"; exit 1; }
 VERSION=$(tr -d ' \r\n' < ../VERSION)
-SRC=$(python3 source-hash.py RDR2Coop.cpp)
+SRC=$(python3 source-hash.py --loader .)
 SRC=$(printf '%s' "$SRC" | tr -d '\r')
 sh ./build-minhook.sh ../build/host
 mkdir -p ../build/host "$OUT"

@@ -51,17 +51,17 @@ def read(path):
 
 def check_loader():
     # The loader is copied from this machine's game folder, not built here, so the copy must come from the
-    # current host/RDR2Coop.cpp: build.sh bakes in its hash. Rebuild and deploy it before packing, or the
-    # release ships a loader without the latest change.
+    # current loader sources (host/RDR2Coop.cpp, host/hooks.h and third_party/minhook): build.sh bakes in
+    # their hash. Rebuild and deploy it before packing, or the release ships a loader without the latest change.
     import importlib.util
     spec = importlib.util.spec_from_file_location("source_hash", os.path.join(REPO, "host", "source-hash.py"))
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
-    want = mod.source_hash(os.path.join(REPO, "host", "RDR2Coop.cpp"))
+    want = mod.loader_hash(os.path.join(REPO, "host"))
     asi = os.path.join(GAME, "RDR2Coop.asi")
     marker = ("RDR2COOP_SRC=" + want).encode()
     if not os.path.isfile(asi) or marker not in open(asi, "rb").read():
-        sys.exit(f"the installed loader ({asi}) isn't built from the current host/RDR2Coop.cpp: "
+        sys.exit(f"the installed loader ({asi}) isn't built from the current loader sources: "
                  "run host/build.sh and deploy it to the game folder (tools/ingame.py deploy), then pack again")
 
 
