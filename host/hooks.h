@@ -411,44 +411,7 @@ namespace hooks
         inline constexpr long long kPedBulletDamageRva = 0x29E2B0;   // offset 0 of the pattern is the function start
     }
 
-    // C linkage so the stub's asm can name them: a mangled symbol would not assemble.
-    extern "C"
-    {
-        inline volatile uint64_t rdr2coop_pedBulletHits = 0;
-        inline void* rdr2coop_pedBulletOriginal = nullptr;
-    }
-
-    // A pure tail jump: count the hit, run the game's function. The real signature is unknown (floats in
-    // xmm0-3, stack arguments, a float return), so the stub stays signature-blind and touches nothing but
-    // flags. MinHook writes its trampoline address here before the hook goes live.
-    __attribute__((naked, used)) inline void PedBulletDamageStub()
-    {
-        __asm__("lock incq rdr2coop_pedBulletHits(%rip)");
-        __asm__("jmp *rdr2coop_pedBulletOriginal(%rip)");
-    }
-
-    inline uint64_t PedBulletHits()
-    {
-        return rdr2coop_pedBulletHits;
-    }
-
-    inline void** PedBulletOriginalSlot()
-    {
-        return &rdr2coop_pedBulletOriginal;
-    }
-
     // ---- the damage-event hook: read the game's structures before and after its own function, queue a record ----
-
-    // The stub's asm names these but nothing in a header-only test calls them, so clang would leave them
-    // undefined: taking the address here keeps them emitted. The loader's own calls are unaffected.
-    namespace detail
-    {
-        __attribute__((used)) static const void* const kPedBulletSymbols[] =
-        {
-            (const void*)&rdr2coop_pedBulletHits,
-            (const void*)&rdr2coop_pedBulletOriginal,
-        };
-    }
 
     // ReadProcessMemory reports a freed or unmapped pointer instead of faulting: __try does not build here.
     typedef bool (*ReadFn)(const void* from, void* to, size_t n);
@@ -472,7 +435,9 @@ namespace hooks
     // Many game threads push, one thread drains, never blocking. Each slot is a seqlock: the seq names the lap
     // that filled it, 2*i+1 while writer i is writing and 2*i+2 once it is done. The fences keep the record
     // writes inside that window, so a reader that sees an unchanged even seq has a whole record. A record the
-    // reader was too slow for is counted as dropped rather than handed out torn.
+    // reader was too slow for is counted as dropped rather than handed out torn. A writer stalled through 256 or
+    // more pushes could finish over a newer lap's slot and leave one torn record readable; accepted, since that
+    // needs a 256-event stall of one thread.
     class DamageQueue
     {
     public:
