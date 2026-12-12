@@ -4,6 +4,7 @@
 // port on its own thread.
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Net;
 using System.Net.Sockets;
@@ -37,7 +38,9 @@ namespace RDR2Coop.Net
             public string Name, Build;
             public bool PreferHost;
             public double LastHeard, Joined;
-            public int Packets;
+            public long Total;   // packets counted for the fan-out (Hello and Bye are not), and the busiest clock second
+            public long CurKey = long.MinValue, CurPackets, CurBytes;
+            public long PeakPackets, PeakBytes;
             public readonly TokenBucket Bucket = new TokenBucket(RatePerS, RateBurst);
             public int Dropped;
             public double LastDropLog;
@@ -169,7 +172,6 @@ namespace RDR2Coop.Net
             }
 
             player.LastHeard = now;
-            player.Packets++;
             if (type == PacketType.Hello) return new List<(byte[], IPEndPoint)> { (Welcome(player), addr), (RosterPacket(), addr) };   // resend Welcome + Roster so dropped UDP Roster self-heals
             if (type == PacketType.Bye) return Drop(player, "left");
             switch (type)
@@ -181,6 +183,7 @@ namespace RDR2Coop.Net
                 default:
                     return None;
             }
+            Count(player, now, data.Length);
             if (!player.Bucket.Take(now))
             {
                 player.Dropped++;
@@ -295,10 +298,39 @@ namespace RDR2Coop.Net
             return Cat(Header(PacketType.Welcome, 0, p.Id), BitConverter.GetBytes(Protocol.Version), new[] { p.Id, h?.Id ?? (byte)0 });
         }
 
+        // Totals and the busiest clock second, constant memory: one bucket per player, no per-second dictionary.
+        void Count(Player p, double now, int size)
+        {
+            long key = (long)Math.Floor(now);
+            if (key != p.CurKey)   // either direction: a clock that steps back starts a bucket of its own
+            {
+                FoldPeak(p);
+                p.CurKey = key;
+                p.CurPackets = 0;
+                p.CurBytes = 0;
+            }
+            p.CurPackets++;
+            p.CurBytes += size;
+            p.Total++;
+        }
+
+        static void FoldPeak(Player p)
+        {
+            p.PeakPackets = Math.Max(p.PeakPackets, p.CurPackets);
+            p.PeakBytes = Math.Max(p.PeakBytes, p.CurBytes);
+        }
+
+        string Stats(Player p, double now)
+        {
+            FoldPeak(p);   // the second still open must not be lost
+            return $"{p.Total} packets in {(long)(now - p.Joined)} s, peak {p.PeakPackets} packets/s, "
+                 + Math.Round(p.PeakBytes / 1024.0).ToString("0", CultureInfo.InvariantCulture) + " KB/s";
+        }
+
         List<(byte[], IPEndPoint)> Drop(Player player, string why)
         {
             _players.Remove(player.Addr);
-            _log($"{player.Name} (id {player.Id}) {why}");
+            _log($"{player.Name} (id {player.Id}) {why} ({Stats(player, _clock())})");
             if (player.Role == Host && player.PreferHost) _lostHost = (player.Addr.Address, player.Name, _clock() + LostHostS);
             if (player.Role == Host && _players.Count > 0)
             {
@@ -319,7 +351,7 @@ namespace RDR2Coop.Net
                 _helloTimes.Remove(ip);
             var output = new List<(byte[], IPEndPoint)>();
             foreach (var p in _players.Values.Where(p => now - p.LastHeard > TimeoutS).ToList())
-                output.AddRange(Drop(p, $"timed out (nothing for {now - p.LastHeard:0} s; {p.Packets} packets in {p.LastHeard - p.Joined:0} s since joining)"));
+                output.AddRange(Drop(p, "timed out"));
             foreach (var a in _pending.Where(kv => now > kv.Value.expires).Select(kv => kv.Key).ToList())
                 _pending.Remove(a);
             foreach (var a in _heldSince.Where(kv => now - kv.Value > 30).Select(kv => kv.Key).ToList())
