@@ -316,6 +316,7 @@ static class FakePlayer
         // round its circle. F by the coach should seat you in a free passenger seat, never pull it off the reins.
         bool wagonRide = owner && mode == "wagon";
         bool driverParked = false;
+        long lastCoachLook = -2000;
         Vec3? wagonAt = null; long wagonBoarded = -1; double wagonAngle = 0;
         // owner nemesis: acts as a host whose enRage sends a far-away ambush plan
         // to the other player (who must be a guest: press Insert after this joins).
@@ -1329,7 +1330,21 @@ static class FakePlayer
                     s.TimeMs = (int)now;
                 }
                 if (!args.Contains("nobubbles")) s.Flags |= StateFlags.Bubbles;
-                if (grapple != null && otherNetId != 0) link.SendState(s, grapple.Extras(link.MyId, otherNetId, s, now));
+                // The coach's look (vehicle 100): livery 2, tint 1, extras 1 on and 2 off, cargo unknown. Once a second.
+                StateExtras coachLook = null;
+                if ((wagonRide || gauntlet) && now - lastCoachLook >= 1000)
+                {
+                    lastCoachLook = now;
+                    coachLook = new StateExtras { SelfId = 0, Origin = s.Position };
+                    coachLook.VehicleLooks.Add(new VehicleLook { Id = 100, Livery = 2, Tint = 1, Extras = 1u, ExtrasPresent = 3u, PropSet = VehicleLook.PropSetUnknown });
+                }
+                if (grapple != null && otherNetId != 0)
+                {
+                    var gx = grapple.Extras(link.MyId, otherNetId, s, now);
+                    if (coachLook != null) gx.VehicleLooks.AddRange(coachLook.VehicleLooks);
+                    link.SendState(s, gx);
+                }
+                else if (coachLook != null) link.SendState(s, coachLook);
                 else link.SendState(s);   // says [Gameplay] Bubbles is on here: your game runs bubbles only if everyone does ('nobubbles': a mixed session)   // says [Gameplay] Bubbles is on here: your game runs bubbles only if everyone does ('nobubbles': a mixed session)
                 if (mode == "waypoint" && otherState != null)
                 {

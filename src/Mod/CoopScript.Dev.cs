@@ -151,6 +151,8 @@ namespace RDR2Coop.Mod
                 case "GET /state": return Ok(DevState());
                 case "GET /nearby": return Ok(DevNearby(q.QFloat("radius", 60f), q.QInt("limit", 60)));
                 case "GET /net": return Ok(DevNet());
+                case "GET /vehicle/look": return Ok(DevVehicleLookList(q.QFloat("radius", 25f), q.QInt("limit", 8)));
+                case "POST /vehicle/look": return Ok(DevVehicleLookSet(q));
                 case "GET /tasks": return Ok(DevTasks(q.QInt("from", 0), q.QInt("to", 740), q.QInt("ped", 0)));
                 case "GET /watchdog": return Ok(DevWatchdog());
                 case "GET /hooks/damage": return new DevBridge.Answer(200, DamageHook.Query(q.QInt("max", 64)));
