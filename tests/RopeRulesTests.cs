@@ -1,0 +1,45 @@
+// Rope ownership rules (partner lasso, slice 1): the thrower owns the rope. The victim's tracker starts and ends from
+// the thrower's events, falls back on the thrower's Task part when an event is lost, and may break out. Same timings
+// as a grapple, kept as their own constants so a probe can tune them apart.
+using RDR2Coop.Net;
+
+static class RopeRulesTests
+{
+    public static void Run(System.Action<bool, string> check)
+    {
+        check(RopeRules.StaleStartMs == 1500 && RopeRules.PartLostMs == 600 && RopeRules.UnconfirmedMs == 2500 && RopeRules.SilenceMs == 15000,
+            "rope rules: same timings as a grapple to begin with");
+
+        var v = new RopeVictim();
+        check(!v.Held, "rope victim: a fresh tracker holds nothing");
+        check(v.OnStart(5, 1000, 1050, 0) == GrappleAction.Start && v.Held && v.Session == 5, "rope victim: a fresh start starts");
+        check(v.OnStart(5, 1000, 1100, 50) == GrappleAction.Ignore, "rope victim: the same start twice is ignored");
+        check(v.OnEnd(4, 100) == GrappleAction.Ignore && v.Held, "rope victim: an end for another session is ignored");
+        check(v.OnEnd(5, 200) == GrappleAction.End && !v.Held, "rope victim: the matching end ends");
+        check(v.OnStart(5, 1000, 1300, 300) == GrappleAction.Ignore, "rope victim: an ended session never restarts");
+        check(v.OnStart(6, 2000, 2000, 400) == GrappleAction.Start && v.Session == 6, "rope victim: the next session starts");
+
+        v = new RopeVictim();
+        check(v.OnStart(1, 1000, 1000 + RopeRules.StaleStartMs + 1, 0) == GrappleAction.Ignore && !v.Held, "rope victim: a start older than 1500 ms is dropped");
+        check(v.OnStart(0, 1000, 1000, 0) == GrappleAction.Ignore, "rope victim: session 0 is no session");
+
+        // The start event was lost: the part starts it.
+        v = new RopeVictim();
+        check(v.Tick(true, 0, 0) == GrappleAction.Start && v.Held, "rope victim: the part naming us starts it when the event was lost");
+        check(v.Tick(true, 100, 100) == GrappleAction.None, "rope victim: and only once");
+        check(v.Tick(false, 700, 100 + RopeRules.PartLostMs) == GrappleAction.End && !v.Held, "rope victim: not named for 600 ms ends it");
+
+        // Quiet thrower.
+        v = new RopeVictim();
+        v.OnStart(3, 0, 0, 0);
+        v.Tick(true, 0, 10);
+        check(v.Tick(true, 0, RopeRules.SilenceMs - 1) == GrappleAction.None, "rope victim: quiet under 15 s: hold");
+        check(v.Tick(true, 0, RopeRules.SilenceMs) == GrappleAction.End, "rope victim: quiet for 15 s ends it");
+
+        // Breaking out.
+        v = new RopeVictim();
+        check(!v.Breakout(0), "rope victim: nothing to break out of");
+        v.OnStart(8, 0, 0, 0);
+        check(v.Breakout(10) && !v.Held, "rope victim: breakout ends a held rope and says so");
+    }
+}

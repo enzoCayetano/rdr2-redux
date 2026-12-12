@@ -33,6 +33,8 @@ static partial class NetTests
         Run("hat watch: knocked off and back on, a wardrobe change plays nothing", () => HatWatchTests.Run(Check));
         Run("grapple events: start, end and punch round-trip, short and unknown refused", () => GrappleEventTests.Run(Check));
         Run("grapple rules: the attacker owns it, the part covers a lost event, breakout", () => GrappleRulesTests.Run(Check));
+        Run("rope events: start and end round-trip, short and unknown refused, protocol stays 14", () => RopeEventTests.Run(Check));
+        Run("rope rules: the thrower owns it, the part covers a lost event, breakout", () => RopeRulesTests.Run(Check));
         Run("punch cue: one punch per move start, 250 ms apart, stale after 1 s", () => PunchCueTests.Run(Check));
         Run("interpolation: a sender that restarts its count is taken back", () => InterpolatorRestartTests.Run(Check));
         Run("handover pool: copies wait 5 s for the new owner's same people", () => HandoverPoolTests.Run(Check));
