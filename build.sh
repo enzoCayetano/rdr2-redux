@@ -67,6 +67,12 @@ tail -n 1 build/mono-tests.log
 # Mono and dotnet test runs stay sequential: both pick a random relay port in the same range.
 dotnet tests/bin/Release/net9.0/NetTests.dll
 if [ -f api/CoreTests/bin/Release/net9.0/CoreTests.dll ]; then dotnet api/CoreTests/bin/Release/net9.0/CoreTests.dll; fi
-(cd server && python3 -m unittest -q test_relay)
+# python3, python, then the py launcher: a normal Windows install often has only py (the others can be the Store stub).
+PY=
+for c in "python3" "python" "py -3"; do
+  if $c -c 'import sys; sys.exit(0 if sys.version_info[0] == 3 else 1)' >/dev/null 2>&1; then PY=$c; break; fi
+done
+[ -n "$PY" ] || { echo "no Python 3 found (tried python3, python, py -3)"; exit 1; }
+(cd server && $PY -m unittest -q test_relay)
 cp RDR2Coop.ini dist/scripts/RDR2Coop.ini
 echo "built dist/shdn/scripts/RDR2Coop.dll (SHDN)${NET9:+ and dist/RDR2Coop.asi + dist/RDR2Coop/ (.NET 9)}"

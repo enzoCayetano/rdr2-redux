@@ -17,6 +17,7 @@ namespace RDR2Coop.Net
     {
         const int MaxPlayers = 4, MaxPending = 256, MaxPacket = 1400, MaxName = 32;
         // Sources remembered for the Hello limit: a forged-source flood can't grow the table without bound.
+        // A full table drops its quietest source instead of refusing new ones, so a flood can't lock players out.
         public const int MaxHelloIps = 4096;
         // An authenticated player's packets: more than this is dropped before the fan-out.
         public const double RatePerS = 1000, RateBurst = 2000;
@@ -119,10 +120,10 @@ namespace RDR2Coop.Net
 
         bool RateLimited(IPAddress ip, double now)
         {
-            int limit = IPAddress.IsLoopback(ip) ? 20 * MaxPlayers : 20;   // Playit / local tunnels share loopback across all players
+            int limit = 20 * MaxPlayers;   // every source, loopback included: a tunnel (Playit) shares one address across all players
             if (!_helloTimes.TryGetValue(ip, out var times))
             {
-                if (_helloTimes.Count >= MaxHelloIps) return true;   // the table is full: only known sources may retry
+                if (_helloTimes.Count >= MaxHelloIps) EvictOldestHelloSource();   // the table is full: make room, so a flood can't shut new players out
                 times = new List<double>();
                 _helloTimes[ip] = times;
             }
@@ -130,6 +131,19 @@ namespace RDR2Coop.Net
             if (times.Count >= limit) return true;   // a blocked flooder must not grow its own list
             times.Add(now);
             return false;
+        }
+
+        // Drops the source that has been quiet longest; an empty list counts as quietest.
+        void EvictOldestHelloSource()
+        {
+            IPAddress oldest = null;
+            double oldestNewest = double.MaxValue;
+            foreach (var kv in _helloTimes)
+            {
+                double newest = kv.Value.Count == 0 ? double.MinValue : kv.Value[kv.Value.Count - 1];
+                if (newest < oldestNewest) { oldest = kv.Key; oldestNewest = newest; }
+            }
+            if (oldest != null) _helloTimes.Remove(oldest);
         }
 
         // One packet in, the packets to send back out.
@@ -189,7 +203,7 @@ namespace RDR2Coop.Net
         List<(byte[], IPEndPoint)> OnHello(byte[] data, IPEndPoint addr, double now)
         {
             // Spoofed-address floods: per-address limit, and a cap on half-open logins.
-            if (RateLimited(addr.Address, now) || (!_pending.ContainsKey(addr) && _pending.Count >= MaxPending)) return None;
+            if (RateLimited(addr.Address, now)) return None;
             int version = BitConverter.ToInt32(data, 7);
             byte role = data[11];
             int n = data[12];
@@ -205,8 +219,23 @@ namespace RDR2Coop.Net
             byte[] nonce;
             if (_pending.TryGetValue(addr, out var had) && now <= had.expires) nonce = had.nonce;
             else { nonce = new byte[16]; _rng.GetBytes(nonce); }
+            // Only a Hello that got this far makes room: dropping the login that expires soonest keeps the newest one
+            // alive, and neither a rate-limited source nor a rejected Hello can evict a real player's login.
+            if (!_pending.ContainsKey(addr) && _pending.Count >= MaxPending) EvictSoonestLogin();
             _pending[addr] = (nonce, role == 1, name.Length > 0 ? name : "player", build, now + ChallengeTtlS);
             return new List<(byte[], IPEndPoint)> { (Cat(Header(PacketType.Challenge, 0, 0), nonce), addr) };
+        }
+
+        // Drops the half-open login that expires soonest (the oldest Hello).
+        void EvictSoonestLogin()
+        {
+            IPEndPoint oldest = null;
+            double soonest = double.MaxValue;
+            foreach (var kv in _pending)
+            {
+                if (kv.Value.expires < soonest) { oldest = kv.Key; soonest = kv.Value.expires; }
+            }
+            if (oldest != null) _pending.Remove(oldest);
         }
 
         List<(byte[], IPEndPoint)> OnAuth(byte[] data, IPEndPoint addr, double now)

@@ -59,8 +59,8 @@ STALE_REBIND_S = 2.0   # same IP + name reconnecting from a new port after this 
 # instead of a ghost copy sitting in the room for 10 s. Two players with the same name on one network still get in.
 REBIND_WAIT_S = 3.5
 LOST_HOST_S = 120.0    # a dropped host who prefers hosting gets the role back if it rejoins within this
-MAX_PENDING = 256      # half-open logins held at once
-MAX_HELLO_IPS = 4096   # sources remembered for the Hello limit: a forged-source flood can't grow it without bound
+MAX_PENDING = 256      # half-open logins held at once; full, the one nearest expiry is evicted
+MAX_HELLO_IPS = 4096   # sources remembered for the Hello limit; full, the one quiet longest is evicted
 RATE_PER_S = 1000.0    # an authenticated player's packets: more than this is dropped before the fan-out
 RATE_BURST = 2000.0
 BROADCAST = 255
@@ -157,13 +157,15 @@ class Relay:
         return [(header(REJECT, 0, 0) + short_string(reason.encode()), addr)]
 
     def rate_limited(self, ip, now):
-        limit = 20 * MAX_PLAYERS if ip in ("127.0.0.1", "::1") else 20   # Playit / local tunnels share loopback across all players
+        limit = 20 * MAX_PLAYERS
         times = [t for t in self.hello_times.get(ip, []) if now - t < 10]
         if len(times) >= limit:
             self.hello_times[ip] = times   # keep the pruned list: a blocked flooder must not grow it
             return True
         if ip not in self.hello_times and len(self.hello_times) >= MAX_HELLO_IPS:
-            return True   # the table is full: only known sources may retry
+            # Table full: drop the source that has been quiet longest, so a new player is never refused.
+            oldest = min(self.hello_times, key=lambda k: self.hello_times[k][-1] if self.hello_times[k] else float("-inf"))
+            del self.hello_times[oldest]
         times.append(now)
         self.hello_times[ip] = times
         return False
@@ -214,8 +216,8 @@ class Relay:
         return [(out, target.addr)] if target else []
 
     def on_hello(self, body, addr, now):
-        # Spoofed-address floods: per-address limit, and a cap on half-open logins.
-        if self.rate_limited(addr[0], now) or (addr not in self.pending and len(self.pending) >= MAX_PENDING):
+        # Spoofed-address floods: per-address limit first, then a cap on half-open logins.
+        if self.rate_limited(addr[0], now):
             return []
         version, role = struct.unpack_from("<iB", body, 0)
         name, pos = read_string(body, 5)
@@ -231,6 +233,9 @@ class Relay:
         # A repeated Hello (its Challenge lost or late) gets the same challenge, so whichever Auth arrives is right.
         pend = self.pending.get(addr)
         nonce = pend[0] if pend and now <= pend[3] else os.urandom(16)
+        if addr not in self.pending and len(self.pending) >= MAX_PENDING:
+            # Table full: evict the login nearest expiry, so a valid newcomer still gets its Challenge.
+            del self.pending[min(self.pending, key=lambda k: self.pending[k][3])]
         self.pending[addr] = (nonce, role == 1, name or "player", now + CHALLENGE_TTL_S, build)
         return [(header(CHALLENGE, 0, 0) + nonce, addr)]
 
