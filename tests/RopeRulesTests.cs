@@ -50,6 +50,12 @@ static class RopeRulesTests
         check(RopeRules.Expired(25.1f, 1000), "rope rules: over 25 m lets go");
         check(RopeRules.Expired(float.NaN, 1000) && RopeRules.Expired(float.PositiveInfinity, 1000), "rope rules: an unreadable gap lets go");
 
+        // A hogtie on a player always lets go after 20 s: it takes all control, so its cap is shorter than the rope's.
+        check(RopeRules.MaxHogtieMs == 20000 && RopeRules.MaxHogtieMs < RopeRules.MaxHoldMs, "rope rules: a hogtie lasts at most 20 s, less than a rope");
+        check(!RopeRules.HogtieExpired(0) && !RopeRules.HogtieExpired(RopeRules.MaxHogtieMs - 1), "rope rules: a young hogtie holds on");
+        check(RopeRules.HogtieExpired(RopeRules.MaxHogtieMs) && RopeRules.HogtieExpired(RopeRules.MaxHogtieMs + 5000), "rope rules: 20 s lets go");
+        check(RopeRules.HogtieExpired(-1), "rope rules: a clock that ran backwards lets go");
+
         // Whether we take a partner's rope: not down, not mounted, not blocked, within a throw (15 m).
         check(RopeRules.CanAccept(false, false, false, 8f), "rope rules: a free player in reach takes it");
         check(RopeRules.CanAccept(false, false, false, Restraints.RopeReach), "rope rules: exactly in reach takes it");
