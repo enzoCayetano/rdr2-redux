@@ -11,6 +11,16 @@ namespace RDR2Coop.Net
         public const int PartLostMs = 600;       // the part stopped naming us this long ago: the end was lost
         public const int UnconfirmedMs = 2500;   // the part never named us since the start: one lost heartbeat and some
         public const int SilenceMs = 15000;      // nothing heard from the thrower at all
+        public const long MaxHoldMs = 45000;     // a rope on a player always lets go after this
+        public const float MaxGap = 25f;         // ... or once the two are this far apart
+
+        /// <summary>A hold ran out of time or out of rope.</summary>
+        public static bool Expired(float gap, long heldMs)
+            => heldMs >= MaxHoldMs || float.IsNaN(gap) || float.IsInfinity(gap) || gap > MaxGap;
+
+        /// <summary>Whether we take a partner's rope: free, not blocked and within a throw.</summary>
+        public static bool CanAccept(bool downOrDead, bool mountedOrVeh, bool blocked, float gap)
+            => !downOrDead && !mountedOrVeh && !blocked && !float.IsNaN(gap) && gap <= Restraints.RopeReach;
     }
 
     /// <summary>Our side of a partner lasso that holds us. One per partner.</summary>

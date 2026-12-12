@@ -21,11 +21,13 @@ namespace RDR2Coop.Mod
 
         public static bool Eligible(int holder, int target)
         {
+            bool localPlayer = target == PLAYER.PLAYER_PED_ID();   // a partner's rope may hold our real player
             return Peds.Exists(holder) && Peds.Exists(target) && !ENTITY.IS_ENTITY_DEAD(holder) && !ENTITY.IS_ENTITY_DEAD(target)
-                && holder != target && !PED.IS_PED_A_PLAYER(target) && !PED.IS_PED_HOGTIED(target) && !PED.IS_PED_LASSOED(target)
+                && holder != target && (localPlayer || !PED.IS_PED_A_PLAYER(target))
+                && !PED.IS_PED_HOGTIED(target) && !PED.IS_PED_LASSOED(target)
                 && !Cutscenes.Playing && !MissionProbe.InMissionScene && !Cutscenes.IsSceneEntity(target) && !Cutscenes.HostParts.Contains(target)
                 && !OwnedWorld.CompanionSkip.Contains(target) && MissionRoles.Side(target) != MissionRole.Ally
-                && PED._GET_PED_LASSO_HOGTIE_FLAG(target, 0);
+                && (localPlayer || PED._GET_PED_LASSO_HOGTIE_FLAG(target, 0));
         }
 
         public static PhysicsTether Create(int holder, int target)

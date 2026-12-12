@@ -234,6 +234,8 @@ namespace RDR2Coop.Mod
         {
             foreach (var e in _tackle.Outbox) AddEvent(x, e);
             _tackle.Outbox.Clear();
+            foreach (var e in _ropes.Outbox) AddEvent(x, e);
+            _ropes.Outbox.Clear();
         }
 
         void AddEvent(StateExtras x, SyncEvent e) => x.Events.Add(new EventBlob { Seq = ++_eventSeq, Payload = SyncEventCodec.Write(e) });
