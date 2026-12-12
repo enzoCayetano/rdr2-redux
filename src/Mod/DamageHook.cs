@@ -1,6 +1,7 @@
-// The loader's damage-event queue (host/hooks.h DamageQueue) for GET /hooks/damage (CoopScript.Dev.cs): drain
-// what the hook queued since the last poll, then name each entity pointer with the script handle of a ped
-// alive this tick. A pointer older than a second may point at a reused pool slot, so DamageEvents.Resolve refuses it.
+// The loader's damage-event queue (host/hooks.h DamageQueue): pumped once per script tick, it feeds the hit
+// ledger (each real hit goes out as the existing Hit message) and the log GET /hooks/damage (CoopScript.Dev.cs)
+// reports. An entity pointer is named with the script handle of a ped alive this tick: a pointer older than a
+// second may point at a reused pool slot, so DamageEvents.Resolve refuses it.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -13,6 +14,7 @@ namespace RDR2Coop.Mod
     static class DamageHook
     {
 #if NET48
+        public static void Pump() { }
         public static string Query(int max) => DamageEvents.Off();
 #else
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
@@ -28,46 +30,64 @@ namespace RDR2Coop.Mod
         static DroppedFn _dropped;
         static bool _loaded, _loadErrorLogged, _mapErrorLogged;
         static long _nextLoadTryMs;
+        static readonly DamageRecord[] _records = new DamageRecord[256];   // one tick's drain, reused: no 14 KB a tick
 
-        public static string Query(int max)
+        /// <summary>Read by the dev bridge; only ever touched on the script thread.</summary>
+        public static DamageLog Log = new DamageLog();
+        public static ulong Dropped;
+
+        /// <summary>Drains the queue once. Never throws: a hook that stopped answering is just off.</summary>
+        public static void Pump()
         {
             try
             {
-                if (!_loaded && !Load()) return DamageEvents.Off();
-                if (_events == null) return DamageEvents.Off();
+                if (!_loaded && !Load()) { Off(); return; }
+                if (_events == null) { Off(); return; }
 
-                max = Math.Max(1, Math.Min(max, 256));
-                var records = new DamageRecord[max];
                 int n;
-                unsafe { fixed (DamageRecord* p = records) n = _events(p, max); }
-                if (n < 0) return DamageEvents.Off();
+                unsafe { fixed (DamageRecord* p = _records) n = _events(p, _records.Length); }
+                if (n < 0) { Off(); return; }
+
                 ulong now = (ulong)Environment.TickCount64;
-                if (n == 0) return DamageEvents.Json(new DamageRecord[0], null, now, _dropped());
-                var drained = new DamageRecord[n];
-                Array.Copy(records, drained, n);
-
-                bool anyPointer = false;
-                foreach (DamageRecord record in drained)
-                    if (record.Victim != 0 || record.Attacker != 0) { anyPointer = true; break; }
-                if (!anyPointer) return DamageEvents.Json(drained, null, now, _dropped());
-
-                Dictionary<ulong, int> map;
-                try { map = HandleMap(); }
-                catch (Exception e)
+                Dropped = _dropped();
+                HookHitLedger.Shared.Live = true;
+                if (n > 0)
                 {
-                    if (!_mapErrorLogged) { _mapErrorLogged = true; CoopScript.Log("damage hook: handle map failed: " + e.Message); }
-                    map = new Dictionary<ulong, int>();
+                    var drained = new DamageRecord[n];
+                    Array.Copy(_records, drained, n);
+                    Dictionary<ulong, int> map;
+                    try { map = HandleMap(); }
+                    catch (Exception e)
+                    {
+                        if (!_mapErrorLogged) { _mapErrorLogged = true; CoopScript.Log("damage hook: handle map failed: " + e.Message); }
+                        map = new Dictionary<ulong, int>();
+                    }
+                    HookHitLedger.Shared.Add(drained, map, now);
+                    Log.Add(drained, map, now);
                 }
-                return DamageEvents.Json(drained, map, now, _dropped());
+                HookHitLedger.Shared.Prune(now);
             }
             catch (Exception e)
             {
                 CoopScript.Log("damage hook: " + e.Message);
-                return DevHttp.Error("damage events unavailable: " + e.Message);
+                Off();
             }
         }
 
-        /// <summary>Opens the loader once. A failed load is retried at most every 5 s, never once per poll.</summary>
+        // Hits from before the hook went must not land later as if they were this tick's.
+        static void Off()
+        {
+            if (HookHitLedger.Shared.Live) HookHitLedger.Shared.Clear();
+            HookHitLedger.Shared.Live = false;
+        }
+
+        public static string Query(int max)
+        {
+            if (!HookHitLedger.Shared.Live) return DamageEvents.Off();
+            return Log.Json(Math.Max(1, Math.Min(max, 256)), Dropped);
+        }
+
+        /// <summary>Opens the loader once. A failed load is retried at most every 5 s, never once per tick.</summary>
         static bool Load()
         {
             long now = Environment.TickCount64;

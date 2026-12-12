@@ -22,6 +22,7 @@ the server's relay.py together with the mod.
 - While you're in another player's part of the world, your own game stops making its own townsfolk and traffic there in the first place, instead of creating and removing them every second.
 - When another player's game takes over running your area, the people already there stay put instead of vanishing and being made again.
 - Tackles and grabs between players now start and end together on both screens: the tackler's game decides, the grabbed player can break free, and a stand-in holding you can no longer hurt you on its own (only your partner's game can, with friendly fire on).
+- Hits you land on a partner's NPCs, and hits NPCs land on a partner, now go over as the game's exact damage and weapon, so a burst of shots no longer collapses into one hit.
 
 ## 0.10.0-beta.21 (beta, 7 Dec 2026) - protocol 14
 - Updates install themselves again: update checks are on by default (this fork's first days switched them off), a new release is offered at once as F10 twice > Update, and releases that change more than the mod (the loader, its .NET runtime, the mod's API layer or the enRage co-op patch) are downloaded, staged and finished by the next game start instead of a manual zip download. `[Coop] UpdateCheck=No` or `AutoUpdate=No` turns that off.
