@@ -29,11 +29,11 @@ namespace {
 std::wstring g_base;     // the game folder (where this .asi is), with its trailing backslash
 std::wstring g_logPath;
 
-// The game builds the hooks below were written against, and the hooks themselves (host/hooks.h). Each
-// hook adds its entry to kHooks, and kHookCount follows it by hand.
+// The game builds the hooks below were written against, and the hooks themselves (host/hooks.h). Each hook
+// adds its entry to kHooks; kHookCount follows from the array.
 const char* const kSupportedBuilds[] = { "1.0.1491.50" };
-const hooks::Spec* const kHooks = nullptr;
-const int kHookCount = 0;
+hooks::Spec kHooks[] = { { "ped_bullet_damage", hooks::manifest::kPedBulletDamagePattern, 0, (void*)&hooks::PedBulletDamageStub, hooks::PedBulletOriginalSlot() } };
+const int kHookCount = (int)(sizeof kHooks / sizeof *kHooks);
 
 void Log(const char* fmt, ...)
 {
@@ -371,7 +371,15 @@ void ScriptMain()
         int rc = OnManagedFiber(Call::Init);
         if (rc != 0) { Log("RDR2Coop.Core Init returned %d (its own log says why)", rc); Idle("loader idle"); }
         g_ready = true;
-        while (GetCurrentFiber() == fiber) { OnManagedFiber(Call::Tick); scriptWait(0); }
+        while (GetCurrentFiber() == fiber) {
+            static bool firstBulletHitLogged = false;
+            if (!firstBulletHitLogged && hooks::PedBulletHits() > 0) {
+                firstBulletHitLogged = true;   // a log call in the stub would need its registers saved; this does not
+                Log("hook ped_bullet_damage: first hit seen");
+            }
+            OnManagedFiber(Call::Tick);
+            scriptWait(0);
+        }
         g_ready = false;
         fiber = GetCurrentFiber();
         Log("game reloaded its scripts (new fiber): initialising the managed side again");

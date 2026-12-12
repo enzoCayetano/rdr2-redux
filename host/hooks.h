@@ -400,4 +400,38 @@ namespace hooks
         FreeLibrary(version);
         return out;
     }
+
+    namespace manifest
+    {
+        // The function every bullet hit on a ped goes through. Game build 1.0.1491.50; found by a call trace
+        // and a hardware breakpoint, and pinned here as bytes: an address would not survive a rebuild.
+        inline constexpr const char* kPedBulletDamagePattern = "48 8B C4 48 89 58 08 4C 89 40 18 48 89 50 10 55 56 57 41 54 41 55 41 56 41 57 48 8D 68 98 48 81 EC 30 01 00 00 41 F6 41 0A 04 49 8B F9 0F 29 70";
+        inline constexpr long long kPedBulletDamageRva = 0x29E2B0;   // offset 0 of the pattern is the function start
+    }
+
+    // C linkage so the stub's asm can name them: a mangled symbol would not assemble.
+    extern "C"
+    {
+        inline volatile uint64_t rdr2coop_pedBulletHits = 0;
+        inline void* rdr2coop_pedBulletOriginal = nullptr;
+    }
+
+    // A pure tail jump: count the hit, run the game's function. The real signature is unknown (floats in
+    // xmm0-3, stack arguments, a float return), so the stub stays signature-blind and touches nothing but
+    // flags. MinHook writes its trampoline address here before the hook goes live.
+    __attribute__((naked, used)) inline void PedBulletDamageStub()
+    {
+        __asm__("lock incq rdr2coop_pedBulletHits(%rip)");
+        __asm__("jmp *rdr2coop_pedBulletOriginal(%rip)");
+    }
+
+    inline uint64_t PedBulletHits()
+    {
+        return rdr2coop_pedBulletHits;
+    }
+
+    inline void** PedBulletOriginalSlot()
+    {
+        return &rdr2coop_pedBulletOriginal;
+    }
 }

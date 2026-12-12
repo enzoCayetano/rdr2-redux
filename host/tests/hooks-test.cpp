@@ -2,6 +2,7 @@
 // spec to an address, installing through MinHook, and the log lines. Runs offline in this process.
 #include <windows.h>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <string>
 #include "../hooks.h"
@@ -211,8 +212,76 @@ static void TestLines()
     CHECK(std::string(hooks::StatusText(hooks::Status::ScanIncomplete)) == "module not fully readable");
 }
 
+// A function with a float argument, integer and stack arguments and a double result: the shape the real
+// bullet-damage function might have, which is unknown. The hook's stub must pass all of it through.
+__attribute__((noinline)) double TargetF(float a, int b, int c, int d, int e, int f, double g)
+{
+    volatile double acc = 0;
+    for (int i = 0; i < b; i++) acc = acc + a * (double)i;
+    return acc + c * 2 + d * 3 + e * 5 + f * 7 + g;
+}
+
+static void TestPedBulletDamageStub()
+{
+    double (*volatile call)(float, int, int, int, int, int, double) = TargetF;
+    const double plain = call(1.5f, 10, 1, 2, 3, 4, 0.25);
+    const double plain2 = call(-2.25f, 7, 9, 8, 7, 6, 100.5);
+
+    char pat[16 * 3 + 1] = {};
+    for (int i = 0; i < 16; i++) std::snprintf(pat + i * 3, 4, "%02X ", ((const uint8_t*)&TargetF)[i]);
+    hooks::Spec spec = { "stub", pat, 0, (void*)&hooks::PedBulletDamageStub, (void**)hooks::PedBulletOriginalSlot() };
+    HMODULE self = GetModuleHandleW(nullptr);
+    hooks::Result res[1];
+    const uint64_t before = hooks::PedBulletHits();
+    CHECK(hooks::Install(&spec, 1, true, self, res) == 1);
+    CHECK(res[0].status == hooks::Status::Installed);
+    CHECK(call(1.5f, 10, 1, 2, 3, 4, 0.25) == plain);          // float, integer, stack arguments and the return value untouched
+    CHECK(call(-2.25f, 7, 9, 8, 7, 6, 100.5) == plain2);
+    CHECK(hooks::PedBulletHits() == before + 2);                // one count per call
+    hooks::Uninstall();
+    CHECK(call(1.5f, 10, 1, 2, 3, 4, 0.25) == plain);
+    CHECK(hooks::PedBulletHits() == before + 2);                // an uninstalled hook counts nothing
+}
+
+// The manifest entry for the bullet-damage function: the pattern has the shape the spec fixes, and, when the
+// decrypted module dump is at hand (RDR2_DUMP=<path to RDR2.bin>), it matches exactly once, at its RVA.
+static void TestPedBulletDamageManifest()
+{
+    hooks::Pattern p;
+    CHECK(hooks::ParsePattern(hooks::manifest::kPedBulletDamagePattern, p));
+    CHECK(p.n == 48);
+    bool anyWildcard = false;
+    for (int i = 0; i < p.n; i++) anyWildcard = anyWildcard || p.any[i];
+    CHECK(!anyWildcard);
+    CHECK(p.b[0] == 0x48 && p.b[1] == 0x8B && p.b[2] == 0xC4);
+    CHECK(hooks::manifest::kPedBulletDamageRva == 0x29E2B0);
+
+    const char* path = std::getenv("RDR2_DUMP");
+    if (!path || !*path)
+    {
+        std::printf("hooks test: RDR2_DUMP not set, dump match check skipped\n");
+        return;
+    }
+    FILE* f = std::fopen(path, "rb");
+    CHECK(f != nullptr);
+    if (!f) return;
+    std::fseek(f, 0, SEEK_END);
+    long size = std::ftell(f);
+    std::fseek(f, 0, SEEK_SET);
+    std::string dump((size_t)(size > 0 ? size : 0), '\0');
+    CHECK(size > 0 && std::fread(&dump[0], 1, dump.size(), f) == dump.size());
+    std::fclose(f);
+    const uint8_t* out[4] = {};
+    const uint8_t* base = (const uint8_t*)dump.data();
+    int n = hooks::Scan(base, dump.size(), p, out, 4);
+    CHECK(n == 1);
+    CHECK(n == 1 && out[0] - base == hooks::manifest::kPedBulletDamageRva);
+}
+
 int main()
 {
+    TestPedBulletDamageManifest();
+    TestPedBulletDamageStub();
     TestParse();
     TestScan();
     TestBuild();
