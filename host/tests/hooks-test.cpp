@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <string>
+#include <vector>
 #include "../hooks.h"
 
 static int g_failed = 0;
@@ -212,37 +213,218 @@ static void TestLines()
     CHECK(std::string(hooks::StatusText(hooks::Status::ScanIncomplete)) == "module not fully readable");
 }
 
-// A function with a float argument, integer and stack arguments and a double result: the shape the real
-// bullet-damage function might have, which is unknown. The hook's stub must pass all of it through.
-__attribute__((noinline)) double TargetF(float a, int b, int c, int d, int e, int f, double g)
+// ---- the damage-event hook (host/hooks.h): what it records, in what order, and how the queue behaves ----
+
+static uint8_t* AllocPage(DWORD protect = PAGE_READWRITE)
 {
-    volatile double acc = 0;
-    for (int i = 0; i < b; i++) acc = acc + a * (double)i;
-    return acc + c * 2 + d * 3 + e * 5 + f * 7 + g;
+    return (uint8_t*)VirtualAlloc(nullptr, 4096, MEM_RESERVE | MEM_COMMIT, protect);
 }
 
-static void TestPedBulletDamageStub()
+// Fake game memory laid out the way the live probe found it. a1: the hit descriptor (+0x08 source pointer,
+// +0x18 input damage, +0x1C weapon, +0x20 second hash). a4: the hit result (+0x09 flag, +0x10 final damage).
+struct FakeHit
 {
-    double (*volatile call)(float, int, int, int, int, int, double) = TargetF;
-    const double plain = call(1.5f, 10, 1, 2, 3, 4, 0.25);
-    const double plain2 = call(-2.25f, 7, 9, 8, 7, 6, 100.5);
+    uint8_t* a1; uint8_t* victim; uint8_t* attacker; uint8_t* a4;
+};
 
-    char pat[16 * 3 + 1] = {};
-    for (int i = 0; i < 16; i++) std::snprintf(pat + i * 3, 4, "%02X ", ((const uint8_t*)&TargetF)[i]);
-    hooks::Spec spec = { "stub", pat, 0, (void*)&hooks::PedBulletDamageStub, (void**)hooks::PedBulletOriginalSlot() };
-    HMODULE self = GetModuleHandleW(nullptr);
-    hooks::Result res[1];
-    const uint64_t before = hooks::PedBulletHits();
-    CHECK(hooks::Install(&spec, 1, true, self, res) == 1);
-    CHECK(res[0].status == hooks::Status::Installed);
-    CHECK(call(1.5f, 10, 1, 2, 3, 4, 0.25) == plain);          // float, integer, stack arguments and the return value untouched
-    CHECK(call(-2.25f, 7, 9, 8, 7, 6, 100.5) == plain2);
-    CHECK(hooks::PedBulletHits() == before + 2);                // one count per call
-    hooks::Uninstall();
-    CHECK(call(1.5f, 10, 1, 2, 3, 4, 0.25) == plain);
-    CHECK(hooks::PedBulletHits() == before + 2);                // an uninstalled hook counts nothing
+static FakeHit MakeFakeHit(float inDamage, uint32_t weapon, uint32_t hash2)
+{
+    FakeHit h = { AllocPage(), AllocPage(), AllocPage(), AllocPage() };
+    *(uint64_t*)(h.a1 + 0x08) = (uint64_t)(uintptr_t)h.attacker;
+    *(float*)(h.a1 + 0x18) = inDamage;
+    *(uint32_t*)(h.a1 + 0x1C) = weapon;
+    *(uint32_t*)(h.a1 + 0x20) = hash2;
+    h.victim[0x30] = 4;
+    h.attacker[0x30] = 4;
+    DWORD old;
+    VirtualProtect(h.a1, 4096, PAGE_READONLY, &old);        // the hook only reads these: a stray write faults
+    VirtualProtect(h.victim, 4096, PAGE_READONLY, &old);
+    VirtualProtect(h.attacker, 4096, PAGE_READONLY, &old);
+    return h;
 }
 
+static void FreeFakeHit(const FakeHit& h)
+{
+    VirtualFree(h.a1, 0, MEM_RELEASE); VirtualFree(h.victim, 0, MEM_RELEASE);
+    VirtualFree(h.attacker, 0, MEM_RELEASE); VirtualFree(h.a4, 0, MEM_RELEASE);
+}
+
+static void* g_seen[6];
+static uint32_t g_seen7;
+static int g_origCalls;
+static bool g_origRan;
+static float g_origFinal;
+
+static void FakeOriginal(void* a1, void* a2, void* a3, void* a4, void* a5, void* a6, uint32_t a7)
+{
+    g_seen[0] = a1; g_seen[1] = a2; g_seen[2] = a3; g_seen[3] = a4; g_seen[4] = a5; g_seen[5] = a6; g_seen7 = a7;
+    *(float*)((uint8_t*)a4 + 0x10) = g_origFinal;
+    *((uint8_t*)a4 + 0x09) = 1;
+    g_origCalls++;
+    g_origRan = true;
+}
+
+// Records whether the original had already run at the moment of each read.
+static const uint8_t* g_a1Page; static const uint8_t* g_a4Page;
+static int g_readsA1BeforeOrig, g_readsA1AfterOrig, g_readsA4BeforeOrig, g_readsA4AfterOrig;
+static bool OrderedRead(const void* from, void* to, size_t n)
+{
+    const uint8_t* f = (const uint8_t*)from;
+    if (f >= g_a1Page && f < g_a1Page + 4096) { if (g_origRan) g_readsA1AfterOrig++; else g_readsA1BeforeOrig++; }
+    if (f >= g_a4Page && f < g_a4Page + 4096) { if (g_origRan) g_readsA4AfterOrig++; else g_readsA4BeforeOrig++; }
+    return hooks::GuardedRead(from, to, n);
+}
+
+static void TestDamageHookRecordsAndPassesThrough()
+{
+    FakeHit h = MakeFakeHit(26.195f, 0x169F59F7u, 0xC50B6FE0u);
+    hooks::DamageQueue q;
+    g_origCalls = 0; g_origRan = false; g_origFinal = 25.5f;
+    void* a5 = (void*)0x1111; void* a6 = (void*)0x2222;
+    hooks::RunDamageHook(q, hooks::GuardedRead, FakeOriginal, h.a1, h.victim, h.attacker, h.a4, a5, a6, 0xABCD1234u);
+
+    CHECK(g_origCalls == 1);                                   // the game's own function ran, once
+    CHECK(g_seen[0] == h.a1 && g_seen[1] == h.victim && g_seen[2] == h.attacker && g_seen[3] == h.a4);
+    CHECK(g_seen[4] == a5 && g_seen[5] == a6 && g_seen7 == 0xABCD1234u);   // all seven arguments untouched
+
+    hooks::DamageEvent ev[4] = {};
+    CHECK(q.Drain(ev, 4) == 1);
+    CHECK(ev[0].victim == (uint64_t)(uintptr_t)h.victim);
+    CHECK(ev[0].attacker == (uint64_t)(uintptr_t)h.attacker);
+    CHECK(ev[0].source == (uint64_t)(uintptr_t)h.attacker);
+    CHECK(ev[0].weapon == 0x169F59F7u && ev[0].hash2 == 0xC50B6FE0u);
+    CHECK(ev[0].inputDamage == 26.195f && ev[0].finalDamage == 25.5f);
+    CHECK(ev[0].flag9 == 1);
+    CHECK(ev[0].timeMs != 0);
+    CHECK(q.Drain(ev, 4) == 0);                                // drained means gone
+    CHECK(q.Dropped() == 0);
+    FreeFakeHit(h);
+}
+
+static void TestDamageHookReadsInputsBeforeTheOriginal()
+{
+    FakeHit h = MakeFakeHit(10.0f, 0x63F46DE6u, 1u);
+    hooks::DamageQueue q;
+    g_origCalls = 0; g_origRan = false; g_origFinal = 9.0f;
+    g_a1Page = h.a1; g_a4Page = h.a4;
+    g_readsA1BeforeOrig = g_readsA1AfterOrig = g_readsA4BeforeOrig = g_readsA4AfterOrig = 0;
+    hooks::RunDamageHook(q, OrderedRead, FakeOriginal, h.a1, h.victim, h.attacker, h.a4, nullptr, nullptr, 0);
+    CHECK(g_readsA1BeforeOrig >= 1 && g_readsA1AfterOrig == 0);   // the original can kill and free the victim: inputs first
+    CHECK(g_readsA4AfterOrig >= 1);                               // the result only exists after it ran
+    hooks::DamageEvent ev[2] = {};
+    CHECK(q.Drain(ev, 2) == 1 && ev[0].finalDamage == 9.0f);
+    FreeFakeHit(h);
+}
+
+static void TestDamageHookSurvivesUnreadableMemory()
+{
+    FakeHit h = MakeFakeHit(5.0f, 7u, 8u);
+    uint8_t* freed = AllocPage();
+    VirtualFree(freed, 0, MEM_RELEASE);                         // a pointer into memory that is gone
+    hooks::DamageQueue q;
+    g_origCalls = 0; g_origRan = false; g_origFinal = 4.0f;
+    hooks::RunDamageHook(q, hooks::GuardedRead, FakeOriginal, freed, h.victim, nullptr, h.a4, nullptr, nullptr, 0);
+    CHECK(g_origCalls == 1);                                    // the game's function still runs
+    hooks::DamageEvent ev[2] = {};
+    CHECK(q.Drain(ev, 2) == 1);
+    CHECK(ev[0].weapon == 0 && ev[0].inputDamage == 0.0f && ev[0].source == 0 && ev[0].attacker == 0);
+    CHECK(ev[0].finalDamage == 4.0f);                           // the readable part is still recorded
+    uint8_t out[4];
+    CHECK(!hooks::GuardedRead(freed, out, 4));                  // the real reader reports it instead of faulting
+    CHECK(!hooks::GuardedRead(nullptr, out, 4));
+    CHECK(hooks::GuardedRead(h.victim, out, 4));
+    FreeFakeHit(h);
+}
+
+static hooks::DamageEvent MakeEvent(uint64_t n)
+{
+    hooks::DamageEvent e = {};
+    e.victim = n * 3 + 1; e.attacker = n * 5 + 2; e.source = n * 7 + 3;
+    e.weapon = (uint32_t)n; e.hash2 = (uint32_t)(n * 11);
+    e.inputDamage = (float)n; e.finalDamage = (float)(n + 1);
+    e.flag9 = (uint8_t)(n & 0xFF); e.timeMs = n * 13 + 7;
+    return e;
+}
+
+static bool ValidEvent(const hooks::DamageEvent& e)             // every field derives from one number: a torn record fails
+{
+    uint64_t n = e.weapon;
+    hooks::DamageEvent want = MakeEvent(n);
+    return e.victim == want.victim && e.attacker == want.attacker && e.source == want.source && e.hash2 == want.hash2
+        && e.inputDamage == want.inputDamage && e.finalDamage == want.finalDamage && e.flag9 == want.flag9 && e.timeMs == want.timeMs;
+}
+
+static void TestDamageQueueOverflowAndOrder()
+{
+    hooks::DamageQueue q;
+    for (uint64_t n = 0; n < 300; n++) q.Push(MakeEvent(n));
+    std::vector<hooks::DamageEvent> ev(300);
+    int got = q.Drain(ev.data(), 300);
+    CHECK(got == 256);                                          // the last 256 are kept
+    CHECK(q.Dropped() == 44);                                   // the 44 overwritten ones are counted
+    bool ordered = true;
+    for (int i = 0; i < got; i++) ordered = ordered && ValidEvent(ev[i]) && ev[i].weapon == (uint32_t)(44 + i);
+    CHECK(ordered);                                             // oldest first
+
+    q.Push(MakeEvent(1000)); q.Push(MakeEvent(1001)); q.Push(MakeEvent(1002));
+    CHECK(q.Drain(ev.data(), 2) == 2 && ev[0].weapon == 1000 && ev[1].weapon == 1001);   // max respected
+    CHECK(q.Drain(ev.data(), 2) == 1 && ev[0].weapon == 1002);                          // the rest stays queued
+    CHECK(q.Dropped() == 44);
+}
+
+struct WriterArgs { hooks::DamageQueue* q; uint64_t base; };
+static DWORD WINAPI WriterThread(LPVOID p)
+{
+    WriterArgs* a = (WriterArgs*)p;
+    for (uint64_t i = 0; i < 5000; i++) a->q->Push(MakeEvent(a->base + i));
+    return 0;
+}
+
+static void TestDamageQueueManyWriters()
+{
+    hooks::DamageQueue q;
+    WriterArgs args[4] = { { &q, 0 }, { &q, 100000 }, { &q, 200000 }, { &q, 300000 } };
+    HANDLE th[4];
+    for (int i = 0; i < 4; i++) th[i] = CreateThread(nullptr, 0, WriterThread, &args[i], 0, nullptr);
+    uint64_t drained = 0; bool allValid = true;
+    std::vector<hooks::DamageEvent> ev(64);
+    for (;;)
+    {
+        int got = q.Drain(ev.data(), 64);
+        for (int i = 0; i < got; i++) allValid = allValid && ValidEvent(ev[i]);
+        drained += (uint64_t)got;
+        if (WaitForMultipleObjects(4, th, TRUE, 0) == WAIT_OBJECT_0) break;
+        if (got == 0) Sleep(0);
+    }
+    for (int i = 0; i < 4; i++) CloseHandle(th[i]);
+    for (;;)
+    {
+        int got = q.Drain(ev.data(), 64);
+        if (got == 0) break;
+        for (int i = 0; i < got; i++) allValid = allValid && ValidEvent(ev[i]);
+        drained += (uint64_t)got;
+    }
+    CHECK(allValid);                                            // no torn record was handed out
+    CHECK(drained + q.Dropped() == 20000);                      // every record was either read or counted as dropped
+}
+
+static void TestDamageHookCost()
+{
+    FakeHit h = MakeFakeHit(1.0f, 1u, 2u);
+    hooks::DamageQueue q;
+    g_origFinal = 1.0f;
+    LARGE_INTEGER f, a, b;
+    QueryPerformanceFrequency(&f);
+    QueryPerformanceCounter(&a);
+    const int calls = 20000;
+    for (int i = 0; i < calls; i++)
+        hooks::RunDamageHook(q, hooks::GuardedRead, FakeOriginal, h.a1, h.victim, h.attacker, h.a4, nullptr, nullptr, 0);
+    QueryPerformanceCounter(&b);
+    double us = (double)(b.QuadPart - a.QuadPart) * 1e6 / (double)f.QuadPart / calls;
+    if (us >= 20.0) std::printf("hooks test: damage hook took %.2f us per call\n", us);
+    CHECK(us < 20.0);
+    FreeFakeHit(h);
+}
 // The manifest entry for the bullet-damage function: the pattern has the shape the spec fixes, and, when the
 // decrypted module dump is at hand (RDR2_DUMP=<path to RDR2.bin>), it matches exactly once, at its RVA.
 static void TestPedBulletDamageManifest()
@@ -281,7 +463,12 @@ static void TestPedBulletDamageManifest()
 int main()
 {
     TestPedBulletDamageManifest();
-    TestPedBulletDamageStub();
+    TestDamageHookRecordsAndPassesThrough();
+    TestDamageHookReadsInputsBeforeTheOriginal();
+    TestDamageHookSurvivesUnreadableMemory();
+    TestDamageQueueOverflowAndOrder();
+    TestDamageQueueManyWriters();
+    TestDamageHookCost();
     TestParse();
     TestScan();
     TestBuild();
