@@ -121,10 +121,9 @@ namespace RDR2Coop.Mod
         // Only peds alive this tick: an address that left the pool would name someone else. Throws on a native fault.
         static Dictionary<ulong, int> HandleMap()
         {
-            var handles = new List<int>();
-            foreach (var ped in RDR2.World.GetAllPeds())
-                if (ped.Handle != 0) handles.Add(ped.Handle);
             int me = PLAYER.PLAYER_PED_ID();
+            // The pool list alone fails for long stretches (EntityScan's header), so ask the game for the peds near us too.
+            var handles = me != 0 ? EntityScan.Peds(new[] { Peds.Position(me) }, 80f) : new List<int>();
             if (me != 0) handles.Add(me);
             var map = new Dictionary<ulong, int>();
             foreach (int handle in handles)
