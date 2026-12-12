@@ -74,6 +74,22 @@ class LoaderHash(unittest.TestCase):
         write(self.root, "RDR2Coop.cpp", "int main() {\n  return 0;\n}\n// hooks\nnamespace hooks {}\n")
         self.assertNotEqual(self.base, sh.loader_hash(self.root))
 
+    def test_stray_files_are_ignored(self):
+        # Editor and build leftovers under third_party/minhook must not make a good loader look stale.
+        for rel in ("third_party/minhook/.DS_Store", "third_party/minhook/Thumbs.db",
+                    "third_party/minhook/src/hook.o", "third_party/minhook/src/__pycache__/x.pyc",
+                    "third_party/minhook/.hidden/a.c"):
+            os.makedirs(os.path.dirname(os.path.join(self.root, *rel.split("/"))), exist_ok=True)
+            write(self.root, rel, "junk\n")
+        self.assertEqual(self.base, sh.loader_hash(self.root))
+
+    def test_licence_and_cpp_files_count(self):
+        write(self.root, "third_party/minhook/LICENSE.txt", "licence\n")
+        with_licence = sh.loader_hash(self.root)
+        self.assertNotEqual(self.base, with_licence)
+        write(self.root, "third_party/minhook/src/extra.cpp", "int x;\n")
+        self.assertNotEqual(with_licence, sh.loader_hash(self.root))
+
     def test_missing_file_is_an_error(self):
         os.remove(os.path.join(self.root, "hooks.h"))
         with self.assertRaises(FileNotFoundError):

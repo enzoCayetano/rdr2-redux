@@ -142,6 +142,66 @@ static void TestInstall()
     hooks::Uninstall();
 }
 
+// Memory the way the game's module looks to the scanner: adjacent regions with different protections.
+static void TestScanMemory()
+{
+    const size_t page = 4096;
+    uint8_t* m = (uint8_t*)VirtualAlloc(nullptr, page * 4, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+    CHECK(m != nullptr);
+    if (!m) return;
+    hooks::Pattern p;
+    hooks::ParsePattern("A1 B2 C3 D4", p);
+    const uint8_t* out[4] = {};
+    DWORD old;
+
+    // A match across the boundary of two readable regions is found (and is the only one).
+    m[page - 2] = 0xA1; m[page - 1] = 0xB2; m[page] = 0xC3; m[page + 1] = 0xD4;
+    VirtualProtect(m, page, PAGE_READONLY, &old);                 // page 0 read-only, page 1 read-write: two regions
+    bool incomplete = true;
+    CHECK(hooks::ScanMemory(m, page * 2, p, out, 4, &incomplete) == 1 && out[0] == m + page - 2);
+    CHECK(!incomplete);
+
+    // The same bytes elsewhere make it two: a unique-looking pattern is not unique when a region hides one.
+    m[10] = 0xA1; m[11] = 0xB2; m[12] = 0xC3; m[13] = 0xD4;
+    VirtualProtect(m, page, PAGE_READWRITE, &old);
+    m[10] = 0xA1; m[11] = 0xB2; m[12] = 0xC3; m[13] = 0xD4;
+    VirtualProtect(m, page, PAGE_READONLY, &old);
+    CHECK(hooks::ScanMemory(m, page * 2, p, out, 4, &incomplete) == 2);
+
+    // An unreadable page is reported, never silently skipped.
+    VirtualProtect(m + page * 2, page, PAGE_NOACCESS, &old);
+    incomplete = false;
+    hooks::ScanMemory(m, page * 4, p, out, 4, &incomplete);
+    CHECK(incomplete);
+
+    // A guard page is not touched and does not crash the scan.
+    VirtualProtect(m + page * 3, page, PAGE_READWRITE | PAGE_GUARD, &old);
+    incomplete = false;
+    hooks::ScanMemory(m, page * 4, p, out, 4, &incomplete);
+    CHECK(incomplete);
+
+    // Memory that is not there at all is reported too.
+    incomplete = false;
+    CHECK(hooks::ScanMemory(m + page * 4, page, p, out, 4, &incomplete) == 0);
+    CHECK(incomplete);
+
+    VirtualFree(m, 0, MEM_RELEASE);
+}
+
+// An unsupported build installs nothing, and MinHook is never started for it.
+static void TestNoInitWhenBuildUnsupported()
+{
+    hooks::Spec spec = { "x", "90 90 90 90", 0, (void*)&Detour, (void**)&g_original };
+    hooks::Result res[1];
+    HMODULE self = GetModuleHandleW(nullptr);
+    hooks::Uninstall();
+    CHECK(hooks::Install(&spec, 1, false, self, res) == 0);
+    CHECK(res[0].status == hooks::Status::BuildMismatch);
+    CHECK(MH_Initialize() == MH_OK);   // it was not initialized by Install
+    CHECK(MH_Uninitialize() == MH_OK);
+    hooks::Uninstall();                // nothing installed: harmless
+}
+
 static void TestLines()
 {
     CHECK(hooks::BuildLine("1.0.1491.50", true) == "hooks: game build 1.0.1491.50 (supported)");
@@ -149,6 +209,7 @@ static void TestLines()
     CHECK(hooks::BuildLine("", false) == "hooks: game build unknown (not supported: all hooks off)");
     CHECK(std::string(hooks::StatusText(hooks::Status::PatternAmbiguous)) == "pattern matches more than once");
     CHECK(std::string(hooks::StatusText(hooks::Status::HookFailed)) == "MinHook failed");
+    CHECK(std::string(hooks::StatusText(hooks::Status::ScanIncomplete)) == "module not fully readable");
 }
 
 int main()
@@ -158,6 +219,8 @@ int main()
     TestBuild();
     TestResolveBuffer();
     TestInstall();
+    TestScanMemory();
+    TestNoInitWhenBuildUnsupported();
     TestLines();
     if (g_failed) { std::printf("hooks test: %d check(s) failed\n", g_failed); return 1; }
     std::printf("hooks test ok\n");
