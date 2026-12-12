@@ -101,6 +101,7 @@ namespace RDR2Coop.Mod
         readonly WorldBuffer _buffer;
         readonly Dictionary<ushort, Mirror> _mirrors = new Dictionary<ushort, Mirror>();
         long _hitLogMs, _deadLogMs;   // diagnostics (0.9.0): one line a second at most
+        static readonly List<HookHit> NoHooked = new List<HookHit>();   // an empty ledger's answer: never mutated
         readonly SpawnBudget _spawns = new SpawnBudget();   // new copies a frame: a busy town all at once
         const int KillWaitMs = 3000;  // a copy we killed stays down this long for the owner's game to catch up
         public static bool HitFeedback = true;   // [Visuals] HitFeedback: hit marker, local enemy flinch and confirmed kill cue
@@ -281,7 +282,9 @@ namespace RDR2Coop.Mod
                 }
                 else kv.Value.KnockoutLogged = false;
                 // The hook names every hit exactly when it's on; the polled drop then only backs the not-live path.
-                var hooked = HookHitLedger.Shared.Live ? HookHitLedger.Cap(HookHitLedger.Shared.Take(kv.Value.Ped, a => a == me), 8) : null;
+                var hooked = !HookHitLedger.Shared.Live ? null
+                    : HookHitLedger.Shared.Count == 0 ? NoHooked
+                    : HookHitLedger.Cap(HookHitLedger.Shared.Take(kv.Value.Ped, a => a == me), 8);
                 int damage = TakeDamage(kv.Value, me, out int bone, out int drop);
                 if (hooked == null)
                 {

@@ -172,6 +172,11 @@ namespace RDR2Coop.Net
             }
         }
 
+        public void Clear()
+        {
+            lock (_gate) _entries.Clear();
+        }
+
         // Removes and returns up to max oldest entries, as DamageEvents.Json prints them.
         public string Json(int max, ulong dropped)
         {

@@ -6,6 +6,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Threading;
 using RDR2Coop.Net;
 using RDR2.Native;
 
@@ -34,7 +35,8 @@ namespace RDR2Coop.Mod
 
         /// <summary>Read by the dev bridge; only ever touched on the script thread.</summary>
         public static DamageLog Log = new DamageLog();
-        public static ulong Dropped;
+        static long _dropped64;   // the dev bridge thread reads it while the script thread pumps
+        public static ulong Dropped => (ulong)Interlocked.Read(ref _dropped64);
 
         /// <summary>Drains the queue once. Never throws: a hook that stopped answering is just off.</summary>
         public static void Pump()
@@ -49,7 +51,7 @@ namespace RDR2Coop.Mod
                 if (n < 0) { Off(); return; }
 
                 ulong now = (ulong)Environment.TickCount64;
-                Dropped = _dropped();
+                Interlocked.Exchange(ref _dropped64, (long)_dropped());
                 HookHitLedger.Shared.Live = true;
                 if (n > 0)
                 {
@@ -79,6 +81,7 @@ namespace RDR2Coop.Mod
         {
             if (HookHitLedger.Shared.Live) HookHitLedger.Shared.Clear();
             HookHitLedger.Shared.Live = false;
+            Log.Clear();
         }
 
         public static string Query(int max)

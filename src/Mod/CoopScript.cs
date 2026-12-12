@@ -1959,6 +1959,7 @@ namespace RDR2Coop.Mod
         // so a burst of shots stays a burst. Also: our own copies of other players' peds are their games' hits.
         void SendHookedHits(byte id, int standIn, int bone, int meHandle, ICollection<int> also = null)
         {
+            if (HookHitLedger.Shared.Count == 0) return;
             var hooked = HookHitLedger.Cap(HookHitLedger.Shared.Take(standIn,
                 a => a != meHandle && (also == null || !also.Contains(a))), 8);
             if (hooked.Count == 0) return;
