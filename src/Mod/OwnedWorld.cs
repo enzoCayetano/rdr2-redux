@@ -49,6 +49,11 @@ namespace RDR2Coop.Mod
         readonly Dictionary<int, long> _partyCaptives = new Dictionary<int, long>();
         long _lastRestraintReject = -5000;
 
+        // Wagon looks: read at most once a second (each Read costs natives) and held until the next
+        // State packet takes them; a vehicle only needs its look to match again when it changes.
+        readonly VehicleLookGate _lookGate = new VehicleLookGate();
+        readonly List<VehicleLook> _pendingLooks = new List<VehicleLook>();
+
         public OwnedWorld(int hz) { _intervalMs = 1000 / Math.Max(1, hz); }
 
         /// <summary>Bubbles: what our mirrors of other games made (copies, their wagons, stand-in drivers, trains),
@@ -177,6 +182,7 @@ namespace RDR2Coop.Mod
             _sentPosture.Clear();
             foreach (int h in picked) _sentPosture[h] = (byHandle[h].Dead, byHandle[h].Ragdoll);
             var vehicles = pickedVehicles.Select(v => DescribeVehicle(v, now)).ToList();
+            if (_lookGate.Due(now)) CaptureVehicleLooks(pickedVehicles, vehicles);
             LastCandidates = candidates.Count; LastSentPeds = picked.Count; LastSentVehicles = pickedVehicles.Count;   // the dev bridge's /state
             if (now - _lastCountLogMs > 30000)
             {
@@ -273,6 +279,7 @@ namespace RDR2Coop.Mod
             _migratedTo.Clear();
             _impactBurst.Clear(); _sentPosture.Clear();
             _lethalHits.Clear();
+            _lookGate.Reset(); _pendingLooks.Clear();
         }
         // Names enRage gives our NPCs (nemeses, people met), for the partners'
         // name tags: every 3 s when they changed.
@@ -466,6 +473,29 @@ namespace RDR2Coop.Mod
             if (VEHICLE.IS_THIS_MODEL_A_BOAT(model)) s.Flags |= VehicleFlags.Boat;
             if (VehicleWreck.IsWrecked(ENTITY.IS_ENTITY_DEAD(v), s.HealthPct, VEHICLE.IS_VEHICLE_DRIVEABLE(v, false, false))) s.Flags |= VehicleFlags.Destroyed;
             return s;
+        }
+
+        // Same order as the snapshot's vehicles: a look carries the id its copy looks under. A wreck
+        // keeps no look worth matching.
+        void CaptureVehicleLooks(List<int> handles, List<VehicleState> states)
+        {
+            _pendingLooks.Clear();
+            for (int i = 0; i < handles.Count && i < states.Count && i < WorldSnapshot.MaxVehicles; i++)
+            {
+                if ((states[i].Flags & VehicleFlags.Destroyed) != 0) continue;
+                var look = VehicleLooks.Read(handles[i]);
+                look.Id = states[i].Id;
+                _pendingLooks.Add(look);
+            }
+        }
+
+        /// <summary>The looks read since the last State packet: each goes out once.</summary>
+        public void AddVehicleLooks(StateExtras x)
+        {
+            if (_pendingLooks.Count == 0) return;
+            int count = _pendingLooks.Count < WorldSnapshot.MaxVehicles ? _pendingLooks.Count : WorldSnapshot.MaxVehicles;
+            for (int i = 0; i < count; i++) x.VehicleLooks.Add(_pendingLooks[i]);
+            _pendingLooks.Clear();
         }
 
         // Trains near the players, as configuration + engine position + speed.

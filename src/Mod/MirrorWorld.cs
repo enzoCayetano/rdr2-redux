@@ -70,6 +70,8 @@ namespace RDR2Coop.Mod
             public int Blip;
             public bool Blipped;
             public bool Destroyed;
+            public int PropTries;
+            public long NextPropTryMs;
         }
 
         // How copy vehicles follow the owner's: "drive" (an AI driver chases
@@ -98,6 +100,8 @@ namespace RDR2Coop.Mod
         // Glide holds a copy within ~1 m; one more than this off for a second is blocked (rock, fence, its own team).
         const float VehicleBlockedGap = 5f;
         readonly Dictionary<ushort, MirrorVehicle> _vehicles = new Dictionary<ushort, MirrorVehicle>();
+        readonly VehicleLookBook _lookBook = new VehicleLookBook();
+        readonly Dictionary<ushort, VehicleLook> _wantedLooks = new Dictionary<ushort, VehicleLook>();
         readonly WorldBuffer _buffer;
         readonly Dictionary<ushort, Mirror> _mirrors = new Dictionary<ushort, Mirror>();
         long _hitLogMs, _deadLogMs;   // diagnostics (0.9.0): one line a second at most
@@ -715,6 +719,7 @@ namespace RDR2Coop.Mod
                 }
                 return;
             }
+            ApplyLook(v.Id, mv, now);
 
             // We drive the copy ourselves: leave it to us (the owner's wagon won't follow yet).
             if (VEHICLE.GET_PED_IN_VEHICLE_SEAT(mv.Veh, -1) == PLAYER.PLAYER_PED_ID()) return;
@@ -824,6 +829,23 @@ namespace RDR2Coop.Mod
             bool draft = (v.Flags & VehicleFlags.Draft) != 0;
             int driver = draft && now - mv.LastSpeedMs >= VehicleSteer.DriveEveryMs ? DriverFor(mv, copyDrives, now) : 0;
             VehicleSteer.Glide(mv.Veh, v.Model, target, current, CoopScript.ToGame(v.Velocity), v.Rotation.Z, onGround, draft, driver, ref mv.LastSpeedMs, now);
+        }
+
+        void ApplyLook(ushort id, MirrorVehicle mv, long now)
+        {
+            if (!_wantedLooks.TryGetValue(id, out var want)) return;
+            var plan = _lookBook.Plan(id, want);
+            if (!plan.SetLivery && !plan.SetTint && plan.ExtrasOn == 0 && plan.ExtrasOff == 0 && plan.PropSet == PropSetAction.None) return;
+            if (mv.PropTries > 0 && now < mv.NextPropTryMs) return;
+            bool done = VehicleLooks.Apply(mv.Veh, plan, want);
+            if (done) { _lookBook.Applied(id, want); mv.PropTries = 0; return; }
+            mv.PropTries++;
+            mv.NextPropTryMs = now + 1000;
+            if (mv.PropTries >= 5)
+            {
+                _lookBook.Applied(id, want);
+                CoopScript.Log($"vehicle look: cargo set for copy {id} did not load, left as is");
+            }
         }
 
         void LogStats(long now)
@@ -974,6 +996,7 @@ namespace RDR2Coop.Mod
         {
             if (_vehicles.TryGetValue(id, out var mv)) { Blips.Remove(ref mv.Blip); Peds.Delete(mv.StandIn); Peds.Delete(mv.Veh); }
             _vehicles.Remove(id);
+            _lookBook.Forget(id);
         }
 
         // For the state we broadcast (which copy we sit in) and for seating
@@ -1695,6 +1718,12 @@ namespace RDR2Coop.Mod
             _looks[id] = a;
         }
 
+        public void OnVehicleLooks(IList<VehicleLook> looks)
+        {
+            if (_wantedLooks.Count + looks.Count > 64) _wantedLooks.Clear();
+            foreach (var look in looks) _wantedLooks[look.Id] = look;
+        }
+
 
         static Dictionary<uint, string> _scriptNames;
         static readonly HashSet<uint> _ownersLogged = new HashSet<uint>();
@@ -1899,6 +1928,8 @@ namespace RDR2Coop.Mod
             _clerkFor.Clear();
             _taken.Clear();
             _looks.Clear();
+            _lookBook.Clear();
+            _wantedLooks.Clear();
             foreach (var kv in _sim) _link?.SendAction(_ownerId, ActionKind.Return, kv.Key);   // else the owner streams it never again
             _sim.Clear();   // the peds themselves become plain ambient here; the owner's stream re-adopts them
             _released.Clear();

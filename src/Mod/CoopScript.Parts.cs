@@ -45,6 +45,7 @@ namespace RDR2Coop.Mod
             AddRide(x, s, now);
             AddTask(x, now);
             AddEvents(x, me, s, now);
+            _owned?.AddVehicleLooks(x);
             return x;
         }
 
