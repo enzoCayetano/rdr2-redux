@@ -2,6 +2,7 @@
 // spec to an address, installing through MinHook, and the log lines. Runs offline in this process.
 #include <windows.h>
 #include <cstdio>
+#include <cstddef>
 #include <cstdlib>
 #include <cstring>
 #include <string>
@@ -354,6 +355,15 @@ static bool ValidEvent(const hooks::DamageEvent& e)             // every field d
         && e.inputDamage == want.inputDamage && e.finalDamage == want.finalDamage && e.flag9 == want.flag9 && e.timeMs == want.timeMs;
 }
 
+// The mod reads these records out of the loader's memory (src/Net/DamageEvents.cs DamageRecord): same layout.
+static void TestDamageEventLayout()
+{
+    CHECK(sizeof(hooks::DamageEvent) == 56);
+    CHECK(offsetof(hooks::DamageEvent, victim) == 0 && offsetof(hooks::DamageEvent, attacker) == 8 && offsetof(hooks::DamageEvent, source) == 16);
+    CHECK(offsetof(hooks::DamageEvent, weapon) == 24 && offsetof(hooks::DamageEvent, hash2) == 28);
+    CHECK(offsetof(hooks::DamageEvent, inputDamage) == 32 && offsetof(hooks::DamageEvent, finalDamage) == 36);
+    CHECK(offsetof(hooks::DamageEvent, flag9) == 40 && offsetof(hooks::DamageEvent, timeMs) == 48);
+}
 static void TestDamageQueueOverflowAndOrder()
 {
     hooks::DamageQueue q;
@@ -466,6 +476,7 @@ int main()
     TestDamageHookRecordsAndPassesThrough();
     TestDamageHookReadsInputsBeforeTheOriginal();
     TestDamageHookSurvivesUnreadableMemory();
+    TestDamageEventLayout();
     TestDamageQueueOverflowAndOrder();
     TestDamageQueueManyWriters();
     TestDamageHookCost();
