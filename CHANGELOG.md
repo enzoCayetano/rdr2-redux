@@ -4,6 +4,7 @@ Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
 ## Unreleased
+- Lassoing a partner now ropes them in their game: their player is held by the rope until you let go, 45 s pass, or you are 25 m apart. Hogtying a partner is not synced yet. No protocol change; older builds ignore it.
 - The guest's scenario block is now off by default, which stops a crash when a guest's mod reloads (a save load or Insert).
 - After a save load or a mod reload, a partner's old stand-in no longer stays behind in the world next to the new one.
 - Loading a save or reloading the mod while your pause menu is open lets partners' games run again the moment the old copy stops, instead of 3 s later.
