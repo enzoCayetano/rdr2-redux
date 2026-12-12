@@ -222,5 +222,20 @@ static class VehicleLookTests
         book.Applied(9, want);
         book.Clear();
         check(book.Plan(9, want).SetLivery, "look book: Clear forgets every vehicle");
+
+        // An extra that was not on the owner's vehicle at the last look and now is gets its first setting.
+        var late = VehicleLookDiff.Plan(true, Look(5, 0, 0, 1u, 1u, 0u), Look(5, 0, 0, 1u, 3u, 0u));
+        check(late.ExtrasOff == 2u && late.ExtrasOn == 0u, "look diff: an extra present only now and off is turned off");
+        var lateOn = VehicleLookDiff.Plan(true, Look(5, 0, 0, 1u, 1u, 0u), Look(5, 0, 0, 3u, 3u, 0u));
+        check(lateOn.ExtrasOn == 2u && lateOn.ExtrasOff == 0u, "look diff: an extra present only now and on is turned on");
+
+        // An unknown cargo read does not make the book forget the set the copy really has.
+        var cargo = new VehicleLookBook();
+        cargo.Applied(4, Look(4, 0, 0, 0u, 0u, 0xAAu));
+        cargo.Applied(4, Look(4, 0, 0, 0u, 0u, VehicleLook.PropSetUnknown));
+        check(cargo.Plan(4, Look(4, 0, 0, 0u, 0u, 0xAAu)).PropSet == PropSetAction.None, "look book: the same cargo after an unknown read is not rebuilt");
+        check(cargo.Plan(4, Look(4, 0, 0, 0u, 0u, 0xBBu)).PropSet == PropSetAction.Replace, "look book: another cargo after an unknown read replaces it");
+        cargo.Applied(5, Look(5, 0, 0, 0u, 0u, VehicleLook.PropSetUnknown));
+        check(cargo.Plan(5, Look(5, 0, 0, 0u, 0u, 0xAAu)).PropSet == PropSetAction.Replace, "look book: unknown with no history, a known cargo is set");
     }
 }
