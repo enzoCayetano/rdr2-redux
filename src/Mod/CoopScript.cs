@@ -164,6 +164,7 @@ namespace RDR2Coop.Mod
         readonly Campfires _campfires = new Campfires();
         readonly HorseStow _horseStow = new HorseStow();
         readonly TackleSync _tackle = new TackleSync();
+        readonly RopeSync _ropes = new RopeSync();
         readonly NpcEcho _npcEcho = new NpcEcho();   // testing (sync step 5.0)
         readonly TestBridge _testBridge = new TestBridge();
         readonly Echo _echo = new Echo();   // testing: our own state through a simulated link onto a copy beside us
@@ -621,6 +622,7 @@ namespace RDR2Coop.Mod
                     r.EventCount += extras.Events.Count;
                     if (extras.SelfId != 0) _netIdOfPlayer[from] = extras.SelfId;
                     _tackle.OnHeard(from, at);
+                    _ropes.OnHeard(from, at);
                     foreach (var part in extras.Parts)
                         if (part.Kind == PartKind.Task && part.Entity == extras.SelfId && part.Body != null
                             && part.Body.Length >= PartCodec.Size(PartKind.Task))
@@ -642,6 +644,8 @@ namespace RDR2Coop.Mod
                             r.Puppet?.HatEvent(e.Kind == SyncEventKind.PropOff, at);
                         else if (e.Kind >= SyncEventKind.GrappleStart && e.Kind <= SyncEventKind.Punch)
                             _tackle.OnEvent(from, e, s.TimeMs, _link, r.Puppet, PLAYER.PLAYER_PED_ID(), TackleBlocked, at);
+                        else if (e.Kind == SyncEventKind.RopeStart || e.Kind == SyncEventKind.RopeEnd)
+                            _ropes.OnEvent(from, e, s.TimeMs, _link, r.Puppet, PLAYER.PLAYER_PED_ID(), TackleBlocked, at);
                     }
                 }
             };
@@ -803,6 +807,7 @@ namespace RDR2Coop.Mod
             _campfires.Clear();
             _horseStow.Clear();
             _tackle.Clear();
+            _ropes.Clear();
             _law.Clear();
             _disguise.Disable();
             _support.Clear();
@@ -985,6 +990,7 @@ namespace RDR2Coop.Mod
             _campfires.OnRoster(ids);
             _horseStow.OnRoster(ids);
             _tackle.OnRoster(ids);
+            _ropes.OnRoster(ids);
             string who = string.Join(", ", _link.Roster.Select(e => e.Name + (e.Role == PlayerRole.Host ? " (host)" : "")));
             if (!PosseHudSettings.On) Note("Co-op: " + who);
             Log("roster: " + who);
@@ -1629,6 +1635,7 @@ namespace RDR2Coop.Mod
             _campfires.Tick(_link, me, id => _remotes.TryGetValue(id, out var x) && x.HasLast ? x.Last : (PlayerState?)null, now);
             _horseStow.Tick(_link, puppets, now);
             _tackle.Tick(_link, me.Handle, puppets, _myNetId, NetIdOfPlayer, TackleBlocked, now);
+            _ropes.Tick(_link, me.Handle, puppets, _myNetId, NetIdOfPlayer, TackleBlocked, now);
 
             Trace("tick: party");
             // The ready check first: its Y/N answers and its "brought to the host" come before the party's own prompt.
@@ -2362,6 +2369,7 @@ namespace RDR2Coop.Mod
             _campfires.Clear();
             _horseStow.Clear();
             _tackle.Clear();
+            _ropes.Clear();
             Melee.Clear();         // nor with their melee defence lowered
             _support.Clear();
             _posseTravel.Clear();

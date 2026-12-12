@@ -453,6 +453,8 @@ namespace RDR2Coop.Mod
              .Key("tackle").Obj().Key("grapplesStarted").Num(_tackle.GrapplesStarted).Key("grapplesEnded").Num(_tackle.GrapplesEnded)
                  .Key("grapplesFromPart").Num(_tackle.GrapplesFromPart).Key("regrabs").Num(_tackle.Regrabs).Key("punchesSent").Num(_tackle.PunchesSent)
                  .Key("punchesHeard").Num(_tackle.PunchesHeard).Key("punchesStale").Num(_tackle.PunchesStale).End()
+             .Key("ropes").Obj().Key("started").Num(_ropes.Started).Key("ended").Num(_ropes.Ended)
+                 .Key("taken").Num(_ropes.Taken).Key("refused").Num(_ropes.Refused).End()
              .Key("downedMs").Num(_echo.DownedMs).Key("downedHeldMs").Num(_echo.DownedHeldMs)
              .Key("bufferMs").Num(_echo.BufferMs)
              .Key("sends").Num(_echo.Sends).Key("arrivals").Num(_echo.Arrivals).Key("inFlight").Num(_echo.InFlight)
