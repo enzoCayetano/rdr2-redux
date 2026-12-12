@@ -9,6 +9,11 @@
 - Only the integration worktree runs `python tools/ingame.py deploy`. Feature worktrees build and
   test, then merge into it.
 
+## Git remotes
+
+- Push only to `origin` (enzoCayetano/rdr2-redux). Always pass `--repo enzoCayetano/rdr2-redux --base main` to `gh pr`. Never open a PR against Erekle2909 or BigCheeseThe3st.
+- Finished work goes to `main` by PR and squash merge. The integration worktree pulls `main` before each deploy.
+
 ## Wire
 
 - `PlayerState` never gains another trailing field: the parts and events blocks start right after `ActState`, and a new trailing field would be read as a block marker. New data goes in a block.

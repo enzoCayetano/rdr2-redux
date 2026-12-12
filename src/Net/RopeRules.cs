@@ -13,10 +13,14 @@ namespace RDR2Coop.Net
         public const int SilenceMs = 15000;      // nothing heard from the thrower at all
         public const long MaxHoldMs = 45000;     // a rope on a player always lets go after this
         public const float MaxGap = 25f;         // ... or once the two are this far apart
+        public const long MaxHogtieMs = 20000;   // a hogtie takes all control, so it lets go sooner than a rope
 
         /// <summary>A hold ran out of time or out of rope.</summary>
         public static bool Expired(float gap, long heldMs)
             => heldMs >= MaxHoldMs || float.IsNaN(gap) || float.IsInfinity(gap) || gap > MaxGap;
+
+        /// <summary>A hogtie ran out of time, or the clock ran backwards.</summary>
+        public static bool HogtieExpired(long heldMs) => heldMs < 0 || heldMs >= MaxHogtieMs;
 
         /// <summary>Whether we take a partner's rope: free, not blocked and within a throw.</summary>
         public static bool CanAccept(bool downOrDead, bool mountedOrVeh, bool blocked, float gap)

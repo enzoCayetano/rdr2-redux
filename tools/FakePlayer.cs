@@ -630,7 +630,7 @@ static class FakePlayer
         // "grapple noend": the end event is left out, so your game ends when the Task part stops naming you.
         // "grapple victim": never grabs; stands 1.2 m from you and prints the grapples and punches your game sends.
         // "grapple rope": the same timeline with RopeStart and RopeEnd(Release) instead, to test a partner's lasso on you.
-        var grapple = mode == "grapple" ? new GrappleMode { NoStart = args.Contains("nostart"), NoEnd = args.Contains("noend"), Victim = args.Contains("victim"), Rope = args.Contains("rope") } : null;
+        var grapple = mode == "grapple" ? new GrappleMode { NoStart = args.Contains("nostart"), NoEnd = args.Contains("noend"), Victim = args.Contains("victim"), Rope = args.Contains("rope"), Hogtie = args.Contains("hogtie") } : null;
         long lastFfShot = -1; byte ffShots = 0; Vec3? ffAt = null;
         long pausedAt = -1, lastPauseEnd = -30000;
         bool justResumed = false;
@@ -1965,13 +1965,13 @@ static class ShopMode
 // you, the Task part naming you for 6 s, then GrappleEnd(Release).
 sealed class GrappleMode
 {
-    public bool NoStart, NoEnd, Victim, Rope;
+    public bool NoStart, NoEnd, Victim, Rope, Hogtie;   // Hogtie (with Rope): RopeEnd(Hogtied) 3 s in, RopeEnd(Release) 9 s in
     public ushort Self => _self;
     readonly NetEntities _ids = new NetEntities();
     ushort _self;
     byte _session;
     uint _seq;
-    long _nextStart = -1, _endAt = -1;
+    long _nextStart = -1, _endAt = -1, _tieAt = -1;
     const uint Style = 0xCE44C7EA;   // the front grab, as the probe read it
 
     public StateExtras Extras(byte myId, ushort you, PlayerState s, long now)
@@ -1983,13 +1983,20 @@ sealed class GrappleMode
         if (_endAt < 0 && now >= _nextStart)
         {
             _session = (byte)(_session == 255 ? 1 : _session + 1);
-            _endAt = now + 6000;
+            _endAt = now + (Rope && Hogtie ? 9000 : 6000);
+            _tieAt = Rope && Hogtie ? now + 3000 : -1;
             if (!NoStart && Rope)
                 Add(x, new SyncEvent { Kind = SyncEventKind.RopeStart, Entity = _self, Target = you, Session = _session, TimeMs = (int)now });
             else if (!NoStart)
                 Add(x, new SyncEvent { Kind = SyncEventKind.GrappleStart, Entity = _self, Target = you, Session = _session, Style = Style,
                                        Origin = s.Position, Heading = s.Heading, TimeMs = (int)now });
             Console.WriteLine($"{DateTime.Now:HH:mm:ss} grapple: {_session} started" + (NoStart ? " (no start event: the Task part only)" : ""));
+        }
+        if (_tieAt >= 0 && now >= _tieAt)
+        {
+            _tieAt = -1;
+            Add(x, new SyncEvent { Kind = SyncEventKind.RopeEnd, Entity = _self, Session = _session, Rope = RopeOutcome.Hogtied, TimeMs = (int)now });
+            Console.WriteLine($"{DateTime.Now:HH:mm:ss} grapple: {_session} hogtied");
         }
         else if (_endAt >= 0 && now >= _endAt)
         {
