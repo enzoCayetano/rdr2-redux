@@ -104,6 +104,48 @@ static class ExtrasTests
             "extras: a part of an unknown layout ends the read, keeping what came before");
         check(v2 != null && v2.State.Seq == 7, "extras: the state still arrives with a newer block");
 
+        // A non-finite origin is refused: every part is origin + steps, so one NaN reaches the game as a NaN position.
+        // The reader keeps the acks and drops the parts; the writer sends no parts block at all.
+        var badOrigins = new[] { new Vec3(float.NaN, 0f, 0f), new Vec3(0f, float.PositiveInfinity, 0f), new Vec3(0f, 0f, float.NegativeInfinity) };
+        foreach (var bad in badOrigins)
+        {
+            var acks = new System.Collections.Generic.List<AckEntry> { new AckEntry { Peer = 2, Seq = 9 } };
+            var bms = new System.IO.MemoryStream();
+            var bbw = new System.IO.BinaryWriter(bms);
+            bbw.Write((ushort)0x1001);
+            var bhead = new byte[PartsPacket.HeaderSize];
+            PartsPacket.WriteHeader(bhead, 0, acks, bad);
+            bbw.Write(bhead);
+            bbw.Write((ushort)0x1001); bbw.Write((byte)PartKind.Transform); bbw.Write((byte)1); bbw.Write(MakeTransform(origin, 90f));
+            var bbody = bms.ToArray();
+            var bblock = new byte[StateExtrasCodec.BlockHead + bbody.Length];
+            bblock[0] = StateExtrasCodec.Marker; bblock[1] = StateExtrasCodec.TypeParts;
+            bblock[2] = (byte)bbody.Length; bblock[3] = (byte)(bbody.Length >> 8);
+            Buffer.BlockCopy(bbody, 0, bblock, StateExtrasCodec.BlockHead, bbody.Length);
+            var badPacket = new byte[plain.Length + bblock.Length];
+            Buffer.BlockCopy(plain, 0, badPacket, 0, plain.Length);
+            Buffer.BlockCopy(bblock, 0, badPacket, plain.Length, bblock.Length);
+            var readBad = Protocol.Read(badPacket, badPacket.Length);
+            check(readBad != null && readBad.State.Seq == 7, "origin: the state still arrives with a non-finite origin");
+            check(readBad != null && readBad.Extras != null && readBad.Extras.Parts.Count == 0,
+                "origin: no parts are taken from a block whose origin is " + bad.X + "," + bad.Y + "," + bad.Z);
+            check(readBad != null && readBad.Extras != null && readBad.Extras.Acks.Count == 1 && readBad.Extras.Acks[0].Seq == 9,
+                "origin: the acks still arrive");
+
+            var sent = new StateExtras { SelfId = 0x1001, Origin = bad };
+            sent.Acks.Add(new AckEntry { Peer = 2, Seq = 9 });
+            AddPart(sent, 0x1001, PartKind.Transform, MakeTransform(origin, 90f));
+            var wire = Protocol.Read(Protocol.State(s, sent), Protocol.State(s, sent).Length);
+            check(wire != null && wire.State.Seq == 7 && wire.Extras == null,
+                "origin: the writer sends no parts block for a non-finite origin");
+        }
+        var okOrigin = new StateExtras { SelfId = 0x1001, Origin = origin };
+        AddPart(okOrigin, 0x1001, PartKind.Transform, MakeTransform(origin, 90f));
+        var okWire = Protocol.Read(Protocol.State(s, okOrigin), Protocol.State(s, okOrigin).Length);
+        check(okWire != null && okWire.Extras != null && okWire.Extras.Parts.Count == 1
+              && okWire.Extras.Origin.X == origin.X && okWire.Extras.Origin.Y == origin.Y && okWire.Extras.Origin.Z == origin.Z,
+            "origin: a finite origin round trips unchanged");
+
         // Parts go out on change, and again on their heartbeat.
         var cache = new PartCache();
         var hp = MakeHealth(80, false);

@@ -4,6 +4,8 @@ Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
 ## Unreleased
+- A flood of forged packets no longer stops a public server from taking new players, and up to four players behind one internet address join without delay (the server now allows 80 join requests per 10 s per address instead of 20). No protocol change.
+- A partner's broken position for one frame (a loading screen or teleport) no longer makes their stand-in vanish or fault in your game. No protocol change.
 - Lassoing a partner now ropes them in their game: their player is held by the rope until you let go, 45 s pass, or you are 25 m apart. Hogtying a partner is not synced yet. No protocol change; older builds ignore it.
 - The guest's scenario block is now off by default, which stops a crash when a guest's mod reloads (a save load or Insert).
 - After a save load or a mod reload, a partner's old stand-in no longer stays behind in the world next to the new one.

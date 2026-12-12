@@ -54,6 +54,7 @@ namespace RDR2Coop.Net
 
         public static byte[] PartsBlock(StateExtras x)
         {
+            if (!IsFinite(x.Origin)) return null;
             if (x.Parts.Count == 0 && x.Acks.Count == 0) return null;
             using (var ms = new MemoryStream(64))
             using (var w = new BinaryWriter(ms))
@@ -72,6 +73,17 @@ namespace RDR2Coop.Net
                 }
                 return ms.ToArray();
             }
+        }
+
+        /// <summary>
+        /// Every part's position is origin + steps * 0.02, so a NaN or infinite origin would reach the
+        /// game as a NaN position: no such block is written, and one read is refused.
+        /// </summary>
+        static bool IsFinite(Vec3 v)
+        {
+            return !float.IsNaN(v.X) && !float.IsInfinity(v.X)
+                && !float.IsNaN(v.Y) && !float.IsInfinity(v.Y)
+                && !float.IsNaN(v.Z) && !float.IsInfinity(v.Z);
         }
 
         public static byte[] EventsBlock(StateExtras x)
@@ -142,7 +154,9 @@ namespace RDR2Coop.Net
             at = 2;
             int acks = PartsPacket.ReadAckCount(body, at);
             for (int i = 0; i < acks; i++) x.Acks.Add(PartsPacket.ReadAck(body, at, i));
-            x.Origin = PartsPacket.ReadOrigin(body, at);
+            var origin = PartsPacket.ReadOrigin(body, at);
+            if (!IsFinite(origin)) return;
+            x.Origin = origin;
             at += PartsPacket.HeaderSize;
             while (at < body.Length)
             {

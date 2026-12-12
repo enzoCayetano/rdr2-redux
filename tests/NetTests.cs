@@ -209,6 +209,8 @@ static partial class NetTests
         Run("relay: 4-player stale-slot rebind, lost-host name check, and keepalive roster self-heal", RelayFourPlayerStaleRebind);
         Run("relay: a NAT rebind replaces the old seat (same id and role, no ghost); same-name players on one network still get in", RelayNatRebind);
         Run("relay: a Hello flood keeps one source's times and the whole rate table bounded", RelayHelloFlood);
+        Run("relay: full rate and login tables still admit a new player; the oldest login goes first", RelayFullTablesAdmitNewPlayer);
+        Run("relay: four players behind one address are all answered; the limit is 80 Hellos per 10 s per address", RelayOneAddressFourPlayers);
         Run("relay: each player's packets are capped at 1000/s, burst 2000", RelayRateLimit);
         Run("connect help: refusals and drops say what to do", ConnectHelpTexts);
         Run("hidden people: gone ones forgotten, far ones let go, near ones kept", HiddenPeopleFates);
@@ -318,6 +320,8 @@ static partial class NetTests
         Run("companion end notice: round trip, an empty text", CompanionEndNotice);
         // The same server tests against relay.py and the server built into the mod.
         foreach (bool builtIn in new[] { false, true })
+        {
+            if (!builtIn && Python == null) { Run("relay.py: Python 3 is needed to test it", () => Check(false, NoPython)); continue; }
             using (var server = RelayServer.Start(builtIn))
             {
                 string s = builtIn ? "built-in server" : "relay.py";
@@ -332,6 +336,7 @@ static partial class NetTests
                 Run(s + ": host leaves, a guest becomes host", () => ServerHandover(server.Port));
                 Run(s + ": a game whose tick stalls 12 s keeps its seat, id and host role; its backlog stays small", () => ServerPause(server.Port));
             }
+        }
 
         Console.WriteLine($"{_passed} passed, {_failed} failed");
         return _failed == 0 ? 0 : 1;
@@ -4946,12 +4951,72 @@ static partial class NetTests
         var flood = System.Net.IPAddress.Parse("10.1.1.1");
         var from = new System.Net.IPEndPoint(flood, 5001);
         for (int i = 0; i < 10000; i++) r.Handle(Protocol.Hello("x", false), from);
-        Check(r.HelloTimesFor(flood) <= 20, "one source keeps at most its 20 Hello times: " + r.HelloTimesFor(flood));
+        Check(r.HelloTimesFor(flood) <= 80, "one source keeps at most its 80 Hello times: " + r.HelloTimesFor(flood));
         t = 10.01;
         Check(r.Handle(Protocol.Hello("x", false), from).Count > 0, "after the window a blocked source is answered again");
         for (int i = 0; i < 5000; i++)
             r.Handle(Protocol.Hello("y", false), new System.Net.IPEndPoint(System.Net.IPAddress.Parse($"10.2.{i / 250}.{i % 250 + 1}"), 6000));
         Check(r.HelloSenders <= Relay.MaxHelloIps, "the rate table never passes its cap: " + r.HelloSenders);
+    }
+
+    static void RelayFullTablesAdmitNewPlayer()
+    {
+        double t = 0;
+        var r = new Relay("pw", () => t, m => { });
+        // 5000 forged sources fill the rate table (4096) and the half-open logins (256).
+        for (int i = 0; i < 5000; i++)
+        {
+            t += 0.001;
+            r.Handle(Protocol.Hello("x", false), Addr($"10.4.{i / 250}.{i % 250 + 1}", 7000));
+        }
+        Check(r.HelloSenders <= Relay.MaxHelloIps, "the rate table never passes its cap: " + r.HelloSenders);
+        var real = Addr("1.1.1.1", 5000);
+        t += 0.001;
+        var challenge = First(r.Handle(Protocol.Hello("Real", false), real), PacketType.Challenge, real);
+        Check(challenge != null, "a real new player still gets a Challenge while both tables are full");
+        if (challenge != null)
+        {
+            var welcome = First(r.Handle(Protocol.Auth(challenge.Nonce, "pw"), real), PacketType.Welcome, real);
+            Check(welcome != null && r.PlayerCount == 1, "and joins");
+        }
+        Check(r.HelloSenders <= Relay.MaxHelloIps, "still capped after the join: " + r.HelloSenders);
+
+        // Eviction order: 255 forged logins, the real one, then 100 more forged: the oldest forged ones go, not the real one.
+        // This part passes before the change too (nothing is evicted) and guards against a newest-first eviction.
+        t = 0;
+        r = new Relay("pw", () => t, m => { });
+        for (int i = 0; i < 255; i++) { t += 0.001; r.Handle(Protocol.Hello("x", false), Addr($"10.5.0.{i + 1}", 7000)); }
+        t += 0.001;
+        challenge = First(r.Handle(Protocol.Hello("Real", false), real), PacketType.Challenge, real);
+        Check(challenge != null, "the 256th login is taken");
+        for (int i = 0; i < 100; i++) { t += 0.001; r.Handle(Protocol.Hello("x", false), Addr($"10.6.0.{i + 1}", 7000)); }
+        if (challenge != null)
+            Check(First(r.Handle(Protocol.Auth(challenge.Nonce, "pw"), real), PacketType.Welcome, real) != null,
+                "100 forged Hellos behind it did not evict the real login");
+    }
+
+    static void RelayOneAddressFourPlayers()
+    {
+        double t = 0;
+        var r = new Relay("pw", () => t, m => { });
+        // One Hello a second each is what four players in one house send: 40 in 10 s must all get a Challenge.
+        int answered = 0;
+        for (int i = 0; i < 40; i++)
+        {
+            t += 0.25;
+            var from = Addr("5.5.5.5", 5000 + i % 4);
+            if (First(r.Handle(Protocol.Hello("P" + i % 4, false), from), PacketType.Challenge, from) != null) answered++;
+        }
+        Check(answered == 40, "40 Hellos in 10 s from four players behind one address are all answered: " + answered);
+
+        r = new Relay("pw", () => t, m => { });
+        answered = 0;
+        for (int p = 0; p < 100; p++)
+        {
+            var from = Addr("4.4.4.4", 6000 + p);
+            if (First(r.Handle(Protocol.Hello("spam", false), from), PacketType.Challenge, from) != null) answered++;
+        }
+        Check(answered == 80, "20 * MaxPlayers Hellos per 10 s per address, for every address: " + answered);
     }
 
     static void RelayRateLimit()
@@ -5324,19 +5389,21 @@ static partial class NetTests
         Check(doors.Count == Doors.MaxLines, "line count capped: " + doors.Count);
     }
 
-    // python3 where it exists; Windows usually only has python (python3 there may be the Store stub).
-    static readonly string Python = PythonCommand();
-    static string PythonCommand()
+    // The first interpreter that exits 0 and prints 3: python3, python, then the py launcher. A normal Windows install
+    // often has only py: python3 and python there can be the Store stub, which exits 9009.
+    const string NoPython = "no Python 3 found (tried python3, python, py -3)";
+    static readonly (string exe, string args)? Python = PythonCommand();
+    static (string exe, string args)? PythonCommand()
     {
-        foreach (var exe in new[] { "python3", "python" })
+        foreach (var (exe, prefix) in new[] { ("python3", ""), ("python", ""), ("py", "-3 ") })
             try
             {
-                using (var p = Process.Start(new ProcessStartInfo(exe, "-c \"import sys; print(sys.version_info[0])\"")
+                using (var p = Process.Start(new ProcessStartInfo(exe, prefix + "-c \"import sys; print(sys.version_info[0])\"")
                     { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true }))
-                    if (p.WaitForExit(5000) && p.ExitCode == 0 && p.StandardOutput.ReadToEnd().Trim() == "3") return exe;
+                    if (p.WaitForExit(5000) && p.ExitCode == 0 && p.StandardOutput.ReadToEnd().Trim() == "3") return (exe, prefix);
             }
             catch (Exception) { }
-        return "python3";
+        return null;
     }
 
     sealed class RelayServer : IDisposable
@@ -5350,7 +5417,7 @@ static partial class NetTests
             if (port == 0) port = new Random().Next(28000, 29000);
             var s = new RelayServer { Port = port, _builtIn = builtIn };
             if (builtIn) { s._host = new RelayHost(port, "pw", _ => { }); s.Port = s._host.Port; return s; }
-            var psi = new ProcessStartInfo(Python, $"-u server/relay.py --port {port} --password pw")
+            var psi = new ProcessStartInfo(Python.Value.exe, $"{Python.Value.args}-u server/relay.py --port {port} --password pw")
                 { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
             s._p = Process.Start(psi);
             s._p.StandardOutput.ReadLine();   // "relay on udp/..."
