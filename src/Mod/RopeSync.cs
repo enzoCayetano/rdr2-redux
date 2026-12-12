@@ -31,7 +31,8 @@ namespace RDR2Coop.Mod
         byte _tiedFrom;               // the partner whose hogtie holds us (0: none)
         byte _tiedSession;
         long _tiedSince, _tiedRetryAt;
-        bool _tiedReleased;           // freed once already: the retry at _tiedRetryAt finishes it
+        bool _tiedReleased;           // freed once already: the retries at _tiedRetryAt finish it
+        int _tiedRetries;
 
         ushort _myNetId;
 
@@ -77,7 +78,8 @@ namespace RDR2Coop.Mod
             {
                 // The rope drops from a tied target, so its lasso target says nothing: only a cut-free or the cap ends this.
                 if (!exists) EndLead(link, RopeOutcome.Abort, now);
-                else if (!PED.IS_PED_HOGTIED(puppet.Handle) || RopeRules.HogtieExpired(now - _tiedAt)) EndLead(link, RopeOutcome.Release, now);
+                else if (ENTITY.IS_ENTITY_DEAD(me) || !PED.IS_PED_HOGTIED(puppet.Handle)
+                    || RopeRules.HogtieExpired(now - _tiedAt)) EndLead(link, RopeOutcome.Release, now);
                 return;
             }
             if (!exists)
@@ -161,6 +163,7 @@ namespace RDR2Coop.Mod
                 // A hogtie ends in RopeEnd(Hogtied); any other end on that session cuts it short.
                 if (_tiedFrom == from && _tiedSession == e.Session && e.Rope != RopeOutcome.Hogtied)
                 {
+                    if (_tiedReleased) return;   // the same end again: one release is enough
                     ReleaseTied(me, now);
                     CoopScript.Log($"rope: {link.NameOf(from)} ended our hogtie (rope {e.Session}: {e.Rope})");
                     return;
@@ -213,11 +216,21 @@ namespace RDR2Coop.Mod
             _tiedReleased = true;
         }
 
+        /// <summary>Free ourselves even from a partner's carry: FreeOnGround skips while a carry is in progress.</summary>
+        void ForceFree(int me)
+        {
+            Peds.FreeOnGround(me);
+            if (!PED.IS_PED_HOGTIED(me)) return;
+            TASK.CLEAR_PED_TASKS_IMMEDIATELY(me, false, true);
+            TASK.UNHOGTIE_PED(me, 0, 0, null, null, 0f);
+        }
+
         void ClearTied()
         {
             _tiedFrom = 0;
             _tiedSession = 0;
             _tiedReleased = false;
+            _tiedRetries = 0;
         }
 
         void SendEnd(byte session, RopeOutcome outcome, long now)
@@ -255,9 +268,12 @@ namespace RDR2Coop.Mod
             if (_tiedFrom == 0) return;
             if (_tiedReleased)
             {
+                if (!PED.IS_PED_HOGTIED(me) || _tiedRetries >= 6) { ClearTied(); return; }
                 if (now < _tiedRetryAt) return;
-                if (PED.IS_PED_HOGTIED(me)) Peds.FreeOnGround(me);
-                ClearTied();
+                _tiedRetries++;
+                if (_tiedRetries >= 6) ForceFree(me);   // the last try ignores the carrier's hold
+                else Peds.FreeOnGround(me);
+                _tiedRetryAt = now + 1500;
                 return;
             }
             string why = RopeRules.HogtieExpired(now - _tiedSince) ? "time"
@@ -273,18 +289,14 @@ namespace RDR2Coop.Mod
         public void OnRoster(IEnumerable<byte> ids)
         {
             var keep = new HashSet<byte>(ids);
+            if (_tiedFrom != 0 && !keep.Contains(_tiedFrom)) { ForceFree(PLAYER.PLAYER_PED_ID()); ClearTied(); }
+            if (_lead.Holding && !keep.Contains(_lead.Victim)) { _lead.Finish(); _tiedLead = false; }
             var gone = _victims.Keys.Concat(_since.Keys).Concat(_heardMs.Keys).Where(k => !keep.Contains(k)).Distinct().ToList();
             foreach (byte id in gone)
             {
                 _victims.Remove(id);
                 _since.Remove(id);
                 _heardMs.Remove(id);
-                if (_lead.Holding && _lead.Victim == id) { _lead.Finish(); _tiedLead = false; }
-                if (_tiedFrom == id)
-                {
-                    Peds.FreeOnGround(PLAYER.PLAYER_PED_ID());
-                    ClearTied();
-                }
                 if (_heldBy != id) continue;
                 _heldBy = 0;
                 if (_heldActor != 0 && Peds.Exists(_heldActor)) TASK.CLEAR_PED_TASKS(_heldActor, false, false);
@@ -294,7 +306,7 @@ namespace RDR2Coop.Mod
 
         public void Clear()
         {
-            if (_tiedFrom != 0) Peds.FreeOnGround(PLAYER.PLAYER_PED_ID());
+            if (_tiedFrom != 0) ForceFree(PLAYER.PLAYER_PED_ID());
             ClearTied();
             _tiedLead = false;
             _victims.Clear();
