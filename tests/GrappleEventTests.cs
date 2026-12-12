@@ -46,8 +46,8 @@ static class GrappleEventTests
         check(!SyncEventCodec.TryRead(Cut(b, 13), out _), "grapple event: a short Punch is refused");
 
         b = SyncEventCodec.Write(punch);
-        b[0] = (byte)SyncEventKind.Punch + 1;
-        check(!SyncEventCodec.TryRead(b, out _), "grapple event: a kind past Punch is refused");
+        b[0] = (byte)SyncEventKind.RopeEnd + 1;
+        check(!SyncEventCodec.TryRead(b, out _), "grapple event: a kind past RopeEnd is refused");
 
         // The step 3 kinds read the same as before.
         var draw = new SyncEvent { Kind = SyncEventKind.Draw, Entity = 0x1001, Weapon = 0xA84762EC };
