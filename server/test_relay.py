@@ -325,6 +325,33 @@ class RelayTest(unittest.TestCase):
             sent += 1 if self.r.handle(state, a) else 0
         self.assertLessEqual(sent, 3100, "a 20000/s flood is cut to about the burst plus a second's rate")
 
+    def test_leave_logs_peak_rate(self):
+        lines = []
+        r = R.Relay("pw", clock=self.clock, log=lines.append)
+        a, b = ("1.1.1.1", 1), ("2.2.2.2", 2)
+        for name, addr in (("A", a), ("B", b)):
+            out = r.handle(hello(name), addr)
+            r.handle(auth(out[0][0][7:]), addr)
+
+        def send(t, size):
+            self.clock.t = t
+            r.handle(R.header(R.STATE, 1, R.BROADCAST) + bytes(size - 7), a)
+
+        for i in range(50):
+            send(1000.0 + i * 0.01, 100)
+        for i in range(200):
+            send(1001.0 + i * 0.004, 1000)
+        for i in range(50):
+            send(1002.0 + i * 0.01, 100)
+        send(1001.5, 100)   # a clock that steps back into the peak second: a bucket of its own, the peak stays 200
+        self.clock.t = 1002.6
+        r.handle(R.header(R.BYE, 0, 0), a)
+        self.assertIn("A (id 1) left (301 packets in 2 s, peak 200 packets/s, 195 KB/s)", lines)
+
+        self.clock.t = 1030.0   # B never sent anything
+        r.expire()
+        self.assertIn("B (id 2) timed out (0 packets in 30 s, peak 0 packets/s, 0 KB/s)", lines)
+
     def test_hello_flood_keeps_one_list_and_the_table_bounded(self):
         flood = ("10.1.1.1", 5001)
         for _ in range(10000):

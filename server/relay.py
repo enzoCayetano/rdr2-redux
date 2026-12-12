@@ -103,6 +103,27 @@ class Player:
         self.tokens_at = now
         self.dropped = 0
         self.last_drop_log = now
+        self.joined = now
+        self.total = 0          # packets counted for the leave log
+        self.cur_key = None     # the clock second being counted
+        self.cur_packets = self.cur_bytes = 0
+        self.peak_packets = self.peak_bytes = 0
+
+    def count(self, now, size):
+        """One bucket per clock second; only the peak is kept, so memory stays constant."""
+        key = int(now // 1)
+        if key != self.cur_key:   # a clock that steps back also starts a new bucket
+            self.peak_packets = max(self.peak_packets, self.cur_packets)
+            self.peak_bytes = max(self.peak_bytes, self.cur_bytes)
+            self.cur_key, self.cur_packets, self.cur_bytes = key, 0, 0
+        self.cur_packets += 1
+        self.cur_bytes += size
+        self.total += 1
+
+    def stats(self, now):
+        self.peak_packets = max(self.peak_packets, self.cur_packets)
+        self.peak_bytes = max(self.peak_bytes, self.cur_bytes)
+        return f"{self.total} packets in {int(now - self.joined)} s, peak {self.peak_packets} packets/s, {round(self.peak_bytes / 1024)} KB/s"
 
     def take(self, now):
         """A packet's allowance: refilled from the clock, so a flood is cut to the rate and burst."""
@@ -200,6 +221,7 @@ class Relay:
         if ptype not in (STATE, WORLD, HIT, PARTY, APPEARANCE, OBJECTIVES, ACTION, NOTICE, ENTITY_LOOK):
             return []
 
+        player.count(now, len(data))
         if not player.take(now):
             player.dropped += 1
             if now - player.last_drop_log >= 60:
@@ -284,7 +306,7 @@ class Relay:
 
     def drop(self, player, why):
         self.players.pop(player.addr, None)
-        self.log(f"{player.name} (id {player.id}) {why}")
+        self.log(f"{player.name} (id {player.id}) {why} ({player.stats(self.clock())})")
         if player.role == HOST and player.prefer_host:
             self.lost_host = (player.addr[0], player.name, self.clock() + LOST_HOST_S)
         if player.role == HOST and self.players:
