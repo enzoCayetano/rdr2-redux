@@ -224,7 +224,8 @@ static class VehicleLookTests
         var p2 = book.Plan(9, want);
         check(!p2.SetLivery && !p2.SetTint && p2.ExtrasOn == 0 && p2.ExtrasOff == 0 && p2.PropSet == PropSetAction.None, "look book: an applied look plans nothing");
         var p3 = book.Plan(9, Look(9, 2, 3, 5u, 7u, 0xAAu));
-        check(!p3.SetLivery && p3.SetTint, "look book: a changed tint plans only the tint");
+        check(p3.SetTint && p3.SetLivery && p3.ExtrasOn == 0 && p3.ExtrasOff == 0 && p3.PropSet == PropSetAction.None,
+            "look book: a changed tint plans the tint and the livery it wipes, nothing else");
         check(book.Plan(10, want).SetLivery, "look book: another vehicle has its own history");
         book.Forget(9);
         check(book.Plan(9, want).SetLivery, "look book: a forgotten vehicle starts over");

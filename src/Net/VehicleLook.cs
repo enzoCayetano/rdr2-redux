@@ -38,6 +38,8 @@ namespace RDR2Coop.Net
             var plan = new VehicleLookPlan();
             plan.SetLivery = wanted.Livery >= 0 && (!hasApplied || applied.Livery != wanted.Livery);
             plan.SetTint = wanted.Tint >= 0 && (!hasApplied || applied.Tint != wanted.Tint);
+            // The game's tint set overwrites the livery (probed 12 Dec), so a tint set repeats the livery after it.
+            if (plan.SetTint && wanted.Livery >= 0) plan.SetLivery = true;
 
             uint present = wanted.ExtrasPresent;
             if (!hasApplied)

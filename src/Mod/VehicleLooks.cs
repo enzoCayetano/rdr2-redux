@@ -31,8 +31,9 @@ namespace RDR2Coop.Mod
         public static bool Apply(int veh, VehicleLookPlan plan, VehicleLook wanted)
         {
             if (!Peds.Exists(veh)) return false;
-            if (plan.SetLivery) VEHICLE._SET_VEHICLE_LIVERY(veh, wanted.Livery);
+            // Tint first: setting a tint overwrites the livery in the game, so the livery must come after it.
             if (plan.SetTint) VEHICLE._SET_VEHICLE_TINT(veh, wanted.Tint);
+            if (plan.SetLivery) VEHICLE._SET_VEHICLE_LIVERY(veh, wanted.Livery);
             for (int id = 1; id <= 32; id++)
             {
                 uint bit = 1u << (id - 1);
