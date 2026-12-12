@@ -41,5 +41,22 @@ static class RopeRulesTests
         check(!v.Breakout(0), "rope victim: nothing to break out of");
         v.OnStart(8, 0, 0, 0);
         check(v.Breakout(10) && !v.Held, "rope victim: breakout ends a held rope and says so");
+
+        // A rope on a player always lets go: after 45 s, or when the two are over 25 m apart.
+        check(RopeRules.MaxHoldMs == 45000 && RopeRules.MaxGap == 25f, "rope rules: a hold lasts at most 45 s and 25 m");
+        check(!RopeRules.Expired(10f, 1000), "rope rules: close and young holds on");
+        check(!RopeRules.Expired(25f, RopeRules.MaxHoldMs - 1), "rope rules: exactly 25 m and just under 45 s holds on");
+        check(RopeRules.Expired(10f, RopeRules.MaxHoldMs), "rope rules: 45 s lets go");
+        check(RopeRules.Expired(25.1f, 1000), "rope rules: over 25 m lets go");
+        check(RopeRules.Expired(float.NaN, 1000) && RopeRules.Expired(float.PositiveInfinity, 1000), "rope rules: an unreadable gap lets go");
+
+        // Whether we take a partner's rope: not down, not mounted, not blocked, within a throw (15 m).
+        check(RopeRules.CanAccept(false, false, false, 8f), "rope rules: a free player in reach takes it");
+        check(RopeRules.CanAccept(false, false, false, Restraints.RopeReach), "rope rules: exactly in reach takes it");
+        check(!RopeRules.CanAccept(true, false, false, 8f), "rope rules: down or dead refuses");
+        check(!RopeRules.CanAccept(false, true, false, 8f), "rope rules: mounted or in a vehicle refuses");
+        check(!RopeRules.CanAccept(false, false, true, 8f), "rope rules: a cutscene, mission scene or blocked state refuses");
+        check(!RopeRules.CanAccept(false, false, false, Restraints.RopeReach + 0.1f), "rope rules: out of reach refuses");
+        check(!RopeRules.CanAccept(false, false, false, float.NaN), "rope rules: an unreadable gap refuses");
     }
 }
