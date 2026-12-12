@@ -12,6 +12,7 @@
 #include <cstdio>
 #include <cwchar>
 #include <string>
+#include "hooks.h"
 
 #ifndef RDR2COOP_VERSION
 #define RDR2COOP_VERSION "dev"
@@ -27,6 +28,12 @@ namespace {
 
 std::wstring g_base;     // the game folder (where this .asi is), with its trailing backslash
 std::wstring g_logPath;
+
+// The game builds the hooks below were written against, and the hooks themselves (host/hooks.h). Each
+// hook adds its entry to kHooks, and kHookCount follows it by hand.
+const char* const kSupportedBuilds[] = { "1.0.1491.50" };
+const hooks::Spec* const kHooks = nullptr;
+const int kHookCount = 0;
 
 void Log(const char* fmt, ...)
 {
@@ -334,6 +341,23 @@ int OnManagedFiber(Call c)
 void ScriptMain()
 {
     void* fiber = GetCurrentFiber();
+    static bool hooksSetUp = false;
+    if (!hooksSetUp) {
+        hooksSetUp = true;   // first, so a hook problem is one log line and never a retry or a stopped managed start
+        try {
+            HMODULE self = GetModuleHandleW(nullptr);
+            std::string build = hooks::GameBuild();
+            bool buildOk = hooks::BuildSupported(build.c_str(), kSupportedBuilds, (int)(sizeof kSupportedBuilds / sizeof *kSupportedBuilds));
+            Log("%s", hooks::BuildLine(build.c_str(), buildOk).c_str());
+            hooks::Result results[kHookCount > 0 ? kHookCount : 1] = {};
+            hooks::Install(kHooks, kHookCount, buildOk, self, results);
+            for (int i = 0; i < kHookCount; i++)
+                Log("%s", hooks::StatusLine(kHooks[i], results[i], (const uint8_t*)self).c_str());
+            Log("%s", hooks::SummaryLine(results, kHookCount).c_str());
+        } catch (...) {
+            Log("hooks: setup failed");
+        }
+    }
     static bool started = false;
     if (!started) {
         if (OnManagedFiber(Call::Start) != 0) Idle("loader idle");
@@ -583,9 +607,10 @@ extern "C" __declspec(dllexport) int RDR2Coop_scriptInfo(uint32_t hash, uint32_t
     return (int)h.id;
 }
 
-BOOL APIENTRY DllMain(HMODULE h, DWORD reason, LPVOID)
+BOOL APIENTRY DllMain(HMODULE h, DWORD reason, LPVOID reserved)
 {
     if (reason == DLL_PROCESS_DETACH) {
+        if (!reserved) hooks::Uninstall();   // FreeLibrary: other threads may still run patched code; on exit they are gone
         if (scriptUnregister) scriptUnregister(h);
         if (keyboardHandlerUnregister) keyboardHandlerUnregister(KeyboardMessage);
         return TRUE;
