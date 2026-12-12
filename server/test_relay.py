@@ -329,7 +329,7 @@ class RelayTest(unittest.TestCase):
         flood = ("10.1.1.1", 5001)
         for _ in range(10000):
             self.r.handle(hello("x"), flood)
-        self.assertLessEqual(len(self.r.hello_times["10.1.1.1"]), 20, "one source keeps at most its 20 Hello times")
+        self.assertLessEqual(len(self.r.hello_times["10.1.1.1"]), 80, "one source keeps at most its 80 Hello times")
         self.clock.t += 10.01
         self.assertNotEqual(self.r.handle(hello("x"), flood), [], "after the window a blocked source is answered again")
         for i in range(5000):
@@ -348,8 +348,57 @@ class RelayTest(unittest.TestCase):
         self.assertEqual((ans[:4], version, players, most, name), (R.ANSWER, R.VERSION, 1, 4, "RDR2 Redux server"))
 
     def test_hello_flood_is_rate_limited(self):
-        outs = [self.r.handle(hello("spam"), ("4.4.4.4", p)) for p in range(30)]
-        self.assertEqual(sum(1 for o in outs if o), 20)
+        outs = [self.r.handle(hello("spam"), ("4.4.4.4", p)) for p in range(100)]
+        self.assertEqual(sum(1 for o in outs if o), 80, "20 * MAX_PLAYERS per source address, for every address")
+
+    def test_four_players_behind_one_address_are_all_answered(self):
+        # One Hello a second each is what four players in one house send; 40 in 10 s must all get a Challenge.
+        answered = 0
+        for i in range(40):
+            self.clock.t += 0.25
+            p = i % 4
+            answered += 1 if self.r.handle(hello(f"P{p}"), ("5.5.5.5", 5000 + p)) else 0
+        self.assertEqual(answered, 40)
+
+    def test_full_hello_table_still_admits_new_player(self):
+        # The rate table is full of forged sources: a real new source must still get in (the oldest entry goes).
+        for i in range(R.MAX_HELLO_IPS):
+            self.r.hello_times[f"10.{i // 65536}.{(i // 256) % 256}.{i % 256}"] = [self.clock.t - 5 + i / 1e6]
+        self.assertEqual(len(self.r.hello_times), R.MAX_HELLO_IPS)
+        real = ("1.1.1.1", 1)
+        out = self.r.handle(hello("Real"), real)
+        self.assertNotEqual(out, [], "a new source gets its Challenge although the table is full")
+        self.r.handle(auth(out[0][0][7:]), real)
+        self.assertTrue(any(p.name == "Real" for p in self.r.players.values()), "and joins")
+        self.assertLessEqual(len(self.r.hello_times), R.MAX_HELLO_IPS, "the rate table never passes its cap")
+
+    def test_full_pending_still_admits_new_player(self):
+        for i in range(R.MAX_PENDING):
+            self.clock.t += 0.001
+            self.r.handle(hello("x"), (f"10.3.{i // 250}.{i % 250 + 1}", 7000))
+        self.assertEqual(len(self.r.pending), R.MAX_PENDING)
+        real = ("1.1.1.1", 1)
+        self.clock.t += 0.001
+        out = self.r.handle(hello("Real"), real)
+        self.assertNotEqual(out, [], "a new login gets its Challenge although the half-open table is full")
+        self.r.handle(auth(out[0][0][7:]), real)
+        self.assertTrue(any(p.name == "Real" for p in self.r.players.values()), "and joins")
+        self.assertLessEqual(len(self.r.pending), R.MAX_PENDING, "half-open logins never pass their cap")
+
+    def test_flood_evicts_the_oldest_login_not_the_real_one(self):
+        # Guard on the eviction order: passes before the change (nothing is evicted) and must pass after it.
+        for i in range(R.MAX_PENDING - 1):
+            self.clock.t += 0.001
+            self.r.handle(hello("x"), (f"10.5.0.{i + 1}", 7000))
+        real = ("1.1.1.1", 1)
+        self.clock.t += 0.001
+        out = self.r.handle(hello("Real"), real)
+        self.assertEqual(len(self.r.pending), R.MAX_PENDING)
+        for i in range(100):
+            self.clock.t += 0.001
+            self.r.handle(hello("x"), (f"10.6.0.{i + 1}", 7000))
+        self.r.handle(auth(out[0][0][7:]), real)
+        self.assertTrue(any(p.name == "Real" for p in self.r.players.values()), "100 forged Hellos behind it did not evict it")
 
 
 if __name__ == "__main__":
