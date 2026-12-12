@@ -15,7 +15,7 @@ namespace RDR2Coop.Mod
     static class DamageHook
     {
 #if NET48
-        public static void Pump() { }
+        public static void Pump(IEnumerable<RDR2.Math.Vector3> anchors = null) { }
         public static string Query(int max) => DamageEvents.Off();
 #else
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
@@ -39,7 +39,8 @@ namespace RDR2Coop.Mod
         public static ulong Dropped => (ulong)Interlocked.Read(ref _dropped64);
 
         /// <summary>Drains the queue once. Never throws: a hook that stopped answering is just off.</summary>
-        public static void Pump()
+        /// <param name="anchors">Points whose nearby peds are named too (a partner's stand-in), read only when records came.</param>
+        public static void Pump(IEnumerable<RDR2.Math.Vector3> anchors = null)
         {
             try
             {
@@ -58,7 +59,7 @@ namespace RDR2Coop.Mod
                     var drained = new DamageRecord[n];
                     Array.Copy(_records, drained, n);
                     Dictionary<ulong, int> map;
-                    try { map = HandleMap(); }
+                    try { map = HandleMap(anchors); }
                     catch (Exception e)
                     {
                         if (!_mapErrorLogged) { _mapErrorLogged = true; CoopScript.Log("damage hook: handle map failed: " + e.Message); }
@@ -119,11 +120,21 @@ namespace RDR2Coop.Mod
         }
 
         // Only peds alive this tick: an address that left the pool would name someone else. Throws on a native fault.
-        static Dictionary<ulong, int> HandleMap()
+        static Dictionary<ulong, int> HandleMap(IEnumerable<RDR2.Math.Vector3> anchors)
         {
             int me = PLAYER.PLAYER_PED_ID();
             // The pool list alone fails for long stretches (EntityScan's header), so ask the game for the peds near us too.
-            var handles = me != 0 ? EntityScan.Peds(new[] { Peds.Position(me) }, 80f) : new List<int>();
+            // A partner's stand-in is only named if its patch of the map is scanned as well: its NPC hits come from peds near it.
+            var points = new List<RDR2.Math.Vector3>(9);
+            if (me != 0) points.Add(Peds.Position(me));
+            int taken = 0;
+            if (anchors != null)
+                foreach (var at in anchors)
+                {
+                    if (taken++ >= 8) break;   // one volume call per point, 9 is plenty
+                    points.Add(at);
+                }
+            var handles = points.Count > 0 ? EntityScan.Peds(points, 80f) : new List<int>();
             if (me != 0) handles.Add(me);
             var map = new Dictionary<ulong, int>();
             foreach (int handle in handles)
