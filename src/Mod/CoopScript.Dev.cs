@@ -153,6 +153,7 @@ namespace RDR2Coop.Mod
                 case "GET /net": return Ok(DevNet());
                 case "GET /tasks": return Ok(DevTasks(q.QInt("from", 0), q.QInt("to", 740), q.QInt("ped", 0)));
                 case "GET /watchdog": return Ok(DevWatchdog());
+                case "GET /hooks/damage": return new DevBridge.Answer(200, DamageHook.Query(q.QInt("max", 64)));
                 case "POST /watchdog":
                     _watchOff = q.Q("on", "1") == "0";
                     if (q.Q("reset") == "1" || _watchOff) _watch = null;

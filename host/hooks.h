@@ -4,8 +4,10 @@
 // throwing: a wrong pattern or a busier function must leave the game alone, not take it down.
 #pragma once
 #include <windows.h>
+#include <atomic>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <string>
 #include "MinHook.h"
 
@@ -409,29 +411,161 @@ namespace hooks
         inline constexpr long long kPedBulletDamageRva = 0x29E2B0;   // offset 0 of the pattern is the function start
     }
 
-    // C linkage so the stub's asm can name them: a mangled symbol would not assemble.
-    extern "C"
+    // ---- the damage-event hook: read the game's structures before and after its own function, queue a record ----
+
+    // ReadProcessMemory reports a freed or unmapped pointer instead of faulting: __try does not build here.
+    typedef bool (*ReadFn)(const void* from, void* to, size_t n);
+
+    inline bool GuardedRead(const void* from, void* to, size_t n)
     {
-        inline volatile uint64_t rdr2coop_pedBulletHits = 0;
-        inline void* rdr2coop_pedBulletOriginal = nullptr;
+        if (!from || !to) return false;
+        SIZE_T read = 0;
+        return ReadProcessMemory(GetCurrentProcess(), from, to, n, &read) && read == n;
     }
 
-    // A pure tail jump: count the hit, run the game's function. The real signature is unknown (floats in
-    // xmm0-3, stack arguments, a float return), so the stub stays signature-blind and touches nothing but
-    // flags. MinHook writes its trampoline address here before the hook goes live.
-    __attribute__((naked, used)) inline void PedBulletDamageStub()
+    struct DamageEvent
     {
-        __asm__("lock incq rdr2coop_pedBulletHits(%rip)");
-        __asm__("jmp *rdr2coop_pedBulletOriginal(%rip)");
+        uint64_t victim, attacker, source;
+        uint32_t weapon, hash2;
+        float inputDamage, finalDamage;
+        uint8_t flag9;
+        uint64_t timeMs;
+    };
+
+    // Many game threads push, one thread drains, never blocking. Each slot is a seqlock: the seq names the lap
+    // that filled it, 2*i+1 while writer i is writing and 2*i+2 once it is done. The fences keep the record
+    // writes inside that window, so a reader that sees an unchanged even seq has a whole record. A record the
+    // reader was too slow for is counted as dropped rather than handed out torn. A writer stalled through 256 or
+    // more pushes could finish over a newer lap's slot and leave one torn record readable; accepted, since that
+    // needs a 256-event stall of one thread.
+    class DamageQueue
+    {
+    public:
+        static const int kSlots = 256;
+
+        void Push(const DamageEvent& event)
+        {
+            uint64_t index = m_head.fetch_add(1, std::memory_order_relaxed);
+            Slot& slot = m_slots[index % kSlots];
+            slot.seq.store(2 * index + 1, std::memory_order_relaxed);
+            std::atomic_thread_fence(std::memory_order_release);
+            slot.event = event;
+            slot.seq.store(2 * index + 2, std::memory_order_release);
+        }
+
+        // Oldest first, at most max. Only one thread may call this at a time.
+        int Drain(DamageEvent* out, int max)
+        {
+            uint64_t head = m_head.load(std::memory_order_acquire);
+            if (head - m_tail > (uint64_t)kSlots)
+            {
+                m_dropped += head - m_tail - kSlots;
+                m_tail = head - kSlots;
+            }
+            int count = 0;
+            while (m_tail < head && count < max)
+            {
+                Slot& slot = m_slots[m_tail % kSlots];
+                uint64_t seq = slot.seq.load(std::memory_order_acquire);
+                uint64_t done = 2 * m_tail + 2;
+                if (seq == done)
+                {
+                    out[count] = slot.event;
+                    std::atomic_thread_fence(std::memory_order_acquire);
+                    if (slot.seq.load(std::memory_order_relaxed) == done)
+                    {
+                        count++;
+                        m_tail++;
+                        continue;
+                    }
+                    m_dropped++;        // overwritten while being read
+                    m_tail++;
+                    continue;
+                }
+                if (seq > done)
+                {
+                    m_dropped++;        // a later lap took the slot before this record was read
+                    m_tail++;
+                    continue;
+                }
+                break;                  // claimed but not finished: a later Drain picks it up
+            }
+            return count;
+        }
+
+        uint64_t Dropped() const
+        {
+            return m_dropped.load(std::memory_order_relaxed);
+        }
+
+        uint64_t Pushed() const
+        {
+            return m_head.load(std::memory_order_relaxed);
+        }
+
+    private:
+        struct Slot
+        {
+            std::atomic<uint64_t> seq{ 0 };
+            DamageEvent event{};
+        };
+
+        Slot m_slots[kSlots];
+        std::atomic<uint64_t> m_head{ 0 };
+        uint64_t m_tail = 0;            // only Drain touches it
+        std::atomic<uint64_t> m_dropped{ 0 };
+    };
+
+    typedef void (*DamageFn)(void* a1, void* a2, void* a3, void* a4, void* a5, void* a6, uint32_t a7);
+
+    inline void RunDamageHook(DamageQueue& queue, ReadFn read, DamageFn original,
+        void* a1, void* a2, void* a3, void* a4, void* a5, void* a6, uint32_t a7)
+    {
+        DamageEvent event = {};
+        event.timeMs = GetTickCount64();
+        event.victim = (uint64_t)(uintptr_t)a2;
+        event.attacker = (uint64_t)(uintptr_t)a3;
+
+        // Inputs first: the game's function can kill the victim and free the descriptor.
+        uint8_t input[0x24];
+        if (read && read(a1, input, sizeof input))
+        {
+            std::memcpy(&event.source, input + 0x08, sizeof event.source);
+            std::memcpy(&event.inputDamage, input + 0x18, sizeof event.inputDamage);
+            std::memcpy(&event.weapon, input + 0x1C, sizeof event.weapon);
+            std::memcpy(&event.hash2, input + 0x20, sizeof event.hash2);
+        }
+
+        original(a1, a2, a3, a4, a5, a6, a7);
+
+        // The result only exists after it ran.
+        uint8_t result[0x20];
+        if (read && read(a4, result, sizeof result))
+        {
+            std::memcpy(&event.flag9, result + 0x09, sizeof event.flag9);
+            std::memcpy(&event.finalDamage, result + 0x10, sizeof event.finalDamage);
+        }
+
+        queue.Push(event);
     }
 
-    inline uint64_t PedBulletHits()
+    inline DamageQueue& GlobalDamageQueue()
     {
-        return rdr2coop_pedBulletHits;
+        static DamageQueue queue;
+        return queue;
     }
 
-    inline void** PedBulletOriginalSlot()
+    // MinHook writes its trampoline here before the hook goes live.
+    inline void*& DamageOriginal()
     {
-        return &rdr2coop_pedBulletOriginal;
+        static void* original = nullptr;
+        return original;
+    }
+
+    inline void DamageDetour(void* a1, void* a2, void* a3, void* a4, void* a5, void* a6, uint32_t a7)
+    {
+        void* original = DamageOriginal();
+        if (!original) return;          // hook live before the trampoline address was known
+        RunDamageHook(GlobalDamageQueue(), GuardedRead, (DamageFn)original, a1, a2, a3, a4, a5, a6, a7);
     }
 }

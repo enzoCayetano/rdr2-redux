@@ -32,8 +32,9 @@ std::wstring g_logPath;
 // The game builds the hooks below were written against, and the hooks themselves (host/hooks.h). Each hook
 // adds its entry to kHooks; kHookCount follows from the array.
 const char* const kSupportedBuilds[] = { "1.0.1491.50" };
-hooks::Spec kHooks[] = { { "ped_bullet_damage", hooks::manifest::kPedBulletDamagePattern, 0, (void*)&hooks::PedBulletDamageStub, hooks::PedBulletOriginalSlot() } };
+hooks::Spec kHooks[] = { { "ped_bullet_damage", hooks::manifest::kPedBulletDamagePattern, 0, (void*)&hooks::DamageDetour, (void**)&hooks::DamageOriginal() } };
 const int kHookCount = (int)(sizeof kHooks / sizeof *kHooks);
+bool g_damageHookOn;   // the detour's queue is the only source of events; the exports report off when this is false
 
 void Log(const char* fmt, ...)
 {
@@ -351,6 +352,7 @@ void ScriptMain()
             Log("%s", hooks::BuildLine(build.c_str(), buildOk).c_str());
             hooks::Result results[kHookCount > 0 ? kHookCount : 1] = {};
             hooks::Install(kHooks, kHookCount, buildOk, self, results);
+            if (results[0].status == hooks::Status::Installed) g_damageHookOn = true;   // index 0 is ped_bullet_damage
             for (int i = 0; i < kHookCount; i++)
                 Log("%s", hooks::StatusLine(kHooks[i], results[i], (const uint8_t*)self).c_str());
             Log("%s", hooks::SummaryLine(results, kHookCount).c_str());
@@ -372,10 +374,10 @@ void ScriptMain()
         if (rc != 0) { Log("RDR2Coop.Core Init returned %d (its own log says why)", rc); Idle("loader idle"); }
         g_ready = true;
         while (GetCurrentFiber() == fiber) {
-            static bool firstBulletHitLogged = false;
-            if (!firstBulletHitLogged && hooks::PedBulletHits() > 0) {
-                firstBulletHitLogged = true;   // a log call in the stub would need its registers saved; this does not
-                Log("hook ped_bullet_damage: first hit seen");
+            static bool firstDamageLogged = false;
+            if (!firstDamageLogged && hooks::GlobalDamageQueue().Pushed() > 0) {
+                firstDamageLogged = true;   // logged from the script tick: the detour runs on many game threads
+                Log("hook ped_bullet_damage: first damage event seen");
             }
             OnManagedFiber(Call::Tick);
             scriptWait(0);
@@ -613,6 +615,21 @@ extern "C" __declspec(dllexport) int RDR2Coop_scriptInfo(uint32_t hash, uint32_t
     *fp = ctx[0];
     *sp = ctx[1];
     return (int)h.id;
+}
+
+// The queued damage events since the last call, oldest first, at most max. Returns how many were written (0 = none),
+// -1 when the hook is off or the call is malformed. The mod calls this from the script tick only, which is the single
+// reader the queue needs: Drain keeps its tail in a plain field, so a second concurrent caller would corrupt it.
+extern "C" __declspec(dllexport) int RDR2Coop_damageEvents(hooks::DamageEvent* out, int max)
+{
+    if (!g_damageHookOn || !out || max <= 0) return -1;
+    return hooks::GlobalDamageQueue().Drain(out, max);
+}
+
+// Events the queue lost because the reader was too slow (or a slot being read was overwritten).
+extern "C" __declspec(dllexport) unsigned long long RDR2Coop_damageDropped()
+{
+    return hooks::GlobalDamageQueue().Dropped();
 }
 
 BOOL APIENTRY DllMain(HMODULE h, DWORD reason, LPVOID reserved)
