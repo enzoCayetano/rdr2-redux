@@ -34,28 +34,42 @@ namespace RDR2Coop.Net
 
         public static string Json(IList<DamageRecord> events, IDictionary<ulong, int> handles, ulong nowMs, ulong dropped)
         {
-            var sb = new StringBuilder(128 + events.Count * 256);
-            sb.Append("{\"ok\":true,\"hook\":\"on\",\"dropped\":").Append(dropped.ToString(CultureInfo.InvariantCulture))
-              .Append(",\"events\":[");
+            var sb = JsonStart(dropped);
             for (int i = 0; i < events.Count; i++)
             {
                 DamageRecord e = events[i];
                 if (i > 0) sb.Append(',');
-                sb.Append("{\"victim\":").Append(Resolve(e.Victim, handles, nowMs, e.TimeMs).ToString(CultureInfo.InvariantCulture))
-                  .Append(",\"attacker\":").Append(Resolve(e.Attacker, handles, nowMs, e.TimeMs).ToString(CultureInfo.InvariantCulture))
-                  .Append(",\"victimPtr\":\"").Append(Hex(e.Victim))
-                  .Append("\",\"attackerPtr\":\"").Append(Hex(e.Attacker))
-                  .Append("\",\"sourcePtr\":\"").Append(Hex(e.Source))
-                  .Append("\",\"weapon\":\"").Append(Hex(e.Weapon))
-                  .Append("\",\"hash2\":\"").Append(Hex(e.Hash2))
-                  .Append("\",\"inputDamage\":").Append(e.InputDamage.ToString("0.###", CultureInfo.InvariantCulture))
-                  .Append(",\"finalDamage\":").Append(e.FinalDamage.ToString("0.###", CultureInfo.InvariantCulture))
-                  .Append(",\"flag9\":").Append(e.Flag9.ToString(CultureInfo.InvariantCulture))
-                  .Append(",\"ageMs\":").Append((e.TimeMs > nowMs ? 0 : nowMs - e.TimeMs).ToString(CultureInfo.InvariantCulture))
-                  .Append('}');
+                JsonEvent(sb, e, Resolve(e.Victim, handles, nowMs, e.TimeMs), Resolve(e.Attacker, handles, nowMs, e.TimeMs),
+                    e.TimeMs > nowMs ? 0 : nowMs - e.TimeMs);
             }
-            return sb.Append("]}").ToString();
+            return JsonEnd(sb);
         }
+
+        // The envelope and one event's bytes, shared with DamageLog so both print the same thing.
+        internal static StringBuilder JsonStart(ulong dropped)
+        {
+            return new StringBuilder(128)
+                .Append("{\"ok\":true,\"hook\":\"on\",\"dropped\":").Append(dropped.ToString(CultureInfo.InvariantCulture))
+                .Append(",\"events\":[");
+        }
+
+        internal static void JsonEvent(StringBuilder sb, DamageRecord e, int victim, int attacker, ulong ageMs)
+        {
+            sb.Append("{\"victim\":").Append(victim.ToString(CultureInfo.InvariantCulture))
+              .Append(",\"attacker\":").Append(attacker.ToString(CultureInfo.InvariantCulture))
+              .Append(",\"victimPtr\":\"").Append(Hex(e.Victim))
+              .Append("\",\"attackerPtr\":\"").Append(Hex(e.Attacker))
+              .Append("\",\"sourcePtr\":\"").Append(Hex(e.Source))
+              .Append("\",\"weapon\":\"").Append(Hex(e.Weapon))
+              .Append("\",\"hash2\":\"").Append(Hex(e.Hash2))
+              .Append("\",\"inputDamage\":").Append(e.InputDamage.ToString("0.###", CultureInfo.InvariantCulture))
+              .Append(",\"finalDamage\":").Append(e.FinalDamage.ToString("0.###", CultureInfo.InvariantCulture))
+              .Append(",\"flag9\":").Append(e.Flag9.ToString(CultureInfo.InvariantCulture))
+              .Append(",\"ageMs\":").Append(ageMs.ToString(CultureInfo.InvariantCulture))
+              .Append('}');
+        }
+
+        internal static string JsonEnd(StringBuilder sb) => sb.Append("]}").ToString();
 
         public static string Off() => "{\"ok\":true,\"hook\":\"off\"}";
 

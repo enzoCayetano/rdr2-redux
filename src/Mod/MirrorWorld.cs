@@ -101,6 +101,7 @@ namespace RDR2Coop.Mod
         readonly WorldBuffer _buffer;
         readonly Dictionary<ushort, Mirror> _mirrors = new Dictionary<ushort, Mirror>();
         long _hitLogMs, _deadLogMs;   // diagnostics (0.9.0): one line a second at most
+        static readonly List<HookHit> NoHooked = new List<HookHit>();   // an empty ledger's answer: never mutated
         readonly SpawnBudget _spawns = new SpawnBudget();   // new copies a frame: a busy town all at once
         const int KillWaitMs = 3000;  // a copy we killed stays down this long for the owner's game to catch up
         public static bool HitFeedback = true;   // [Visuals] HitFeedback: hit marker, local enemy flinch and confirmed kill cue
@@ -252,11 +253,12 @@ namespace RDR2Coop.Mod
             foreach (var kv in _mirrors)
             {
                 if (!Peds.Exists(kv.Value.Ped) || Cutscenes.Scripted.Contains(kv.Value.Ped)) continue;
-                if (kv.Value.Guarded == true) { kv.Value.KillPending = false; continue; }
+                if (kv.Value.Guarded == true) { kv.Value.KillPending = false; if (kv.Value.Ped != 0) HookHitLedger.Shared.Forget(kv.Value.Ped); continue; }
                 // We killed our copy outright (a punch, a finishing move): the owner's NPC dies too (bug #9: it got back up).
                 if (kv.Value.KillPending)
                 {
                     kv.Value.KillPending = false;
+                    if (kv.Value.Ped != 0) HookHitLedger.Shared.Forget(kv.Value.Ped);
                     int b = 0;
                     unsafe { PED.GET_PED_LAST_DAMAGE_BONE(kv.Value.Ped, &b); }
                     uint how = PED.GET_PED_CAUSE_OF_DEATH(kv.Value.Ped);
@@ -266,7 +268,7 @@ namespace RDR2Coop.Mod
                     CoopScript.Log($"copy {kv.Key} ({kv.Value.Model:X8}) killed in our game by us (cause {how:X8}): told {owner}'s game to kill it");
                     continue;
                 }
-                if (ENTITY.IS_ENTITY_DEAD(kv.Value.Ped)) continue;
+                if (ENTITY.IS_ENTITY_DEAD(kv.Value.Ped)) { if (kv.Value.Ped != 0) HookHitLedger.Shared.Forget(kv.Value.Ped); continue; }
                 if (PED.IS_PED_INCAPACITATED(kv.Value.Ped))
                 {
                     // We knocked this copy out (fists, a choke-out): the owner's game knocks out the real NPC
@@ -279,13 +281,29 @@ namespace RDR2Coop.Mod
                     }
                 }
                 else kv.Value.KnockoutLogged = false;
-                int damage = TakeDamage(kv.Value, me, out int bone);
+                // The hook names every hit exactly when it's on; the polled drop then only backs the not-live path.
+                var hooked = !HookHitLedger.Shared.Live ? null
+                    : HookHitLedger.Shared.Count == 0 ? NoHooked
+                    : HookHitLedger.Cap(HookHitLedger.Shared.Take(kv.Value.Ped, a => a == me), 8);
+                int damage = TakeDamage(kv.Value, me, out int bone, out int drop);
+                if (hooked == null)
+                {
+                    if (damage > 0) kv.Value.Sent.Sent(link.SendTrackedHit(owner, kv.Key, (short)Math.Min(damage, Hit.MaxDamage), bone, Peds.CurrentWeapon(me)), now);
+                }
+                else
+                {
+                    damage = 0;
+                    for (int i = 0; i < hooked.Count; i++)
+                    {
+                        kv.Value.Sent.Sent(link.SendTrackedHit(owner, kv.Key, hooked[i].Damage, bone, hooked[i].Weapon), now);
+                        damage += hooked[i].Damage;
+                    }
+                }
                 if (damage > 0)
                 {
                     var hm = kv.Value;
-                    hm.Sent.Sent(link.SendTrackedHit(owner, kv.Key, (short)Math.Min(damage, Hit.MaxDamage), bone, Peds.CurrentWeapon(me)), now);
-                    if (now - _hitLogMs > 1000) { _hitLogMs = now; CoopScript.Log($"hit sent to {owner}'s game: copy {kv.Key}, damage {damage} (owner said {hm.HealthPct}% of ~{hm.EstMax}, {hm.Pending} pending)"); }
-                    _feel.Hits++;
+                    if (now - _hitLogMs > 1000) { _hitLogMs = now; CoopScript.Log(hooked == null ? $"hit sent to {owner}'s game: copy {kv.Key}, damage {damage} (owner said {hm.HealthPct}% of ~{hm.EstMax}, {hm.Pending} pending)" : $"hit sent to {owner}'s game: copy {kv.Key}, {hooked.Count} hit(s) from the hook, damage {damage}, drop {drop} (owner said {hm.HealthPct}% of ~{hm.EstMax}, {hm.Pending} pending)"); }
+                    _feel.Hits += hooked == null ? 1 : hooked.Count;
                     if (now - hm.PendingAt > KillGuess.PendingMs) hm.Pending = 0;
                     // A heavy hit may stagger a fighting enemy immediately. Health and the red kill cue await the owner.
                     if (HitFeedback && hm.Group == 1 && !hm.Bound && hm.Action == EntityAction.None && now - hm.LastFlinchMs >= 450
@@ -311,12 +329,14 @@ namespace RDR2Coop.Mod
         // A copy's health drop against its baseline, if our player caused it (damage from anything
         // else is the owner's to tell us about). Reads like Peds.TakeTrapped, but the baseline moves
         // with the owner's HealthPct instead of snapping back to full.
-        static unsafe int TakeDamage(Mirror m, int byPed, out int bone)
+        static unsafe int TakeDamage(Mirror m, int byPed, out int bone, out int drop)
         {
             bone = 0;
+            drop = 0;
             int health = ENTITY.GET_ENTITY_HEALTH(m.Ped);
             int damage = m.Baseline - health;
             if (damage <= 0) return 0;
+            drop = damage;
             bool byUs = ENTITY.HAS_ENTITY_BEEN_DAMAGED_BY_ENTITY(m.Ped, byPed, true, true);
             int b = 0;
             if (PED.GET_PED_LAST_DAMAGE_BONE(m.Ped, &b)) bone = b;
@@ -329,6 +349,7 @@ namespace RDR2Coop.Mod
         // vanish ("they fall off the map") and pop up again. Its trap and tasks are set again on the next update.
         static bool Revive(Mirror m)
         {
+            if (m.Ped != 0) HookHitLedger.Shared.Forget(m.Ped);
             PED.RESURRECT_PED(m.Ped);
             PED.REVIVE_INJURED_PED(m.Ped);
             if (ENTITY.IS_ENTITY_DEAD(m.Ped)) return false;
@@ -1583,6 +1604,7 @@ namespace RDR2Coop.Mod
             if (_mirrors.TryGetValue(id, out var m) && m.Bound)
             {
                 Blips.Remove(ref m.Blip);
+                if (m.Ped != 0) HookHitLedger.Shared.Forget(m.Ped);
                 _mirrors.Remove(id);
                 if (Peds.Exists(m.Ped)) HandBack(id, m.Ped, m.OldMaxHealth);
             }
@@ -1595,6 +1617,7 @@ namespace RDR2Coop.Mod
         {
             if (!_mirrors.TryGetValue(id, out var m) || m.Bound || !Peds.Exists(m.Ped) || ENTITY.IS_ENTITY_DEAD(m.Ped)) return 0;
             int ped = m.Ped;
+            if (m.Ped != 0) HookHitLedger.Shared.Forget(m.Ped);
             _mirrors.Remove(id);
             Blips.Remove(ref m.Blip);
             PED.SET_PED_RELATIONSHIP_GROUP_HASH(ped, PED.GET_PED_RELATIONSHIP_GROUP_DEFAULT_HASH(ped));   // our OwnWorld deletes copy-grouped strays
@@ -1649,6 +1672,7 @@ namespace RDR2Coop.Mod
         {
             if (_mirrors.TryGetValue(id, out var m))
             {
+                if (m.Ped != 0) HookHitLedger.Shared.Forget(m.Ped);
                 m.RopeActor?.EndLasso(m.Ped);
                 Blips.Remove(ref m.Blip);
                 if (m.Bound)   // our own real ped out on loan: handed back, never deleted
@@ -1762,6 +1786,7 @@ namespace RDR2Coop.Mod
         // A copy horse we got on: no longer a copy (no group, no trap, no blip, not steered), and that id isn't copied again.
         void Take(ushort id, Mirror m)
         {
+            if (m.Ped != 0) HookHitLedger.Shared.Forget(m.Ped);
             _mirrors.Remove(id);
             _taken.Add(id);
             Blips.Remove(ref m.Blip);
@@ -1812,6 +1837,7 @@ namespace RDR2Coop.Mod
                     || PosseBountyCarry.IsRetained(m.Ped)) continue;   // the usual Remove path below handles these
                 m.RopeActor?.EndLasso(m.Ped);
                 Blips.Remove(ref m.Blip);
+                if (m.Ped != 0) HookHitLedger.Shared.Forget(m.Ped);
                 _mirrors.Remove(kv.Key);
                 if (weOwnNow) { Release(m.Ped, kv.Key); released++; }
                 else if (_pool.Add(m.Ped, m.Model, CoopScript.ToNet(Peds.Position(m.Ped)), now)) kept++;

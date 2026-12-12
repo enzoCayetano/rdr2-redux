@@ -179,7 +179,7 @@ namespace RDR2Coop.Mod
         readonly LookSender _lookSender = new LookSender();
         int _sendEveryMs = 33, _smoothingMs = 70;
         uint _seq;
-        long _lastSendMs, _lastTickMs;
+        long _lastSendMs, _lastTickMs, _hookHitLogMs;
         bool _lastSessionCrashed, _lastSessionWasQuit;
 
         public CoopScript()
@@ -1077,6 +1077,7 @@ namespace RDR2Coop.Mod
 
         void TickBody()
         {
+            DamageHook.Pump(_remotes.Values.Where(r => r.HasLast).Select(r => ToGame(r.Last.Position)));   // lazy: named only when records came; a partner's stand-in hits count too
             HostMove.Tick(_clock.ElapsedMilliseconds);   // a move to the host must finish even if the link goes
             MoveTo.Tick(_clock.ElapsedMilliseconds);     // and a travel the player asked for keeps the tick alive
             if (_link == null)
@@ -1594,7 +1595,8 @@ namespace RDR2Coop.Mod
                 foreach (var kv in followers)
                 {
                     kv.Value.TakeHitsSplit(me.Handle, out int npcDmg, out int myDmg, out int bone);
-                    if (npcDmg > 0) _link.SendHit(kv.Key, 0, (short)Math.Min(npcDmg, short.MaxValue), bone, PED.IS_PED_RAGDOLL(kv.Value.Handle) ? Hit.RagdollFlag : 0u);
+                    if (HookHitLedger.Shared.Live) SendHookedHits(kv.Key, kv.Value.Handle, bone, me.Handle);
+                    else if (npcDmg > 0) _link.SendHit(kv.Key, 0, (short)Math.Min(npcDmg, short.MaxValue), bone, PED.IS_PED_RAGDOLL(kv.Value.Handle) ? Hit.RagdollFlag : 0u);
                     if (myDmg > 0) SendFriendlyFireHit(kv.Key, myDmg, bone, me.Handle);
                 }
                 if (Sync.FriendlyFire)
@@ -1923,7 +1925,8 @@ namespace RDR2Coop.Mod
             foreach (var kv in linkedPuppets)
             {
                 kv.Value.TakeHitsSplit(me.Handle, out int npcDmg, out int myDmg, out int bone, OwnedWorld.Skip);   // our NPCs hurting their stand-in: theirs to feel (copies' hits are their own games')
-                if (npcDmg > 0) _link.SendHit(kv.Key, 0, (short)Math.Min(npcDmg, short.MaxValue), bone, PED.IS_PED_RAGDOLL(kv.Value.Handle) ? Hit.RagdollFlag : 0u);
+                if (HookHitLedger.Shared.Live) SendHookedHits(kv.Key, kv.Value.Handle, bone, me.Handle, OwnedWorld.Skip);
+                else if (npcDmg > 0) _link.SendHit(kv.Key, 0, (short)Math.Min(npcDmg, short.MaxValue), bone, PED.IS_PED_RAGDOLL(kv.Value.Handle) ? Hit.RagdollFlag : 0u);
                 if (myDmg > 0) SendFriendlyFireHit(kv.Key, myDmg, bone, me.Handle);
             }
             if (lead == myId) { _law.OwnerTick(_link, linkedPuppets, now); _doors.Tick(_link, lead, positions, now); }
@@ -1951,6 +1954,29 @@ namespace RDR2Coop.Mod
 
         // Whose world a player's vehicle id is in, in either mode (older versions send no owner: their area owner's).
         static byte VehicleWorld(PlayerState st, byte remoteId) => st.VehicleOwner != 0 ? st.VehicleOwner : st.Following != 0 ? st.Following : remoteId;
+
+        // The hit hook's own records for a partner's stand-in, in the tick they happened: exact damage and weapon,
+        // so a burst of shots stays a burst. Also: our own copies of other players' peds are their games' hits.
+        void SendHookedHits(byte id, int standIn, int bone, int meHandle, ICollection<int> also = null)
+        {
+            if (HookHitLedger.Shared.Count == 0) return;
+            var hooked = HookHitLedger.Cap(HookHitLedger.Shared.Take(standIn,
+                a => a != meHandle && (also == null || !also.Contains(a))), 8);
+            if (hooked.Count == 0) return;
+            uint ragdoll = PED.IS_PED_RAGDOLL(standIn) ? Hit.RagdollFlag : 0u;
+            int sum = 0;
+            foreach (var h in hooked)
+            {
+                sum += h.Damage;
+                _link.SendHit(id, 0, h.Damage, bone, ragdoll);
+            }
+            long now = _clock.ElapsedMilliseconds;
+            if (now - _hookHitLogMs > 1000)
+            {
+                _hookHitLogMs = now;
+                Log($"hit sent to {_link.NameOf(id)}'s stand-in from the hook: {hooked.Count} hit(s), {sum} damage");
+            }
+        }
 
         // Our shot on a partner's stand-in: theirs to feel, only when both of us have friendly fire on.
         void SendFriendlyFireHit(byte targetId, int damage, int bone, int meHandle)
