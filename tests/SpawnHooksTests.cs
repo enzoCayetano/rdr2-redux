@@ -17,7 +17,7 @@ static class SpawnHooksTests
         check(Marshal.SizeOf<SpawnRecord>() == SpawnLog.RecordSize && SpawnLog.RecordSize == 48, "a spawn record is 48 bytes, as the loader writes it");
         check(Marshal.OffsetOf<SpawnRecord>("CallerRva").ToInt32() == 8 && Marshal.OffsetOf<SpawnRecord>("X").ToInt32() == 16
               && Marshal.OffsetOf<SpawnRecord>("Kind").ToInt32() == 28 && Marshal.OffsetOf<SpawnRecord>("Model").ToInt32() == 32
-              && Marshal.OffsetOf<SpawnRecord>("TimeMs").ToInt32() == 40, "its fields sit where the C++ struct puts them");
+              && Marshal.OffsetOf<SpawnRecord>("Flags").ToInt32() == 36 && Marshal.OffsetOf<SpawnRecord>("TimeMs").ToInt32() == 40, "its fields sit where the C++ struct puts them");
 
         check(SpawnPaths.Name(0xBF2BC3) == "in_car", "the in-car return address is the in_car path");
         check(SpawnPaths.Name(0xC42166) == "ambient", "the AddAmbientPedToPopulation return address is the ambient path");
@@ -64,5 +64,22 @@ static class SpawnHooksTests
         log.Clear();
         log.Add(new[] { Rec(0xBF2BC3, timeMs: 20000) }, 10100, 0f, 0f, 0f);
         check(log.Json(1, 0).Contains("\"ageMs\":0"), "a stamp after the clock counts as age 0");
+
+        // phase C: a refused spawn is flagged, and only a refused one prints blocked
+        log.Clear();
+        log.Add(new[] { Rec(0xC42166), new SpawnRecord { ResultPtr = 0, CallerRva = 0xC42166, X = 5f, Flags = 1, TimeMs = 10000 } }, 10100, 0f, 0f, 0f);
+        json = log.Json(5, 0);
+        int blockedAt = json.IndexOf("\"blocked\":true", StringComparison.Ordinal);
+        check(blockedAt > 0 && json.IndexOf("\"blocked\":true", blockedAt + 1, StringComparison.Ordinal) < 0, "only the flagged event prints blocked");
+        check(json.IndexOf("\"blocked\"", StringComparison.Ordinal) > json.IndexOf("\"ageMs\"", StringComparison.Ordinal), "blocked comes after the event's other fields, so the first event has none");
+
+        // the request: radius 0..400, secs 1..1800 (default 300), mask 0..31 (default 14)
+        check(SpawnBlockArgs.Clamp(150f, null, null).Radius == 150f && SpawnBlockArgs.Clamp(150f, null, null).Secs == 300 && SpawnBlockArgs.Clamp(150f, null, null).Mask == 14, "defaults: 300 s and the mask without in_car");
+        check(SpawnBlockArgs.Clamp(9999f, 5, 31).Radius == 400f && SpawnBlockArgs.Clamp(-5f, 5, 31).Radius == 0f, "radius is clamped to 0..400");
+        check(SpawnBlockArgs.Clamp(10f, 99999, 31).Secs == 1800 && SpawnBlockArgs.Clamp(10f, 0, 31).Secs == 1 && SpawnBlockArgs.Clamp(10f, -4, 31).Secs == 1, "secs are clamped to 1..1800");
+        check(SpawnBlockArgs.Clamp(10f, 5, 999).Mask == 31 && SpawnBlockArgs.Clamp(10f, 5, -1).Mask == 0 && SpawnBlockArgs.Clamp(10f, 5, 0).Mask == 0, "mask is clamped to 0..31");
+        check(SpawnBlockArgs.Clamp(float.NaN, 5, 31).Radius == 0f, "a NaN radius is off");
+        check(SpawnBlockArgs.Json(false, 0f, 0, 0, 0) == "{\"on\":false,\"radius\":0,\"mask\":0,\"secs\":0,\"refused\":0}"
+              && SpawnBlockArgs.Json(true, 150f, 14, 300, 7) == "{\"on\":true,\"radius\":150,\"mask\":14,\"secs\":300,\"refused\":7}", "the block state prints on, radius, mask, secs and the refused count");
     }
 }
