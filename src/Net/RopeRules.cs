@@ -115,4 +115,102 @@ namespace RDR2Coop.Net
             _armed = false;
         }
     }
+
+    /// <summary>What a victim tick asks the caller to do about a partner's hogtie.</summary>
+    public enum TiedStep
+    {
+        None = 0,
+        Cleared,
+        Free,
+        ForceFree,
+        Release,
+    }
+
+    /// <summary>Why a hogtie let go by itself.</summary>
+    public enum TiedWhy
+    {
+        None = 0,
+        Time,
+        Died,
+        Gone,
+    }
+
+    /// <summary>What a thrower's rope end means for the victim.</summary>
+    public enum TiedEnd
+    {
+        NotOurs = 0,
+        AlreadyReleased,
+        Release,
+    }
+
+    /// <summary>The victim side of a partner's hogtie: who tied us, when it lets go, and the release retries.</summary>
+    public sealed class TiedVictim
+    {
+        public const long RetryMs = 1500;
+        public const int MaxRetries = 6;
+
+        public byte From { get; private set; }      // 0: not tied
+        public byte Session { get; private set; }
+        public bool Active { get { return From != 0; } }
+        public bool Released { get; private set; }
+        public TiedWhy Why { get; private set; }    // set by Tick when it returns Release, else None
+
+        long _since, _retryAt;
+        int _retries;
+
+        /// <summary>The thrower's part named us as its victim.</summary>
+        public void Tie(byte from, byte session, long now)
+        {
+            From = from;
+            Session = session;
+            _since = now;
+            Released = false;
+        }
+
+        /// <summary>The thrower's end: ours when it matches the tie and is not the hogtie itself.</summary>
+        public TiedEnd OnEnd(byte from, byte session, RopeOutcome outcome, long now)
+        {
+            if (From != from || Session != session || outcome == RopeOutcome.Hogtied) return TiedEnd.NotOurs;
+            if (Released) return TiedEnd.AlreadyReleased;
+            Released = true;
+            _retryAt = now + RetryMs;
+            return TiedEnd.Release;
+        }
+
+        /// <summary>Every frame: does the hogtie hold, end, or need another free attempt?</summary>
+        public TiedStep Tick(bool hogtiedHere, bool dead, bool partnerPresent, long now)
+        {
+            Why = TiedWhy.None;
+            if (From == 0) return TiedStep.None;
+            if (Released)
+            {
+                if (!hogtiedHere || _retries >= MaxRetries)
+                {
+                    Clear();
+                    return TiedStep.Cleared;
+                }
+                if (now < _retryAt) return TiedStep.None;
+                _retries++;
+                _retryAt = now + RetryMs;
+                return _retries >= MaxRetries ? TiedStep.ForceFree : TiedStep.Free;
+            }
+            Why = RopeRules.HogtieExpired(now - _since) ? TiedWhy.Time
+                : dead ? TiedWhy.Died
+                : !partnerPresent ? TiedWhy.Gone
+                : TiedWhy.None;
+            if (Why == TiedWhy.None) return TiedStep.None;
+            Released = true;
+            _retryAt = now + RetryMs;
+            return TiedStep.Release;
+        }
+
+        /// <summary>Forget the tie.</summary>
+        public void Clear()
+        {
+            From = 0;
+            Session = 0;
+            Released = false;
+            _retries = 0;
+        }
+    }
 }
