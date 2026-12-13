@@ -23,9 +23,10 @@ namespace RDR2Coop.Mod
             return d;
         }
 
-        public static void Apply(int veh, VehicleDamagePlan plan, VehicleDamage wanted)
+        /// <summary>False when the vehicle is gone: nothing was done and the plan stays due.</summary>
+        public static bool Apply(int veh, VehicleDamagePlan plan, VehicleDamage wanted)
         {
-            if (!Peds.Exists(veh)) return;
+            if (!Peds.Exists(veh)) return false;
             if (plan.Repair) VEHICLE.SET_VEHICLE_FIXED(veh);   // wheels and body back; livery, tint and extras stay
             bool draft = VEHICLE.IS_DRAFT_VEHICLE(veh);
             for (int bit = 0; bit < Wheels; bit++)
@@ -38,6 +39,7 @@ namespace RDR2Coop.Mod
             for (int i = 0; i < Doors; i++)
                 if ((plan.BreakDoors & (1 << i)) != 0) VEHICLE.SET_VEHICLE_DOOR_BROKEN(veh, i, false);
             if (plan.SetBody && wanted.BodyPct != VehicleDamage.BodyUnknown) VEHICLE.SET_VEHICLE_BODY_HEALTH(veh, wanted.BodyPct * 10f);
+            return true;
         }
     }
 }

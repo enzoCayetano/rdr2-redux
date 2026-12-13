@@ -214,7 +214,7 @@ namespace RDR2Coop.Mod
                 UpdateVehicle(v, drivenByCopy.Contains(v.Id), now);
             }
             foreach (var id in _vehicles.Keys.Where(id => !vseen.Contains(id)).ToList())
-                if (!_vehicles.TryGetValue(id, out var sv) || !Cutscenes.Scripted.Contains(sv.Veh)) RemoveVehicle(id);
+                if (!_vehicles.TryGetValue(id, out var sv) || !Cutscenes.Scripted.Contains(sv.Veh)) { RemoveVehicle(id); _wantedDamage.Remove(id); }   // gone from the owner's snapshot: its damage row goes too (an id may be reused)
             LogStats(now);
 
             // Trains: none of our own while we show someone else's area.
@@ -872,7 +872,7 @@ namespace RDR2Coop.Mod
             if (!_wantedDamage.TryGetValue(id, out var want)) return;
             var plan = _damageBook.Plan(id, want);
             if (!plan.Repair && plan.BreakWheels == 0 && plan.BreakDoors == 0 && !plan.SetBody) { _damageBook.Applied(id, want); return; }
-            VehicleDamages.Apply(mv.Veh, plan, want);
+            if (!VehicleDamages.Apply(mv.Veh, plan, want)) return;
             // A repair leaves the copy's body whole, whatever the owner's unreadable body said: the book must know.
             if (plan.Repair && want.BodyPct == VehicleDamage.BodyUnknown) want.BodyPct = 100;
             _damageBook.Applied(id, want);
@@ -1890,7 +1890,7 @@ namespace RDR2Coop.Mod
             foreach (ushort id in ids)
             {
                 if (_mirrors.TryGetValue(id, out var m) && !Cutscenes.Scripted.Contains(m.Ped)) Remove(id);
-                if (_vehicles.TryGetValue(id, out var mv) && !Cutscenes.Scripted.Contains(mv.Veh)) RemoveVehicle(id);
+                if (_vehicles.TryGetValue(id, out var mv) && !Cutscenes.Scripted.Contains(mv.Veh)) { RemoveVehicle(id); _wantedDamage.Remove(id); }
             }
         }
 
