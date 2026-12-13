@@ -62,6 +62,11 @@ static class TiedVictimTests
         check(t.Tick(true, false, true, 10000) == TiedStep.ForceFree, "tied victim: the sixth try ignores the carrier's hold");
         check(t.Tick(true, false, true, 11500) == TiedStep.Cleared && !t.Active, "tied victim: after six it clears even if still tied");
 
+        // A clear forgets the retries: the next hogtie starts counting from one again.
+        t.Tie(1, 2, 20000);
+        check(t.Tick(true, true, true, 20001) == TiedStep.Release, "tied victim: a new hogtie after a clear releases on death");
+        check(t.Tick(true, false, true, 20001 + TiedVictim.RetryMs) == TiedStep.Free, "tied victim: its first retry frees, not forces");
+
         // Freed early: the next tick clears.
         t = new TiedVictim();
         t.Tie(4, 2, 0);
