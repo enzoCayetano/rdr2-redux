@@ -103,6 +103,8 @@ namespace RDR2Coop.Mod
         readonly Dictionary<ushort, MirrorVehicle> _vehicles = new Dictionary<ushort, MirrorVehicle>();
         readonly VehicleLookBook _lookBook = new VehicleLookBook();
         readonly Dictionary<ushort, VehicleLook> _wantedLooks = new Dictionary<ushort, VehicleLook>();
+        readonly VehicleDamageBook _damageBook = new VehicleDamageBook();
+        readonly Dictionary<ushort, VehicleDamage> _wantedDamage = new Dictionary<ushort, VehicleDamage>();
         readonly WorldBuffer _buffer;
         readonly Dictionary<ushort, Mirror> _mirrors = new Dictionary<ushort, Mirror>();
         long _hitLogMs, _deadLogMs;   // diagnostics (0.9.0): one line a second at most
@@ -721,6 +723,7 @@ namespace RDR2Coop.Mod
                 return;
             }
             ApplyLook(v.Id, mv, now);
+            ApplyDamage(v.Id, mv);
 
             // We drive the copy ourselves: leave it to us (the owner's wagon won't follow yet).
             if (VEHICLE.GET_PED_IN_VEHICLE_SEAT(mv.Veh, -1) == PLAYER.PLAYER_PED_ID()) return;
@@ -862,6 +865,15 @@ namespace RDR2Coop.Mod
                 mv.PropRequested = false;
                 CoopScript.Log($"vehicle look: cargo set for copy {id} did not load, left as is");
             }
+        }
+
+        void ApplyDamage(ushort id, MirrorVehicle mv)
+        {
+            if (!_wantedDamage.TryGetValue(id, out var want)) return;
+            var plan = _damageBook.Plan(id, want);
+            if (!plan.Repair && plan.BreakWheels == 0 && plan.BreakDoors == 0 && !plan.SetBody) { _damageBook.Applied(id, want); return; }
+            VehicleDamages.Apply(mv.Veh, plan, want);
+            _damageBook.Applied(id, want);
         }
 
         void LogStats(long now)
@@ -1013,6 +1025,7 @@ namespace RDR2Coop.Mod
             if (_vehicles.TryGetValue(id, out var mv)) { Blips.Remove(ref mv.Blip); Peds.Delete(mv.StandIn); Peds.Delete(mv.Veh); }
             _vehicles.Remove(id);
             _lookBook.Forget(id);
+            _damageBook.Forget(id);
         }
 
         // For the state we broadcast (which copy we sit in) and for seating
@@ -1757,6 +1770,16 @@ namespace RDR2Coop.Mod
         }
 
 
+        public void OnVehicleDamage(IList<VehicleDamage> rows)
+        {
+            if (_wantedDamage.Count + rows.Count(r => !_wantedDamage.ContainsKey(r.Id)) > 64)
+            {
+                var inBatch = new HashSet<ushort>(rows.Select(r => r.Id));
+                foreach (var id in _wantedDamage.Keys.Where(id => !inBatch.Contains(id)).ToList()) _wantedDamage.Remove(id);
+            }
+            foreach (var row in rows) _wantedDamage[row.Id] = row;
+        }
+
         static Dictionary<uint, string> _scriptNames;
         static readonly HashSet<uint> _ownersLogged = new HashSet<uint>();
 
@@ -1962,6 +1985,8 @@ namespace RDR2Coop.Mod
             _looks.Clear();
             _lookBook.Clear();
             _wantedLooks.Clear();
+            _damageBook.Clear();
+            _wantedDamage.Clear();
             foreach (var kv in _sim) _link?.SendAction(_ownerId, ActionKind.Return, kv.Key);   // else the owner streams it never again
             _sim.Clear();   // the peds themselves become plain ambient here; the owner's stream re-adopts them
             _released.Clear();

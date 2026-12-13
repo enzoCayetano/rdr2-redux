@@ -625,6 +625,11 @@ namespace RDR2Coop.Mod
                         if (_bubbleMode) { if (_linked.Contains(from)) BubbleMirror(from).OnVehicleLooks(extras.VehicleLooks); }
                         else if (from == _owner && _owner != _link.MyId) _mirror.OnVehicleLooks(extras.VehicleLooks);
                     }
+                    if (extras.VehicleDamages.Count > 0)
+                    {
+                        if (_bubbleMode) { if (_linked.Contains(from)) BubbleMirror(from).OnVehicleDamage(extras.VehicleDamages); }
+                        else if (from == _owner && _owner != _link.MyId) _mirror.OnVehicleDamage(extras.VehicleDamages);
+                    }
                     if (extras.SelfId != 0) _netIdOfPlayer[from] = extras.SelfId;
                     _tackle.OnHeard(from, at);
                     _ropes.OnHeard(from, at);

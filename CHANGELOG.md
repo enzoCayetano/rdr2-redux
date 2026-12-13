@@ -4,6 +4,7 @@ Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
 ## Unreleased
+- A wagon's or coach's broken wheels, broken doors and body damage now show on the copy in a partner's area, and a repair mends the copy too. Dirt is not shared. No protocol change; older builds ignore it.
 - Wagons, coaches and boats in a partner's area now show the same paint, colour, optional parts and cargo as in their game. Damage is not shared yet. No protocol change; older builds ignore it.
 - A flood of forged packets no longer stops a public server from taking new players, and up to four players behind one internet address join without delay (the server now allows 80 join requests per 10 s per address instead of 20). No protocol change.
 - A partner's broken position for one frame (a loading screen or teleport) no longer makes their stand-in vanish or fault in your game. No protocol change.

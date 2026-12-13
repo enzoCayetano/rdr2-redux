@@ -1337,11 +1337,12 @@ static class FakePlayer
                     lastCoachLook = now;
                     coachLook = new StateExtras { SelfId = 0, Origin = s.Position };
                     coachLook.VehicleLooks.Add(new VehicleLook { Id = 100, Livery = 2, Tint = 1, Extras = 1u, ExtrasPresent = 3u, PropSet = VehicleLook.PropSetUnknown });
+                    coachLook.VehicleDamages.Add(new VehicleDamage { Id = 100, Wheels = 1, Doors = 0, BodyPct = 60 });
                 }
                 if (grapple != null && otherNetId != 0)
                 {
                     var gx = grapple.Extras(link.MyId, otherNetId, s, now);
-                    if (coachLook != null) gx.VehicleLooks.AddRange(coachLook.VehicleLooks);
+                    if (coachLook != null) { gx.VehicleLooks.AddRange(coachLook.VehicleLooks); gx.VehicleDamages.AddRange(coachLook.VehicleDamages); }
                     link.SendState(s, gx);
                 }
                 else if (coachLook != null) link.SendState(s, coachLook);
