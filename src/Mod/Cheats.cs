@@ -178,6 +178,8 @@ namespace RDR2Coop.Mod
 
         /// <summary>The ped or vehicle handles the menu and the bridge made; Stop and RemoveSpawned take them away.</summary>
         public static int Spawned => _peds.Count + _vehicles.Count;
+        /// <summary>A ped the cheats or the dev bridge made (testing aids only act on these).</summary>
+        public static bool IsSpawnedPed(int ped) => _peds.Contains(ped);
 
         /// <summary>Live hostile spawns (the bridge's fire loop and its "hostile" target).</summary>
         public static IEnumerable<int> Hostiles =>

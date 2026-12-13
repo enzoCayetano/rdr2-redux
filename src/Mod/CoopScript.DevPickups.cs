@@ -23,6 +23,18 @@ namespace RDR2Coop.Mod
             Vector3 at = me.Position;
             var found = new List<(float d, int h)>();
             var all = EntityScan.Objects(at, radius);
+            var volume = new HashSet<int>(all);
+            int poolCount = 0;
+            try
+            {
+                foreach (var prop in World.GetAllObjects())
+                {
+                    poolCount++;
+                    if (prop != null && prop.Handle != 0 && !volume.Contains(prop.Handle)) all.Add(prop.Handle);
+                }
+            }
+            catch (Exception e) { j.Key("poolError").Str(e.GetType().Name); }
+            j.Key("volumeCount").Num(volume.Count).Key("poolCount").Num(poolCount);
             foreach (int h in all)
             {
                 float d = ENTITY.GET_ENTITY_COORDS(h, true, true).DistanceTo(at);
@@ -126,6 +138,15 @@ namespace RDR2Coop.Mod
             if (portable) Peds.Delete(pickup);
             return new Json().Obj().Key("ok").Bool(true).Key("pickup").Num(pickup).Key("existedBefore").Bool(before)
                 .Key("existsAfter").Bool(OBJECT.DOES_PICKUP_EXIST(pickup)).Key("portableObjectDeleted").Bool(portable).End();
+        }
+
+        // POST /world/kill?ped=H: kills a ped the dev bridge or the cheats spawned (never an ambient one), as a loot target.
+        Json DevKillSpawned(int ped)
+        {
+            if (!Cheats.IsSpawnedPed(ped) || !Peds.Exists(ped))
+                return new Json().Obj().Key("ok").Bool(false).Key("error").Str("not a ped we spawned").End();
+            ENTITY.SET_ENTITY_HEALTH(ped, 0, 0);
+            return new Json().Obj().Key("ok").Bool(true).Key("ped").Num(ped).Key("dead").Bool(ENTITY.IS_ENTITY_DEAD(ped)).End();
         }
 
         // POST /probe/loot?ped=H&target=H: orders the game's own loot task (gap 4: does a stand-in play a real looting animation?).
