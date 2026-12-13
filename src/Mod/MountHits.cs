@@ -19,7 +19,7 @@ namespace RDR2Coop.Mod
 
         /// <summary>Every frame, on both sides.</summary>
         public void Tick(ServerLink link, int me, Dictionary<byte, Puppet> puppets, ushort myNetId, Func<byte, ushort> netIdOf,
-            long now)
+            Func<byte, bool> mutualOf, long now)
         {
             if (myNetId == 0) return;
             int horse = PED._GET_LAST_MOUNT(me);
@@ -36,6 +36,7 @@ namespace RDR2Coop.Mod
             foreach (var kv in puppets)
             {
                 if (!kv.Value.Exists) continue;
+                if (!mutualOf(kv.Key)) { kv.Value.SetHorseHurtable(false); continue; }   // disarmed here too, not only when their follow branch runs
                 int dmg = kv.Value.TakeHorseHits(me, out int bone);
                 if (dmg <= 0) continue;
                 ushort victim = netIdOf(kv.Key);

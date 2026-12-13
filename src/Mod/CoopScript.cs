@@ -1657,7 +1657,9 @@ namespace RDR2Coop.Mod
             _horseStow.Tick(_link, puppets, now);
             _tackle.Tick(_link, me.Handle, puppets, _myNetId, NetIdOfPlayer, TackleBlocked, now);
             _ropes.Tick(_link, me.Handle, puppets, _myNetId, NetIdOfPlayer, TackleBlocked, now);
-            _mounts.Tick(_link, me.Handle, puppets, _myNetId, NetIdOfPlayer, now);
+            _mounts.Tick(_link, me.Handle, puppets, _myNetId, NetIdOfPlayer,
+                id => _remotes.TryGetValue(id, out var mountRemote) && mountRemote.HasLast
+                    && FriendlyFireRules.Mutual(Sync.FriendlyFire, mountRemote.Last.Pose), now);
 
             Trace("tick: party");
             // The ready check first: its Y/N answers and its "brought to the host" come before the party's own prompt.

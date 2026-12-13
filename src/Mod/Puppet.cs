@@ -720,7 +720,8 @@ namespace RDR2Coop.Mod
         public void SetHorseHurtable(bool on)
         {
             _horseHurtable = on;
-            if (on == _horseArmed || !Peds.Exists(_horse)) return;
+            if (!Peds.Exists(_horse) || ENTITY.IS_ENTITY_DEAD(_horse)) return;   // a dead horse is never re-armed (FollowMounted spawns a new one)
+            if (on == _horseArmed) return;
             if (on) Peds.ArmTrap(_horse);
             else
             {
@@ -735,7 +736,7 @@ namespace RDR2Coop.Mod
         public int TakeHorseHits(int myPed, out int bone)
         {
             bone = 0;
-            if (!_horseHurtable || !Peds.Exists(_horse)) return 0;
+            if (!_horseHurtable || !Peds.Exists(_horse) || ENTITY.IS_ENTITY_DEAD(_horse)) return 0;
             Peds.TakeTrappedSplit(_horse, myPed, out _, out int mine, out bone);
             return mine;
         }
