@@ -470,8 +470,124 @@ static void TestPedBulletDamageManifest()
     CHECK(n == 1 && out[0] - base == hooks::manifest::kPedBulletDamageRva);
 }
 
+// ---- the population ped factory hook (spawn probe) ----
+
+static int g_spawnCalls;
+static void* g_spawnSeen[21];
+static void* g_spawnResult = (void*)0xADA3AEA40;
+static void* FakeFactory(void* a1, void* a2, void* a3, void* a4, void* a5, void* a6, void* a7, void* a8, void* a9, void* a10,
+                         void* a11, void* a12, void* a13, void* a14, void* a15, void* a16, void* a17, void* a18, void* a19, void* a20, void* a21)
+{
+    g_spawnCalls++;
+    void* in[21] = { a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20, a21 };
+    for (int i = 0; i < 21; i++) g_spawnSeen[i] = in[i];
+    return g_spawnResult;
+}
+
+static void TestSpawnHookRecordsAndPassesThrough()
+{
+    uint8_t* page = AllocPage();
+    float pos[4] = { 338.2f, 1090.45f, 186.37f, 0.0f };
+    std::memcpy(page, pos, sizeof pos);
+
+    void* args[21];
+    for (int i = 0; i < 21; i++) args[i] = (void*)(uintptr_t)(0xFFFF000000000001ull + (uint64_t)i);   // high bits set: nothing may truncate
+    args[0] = (void*)(uintptr_t)0x7FF700000004ull;   // kind 4 sits in the low 16 bits
+    args[3] = (void*)(uintptr_t)419;                 // r9d
+    args[4] = page;                                  // the position pointer
+
+    hooks::SpawnQueue q;
+    g_spawnCalls = 0;
+    void* r = hooks::RunSpawnHook(q, hooks::GuardedRead, FakeFactory, 0xBF2BC3, args);
+
+    CHECK(r == g_spawnResult);                       // the result goes back untouched
+    CHECK(g_spawnCalls == 1);
+    bool same = true;
+    for (int i = 0; i < 21; i++) same = same && g_spawnSeen[i] == args[i];
+    CHECK(same);                                     // all 21 arguments arrive intact
+
+    hooks::SpawnEvent ev[4] = {};
+    CHECK(q.Drain(ev, 4) == 1);
+    CHECK(ev[0].kind == 4 && ev[0].model == 419);
+    CHECK(ev[0].x == 338.2f && ev[0].y == 1090.45f && ev[0].z == 186.37f);
+    CHECK(ev[0].callerRva == 0xBF2BC3);
+    CHECK(ev[0].resultPtr == (uint64_t)(uintptr_t)g_spawnResult);
+    CHECK(ev[0].timeMs != 0);
+    CHECK(q.Drain(ev, 4) == 0);
+    VirtualFree(page, 0, MEM_RELEASE);
+}
+
+static void TestSpawnHookSurvivesUnreadablePosition()
+{
+    uint8_t* freed = AllocPage();
+    VirtualFree(freed, 0, MEM_RELEASE);
+    void* args[21] = {};
+    args[0] = (void*)(uintptr_t)3;
+    args[4] = freed;
+    hooks::SpawnQueue q;
+    g_spawnCalls = 0;
+    void* r = hooks::RunSpawnHook(q, hooks::GuardedRead, FakeFactory, 0xC42166, args);
+    CHECK(r == g_spawnResult && g_spawnCalls == 1);  // the game's function still runs
+    hooks::SpawnEvent ev[2] = {};
+    CHECK(q.Drain(ev, 2) == 1);
+    CHECK(ev[0].x != ev[0].x && ev[0].y != ev[0].y && ev[0].z != ev[0].z);   // NaN: no position
+    CHECK(ev[0].kind == 3);
+}
+
+static void TestSpawnEventLayout()
+{
+    // src/Net/SpawnHooks.cs SpawnRecord reads these bytes.
+    CHECK(sizeof(hooks::SpawnEvent) == 48);
+    CHECK(offsetof(hooks::SpawnEvent, resultPtr) == 0);
+    CHECK(offsetof(hooks::SpawnEvent, callerRva) == 8);
+    CHECK(offsetof(hooks::SpawnEvent, x) == 16);
+    CHECK(offsetof(hooks::SpawnEvent, y) == 20);
+    CHECK(offsetof(hooks::SpawnEvent, z) == 24);
+    CHECK(offsetof(hooks::SpawnEvent, kind) == 28);
+    CHECK(offsetof(hooks::SpawnEvent, model) == 32);
+    CHECK(offsetof(hooks::SpawnEvent, timeMs) == 40);
+}
+
+// The pattern for the population ped factory: 24 bytes, no wildcards, and, with the decrypted dump at hand, one match at its RVA.
+static void TestPedFactoryManifest()
+{
+    hooks::Pattern p;
+    CHECK(hooks::ParsePattern(hooks::manifest::kPedFactoryPattern, p));
+    CHECK(p.n == 24);
+    bool anyWildcard = false;
+    for (int i = 0; i < p.n; i++) anyWildcard = anyWildcard || p.any[i];
+    CHECK(!anyWildcard);
+    CHECK(p.b[0] == 0x48 && p.b[1] == 0x8B && p.b[2] == 0xC4);
+    CHECK(hooks::manifest::kPedFactoryRva == 0xBF23D4);
+
+    const char* path = std::getenv("RDR2_DUMP");
+    if (!path || !*path)
+    {
+        std::printf("hooks test: RDR2_DUMP not set, ped factory dump match check skipped\n");
+        return;
+    }
+    FILE* f = std::fopen(path, "rb");
+    CHECK(f != nullptr);
+    if (!f) return;
+    std::fseek(f, 0, SEEK_END);
+    long size = std::ftell(f);
+    std::fseek(f, 0, SEEK_SET);
+    std::string dump((size_t)(size > 0 ? size : 0), '\0');
+    CHECK(size > 0 && std::fread(&dump[0], 1, dump.size(), f) == dump.size());
+    std::fclose(f);
+    const uint8_t* out[4] = {};
+    const uint8_t* base = (const uint8_t*)dump.data();
+    int n = hooks::Scan(base, dump.size(), p, out, 4);
+    CHECK(n == 1);
+    CHECK(n == 1 && out[0] - base == hooks::manifest::kPedFactoryRva);
+}
+
 int main()
 {
+    TestPedFactoryManifest();
+    TestSpawnHookRecordsAndPassesThrough();
+    TestSpawnHookSurvivesUnreadablePosition();
+    TestSpawnEventLayout();
     TestPedBulletDamageManifest();
     TestDamageHookRecordsAndPassesThrough();
     TestDamageHookReadsInputsBeforeTheOriginal();
