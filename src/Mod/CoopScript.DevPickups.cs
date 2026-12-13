@@ -53,12 +53,20 @@ namespace RDR2Coop.Mod
             var me = Game.Player.Character;
             if (me == null || !me.Exists()) return new Json().Obj().Key("ok").Bool(false).Key("error").Str("no player").End();
             string name = q.Q("name", "PICKUP_MONEY_VARIABLE");
-            uint hash = name.StartsWith("0x", StringComparison.OrdinalIgnoreCase)
-                ? Convert.ToUInt32(name.Substring(2), 16) : (uint)MISC.GET_HASH_KEY(name);
+            uint hash;
+            if (!TryHash(name, out hash)) return new Json().Obj().Key("ok").Bool(false).Key("error").Str("bad name").End();
             string modelArg = q.Q("model", "");
-            uint model = modelArg == "" ? 0u : modelArg.StartsWith("0x", StringComparison.OrdinalIgnoreCase)
-                ? Convert.ToUInt32(modelArg.Substring(2), 16) : (uint)MISC.GET_HASH_KEY(modelArg);
-            if (model != 0 && !Peds.Load(model)) return new Json().Obj().Key("ok").Bool(false).Key("error").Str("model not loaded (yet?): retry").End();
+            uint model = 0;
+            if (modelArg != "" && !TryHash(modelArg, out model)) return new Json().Obj().Key("ok").Bool(false).Key("error").Str("bad model").End();
+            if (model != 0)
+            {
+                if (!STREAMING.IS_MODEL_IN_CDIMAGE(model)) return new Json().Obj().Key("ok").Bool(false).Key("error").Str("no such model").End();
+                if (!STREAMING.HAS_MODEL_LOADED(model))
+                {
+                    STREAMING.REQUEST_MODEL(model, false);
+                    return new Json().Obj().Key("ok").Bool(false).Key("error").Str("model requested: retry in a second").End();
+                }
+            }
             float dist = Math.Max(1f, Math.Min(q.QFloat("dist", 3f), 20f));
             int flags = q.QInt("flags", 0), value = q.QInt("value", 100);
             Vector3 at = me.Position + me.ForwardVector * dist;
@@ -66,10 +74,24 @@ namespace RDR2Coop.Mod
             int pickup;
             if (q.Q("kind", "ambient") == "portable") pickup = OBJECT.CREATE_PORTABLE_PICKUP(hash, at, true, model);
             else pickup = OBJECT.CREATE_AMBIENT_PICKUP(hash, at, flags, value, model, false, false, 0, 0f);
+            if (model != 0) STREAMING.SET_MODEL_AS_NO_LONGER_NEEDED(model);
+            if (pickup == 0)
+                return new Json().Obj().Key("ok").Bool(false).Key("error").Str("the game made no pickup").Key("validType").Bool(valid).End();
             var j = new Json().Obj().Key("ok").Bool(true).Key("name").Str(name).Key("hash").Hex(hash).Key("validType").Bool(valid)
                 .Key("weaponType").Hex(OBJECT.GET_WEAPON_TYPE_FROM_PICKUP_TYPE(hash)).Key("pickup").Num(pickup);
             return DevPickupFill(j, pickup).End();
         }
+
+        static bool TryHash(string text, out uint hash)
+        {
+            if (text.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
+                return uint.TryParse(text.Substring(2), System.Globalization.NumberStyles.HexNumber, null, out hash);
+            hash = (uint)MISC.GET_HASH_KEY(text);
+            return true;
+        }
+
+        // A portable pickup may hand back its object, not a pickup handle: then it is the object that exists.
+        static bool IsPortableObject(int h) => h != 0 && Peds.Exists(h) && OBJECT.IS_OBJECT_A_PORTABLE_PICKUP(h);
 
         // GET /pickup/info?pickup=N: what the game says about one pickup handle.
         Json DevPickupInfo(int pickup) => DevPickupFill(new Json().Obj().Key("ok").Bool(true).Key("pickup").Num(pickup), pickup).End();
@@ -78,7 +100,13 @@ namespace RDR2Coop.Mod
         {
             bool exists = OBJECT.DOES_PICKUP_EXIST(pickup);
             j.Key("exists").Bool(exists);
-            if (!exists) return j;
+            if (!exists)
+            {
+                if (!IsPortableObject(pickup)) return j;
+                Vector3 oc = ENTITY.GET_ENTITY_COORDS(pickup, true, true);
+                return j.Key("portableObject").Bool(true).Key("model").Hex(ENTITY.GET_ENTITY_MODEL(pickup))
+                    .Key("coords").Arr().Num(oc.X, "0.##").Num(oc.Y, "0.##").Num(oc.Z, "0.##").End();
+            }
             int obj = OBJECT.GET_PICKUP_OBJECT(pickup);
             Vector3 c = OBJECT.GET_PICKUP_COORDS(pickup);
             j.Key("collected").Bool(OBJECT.HAS_PICKUP_BEEN_COLLECTED(pickup))
@@ -94,8 +122,10 @@ namespace RDR2Coop.Mod
         {
             bool before = OBJECT.DOES_PICKUP_EXIST(pickup);
             if (before) OBJECT.REMOVE_PICKUP(pickup);
+            bool portable = !before && IsPortableObject(pickup);
+            if (portable) Peds.Delete(pickup);
             return new Json().Obj().Key("ok").Bool(true).Key("pickup").Num(pickup).Key("existedBefore").Bool(before)
-                .Key("existsAfter").Bool(OBJECT.DOES_PICKUP_EXIST(pickup)).End();
+                .Key("existsAfter").Bool(OBJECT.DOES_PICKUP_EXIST(pickup)).Key("portableObjectDeleted").Bool(portable).End();
         }
 
         // POST /probe/loot?ped=H&target=H: orders the game's own loot task (gap 4: does a stand-in play a real looting animation?).
