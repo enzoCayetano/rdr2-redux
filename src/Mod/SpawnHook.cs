@@ -14,14 +14,25 @@ namespace RDR2Coop.Mod
 #if NET48
         public static void Pump() { }
         public static string Query(int max) => DamageEvents.Off();
+        public static string SetBlock(float x, float y, float z, float radius, int? secs, int? mask) => DamageEvents.Off();
 #else
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         unsafe delegate int EventsFn(SpawnRecord* outRecords, int max);
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         delegate ulong DroppedFn();
 
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        delegate int BlockFn(float x, float y, float z, float radius, uint mask, int secs);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        delegate ulong BlockedFn();
+
         static EventsFn _events;
         static DroppedFn _dropped;
+        static BlockFn _setBlock;       // null when the loader is older than the probe's block
+        static BlockedFn _blocked;
+        static float _blockRadius;      // what was last asked for, so the bridge can say whether the box is still on
+        static int _blockMask, _blockSecs;
+        static long _blockSetMs;
         static bool _loaded, _loadErrorLogged, _live;
         static long _nextLoadTryMs;
         static readonly SpawnRecord[] _records = new SpawnRecord[256];   // one tick's drain, reused
@@ -66,7 +77,26 @@ namespace RDR2Coop.Mod
         public static string Query(int max)
         {
             if (!_live) return DamageEvents.Off();
-            return Log.Json(Math.Max(1, Math.Min(max, 256)), Dropped);
+            return Log.Json(Math.Max(1, Math.Min(max, 256)), Dropped, BlockJson());
+        }
+
+        static string BlockJson()
+        {
+            bool on = _blockRadius > 0f && Environment.TickCount64 < _blockSetMs + _blockSecs * 1000L;
+            return SpawnBlockArgs.Json(on, _blockRadius, _blockMask, _blockSecs, _blocked != null ? _blocked() : 0UL);
+        }
+
+        /// <summary>Dev bridge: refuse the game's population spawns inside a box. radius 0 turns it off.</summary>
+        public static string SetBlock(float x, float y, float z, float radius, int? secs, int? mask)
+        {
+            if (!_live) return DamageEvents.Off();
+            if (_setBlock == null) return "{\"ok\":false,\"error\":\"the loader is older than the spawn block: no block exports\"}";
+            var a = SpawnBlockArgs.Clamp(radius, secs, mask);
+            int rc = _setBlock(x, y, z, a.Radius, (uint)a.Mask, a.Radius > 0f ? a.Secs : 0);
+            if (rc != 0) return DamageEvents.Off();
+            _blockRadius = a.Radius; _blockMask = a.Mask; _blockSecs = a.Secs; _blockSetMs = Environment.TickCount64;
+            CoopScript.Log($"dev bridge: spawn block {(a.Radius > 0f ? $"on at {x:0},{y:0},{z:0} radius {a.Radius:0} mask {a.Mask} for {a.Secs} s" : "off")}");
+            return "{\"ok\":true,\"block\":" + BlockJson() + "}";
         }
 
         /// <summary>Opens the loader once. A failed load is retried at most every 5 s, never once per tick.</summary>
@@ -82,6 +112,12 @@ namespace RDR2Coop.Mod
                 {
                     _events = Marshal.GetDelegateForFunctionPointer<EventsFn>(events);
                     _dropped = Marshal.GetDelegateForFunctionPointer<DroppedFn>(dropped);
+                    if (NativeLibrary.TryGetExport(lib, "RDR2Coop_spawnBlock", out IntPtr block)
+                        && NativeLibrary.TryGetExport(lib, "RDR2Coop_spawnBlocked", out IntPtr blocked))
+                    {
+                        _setBlock = Marshal.GetDelegateForFunctionPointer<BlockFn>(block);
+                        _blocked = Marshal.GetDelegateForFunctionPointer<BlockedFn>(blocked);
+                    }
                     _loaded = true;
                     return true;
                 }

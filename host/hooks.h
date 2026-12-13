@@ -446,6 +446,7 @@ namespace hooks
         float x, y, z;          // the spawn position, NaN when it could not be read
         uint32_t kind;          // the low 16 bits of the first argument
         uint32_t model;         // the fourth argument as the game's 32-bit value
+        uint32_t flags;         // bit 0: the spawn was refused by the block (dev probe)
         uint64_t timeMs;
     };
 
@@ -596,7 +597,71 @@ namespace hooks
                              void*, void*, void*, void*, void*, void*, void*, void*, void*, void*);
 
     // args are the factory's 21 arguments in order; they go on to the original exactly as they came.
-    inline void* RunSpawnHook(SpawnQueue& queue, ReadFn read, SpawnFn original, uint64_t callerRva, void* const* args)
+    // The spawn paths the factory is called from, by the return address the detour sees (game build 1.0.1491.50).
+    // The mod's SpawnPaths.Name (src/Net/SpawnHooks.cs) uses the same addresses.
+    inline uint32_t SpawnPathBit(uint64_t callerRva)
+    {
+        switch (callerRva)
+        {
+            case 0xBF2BC3: return 1;                // in_car
+            case 0xC42166: return 2;                // ambient
+            case 0xC16F28: return 4;                // scheduled
+            case 0x1DAE04A:
+            case 0x1DADF79: return 8;               // scenario
+            default: return 16;                     // other
+        }
+    }
+
+    // A box in which the factory is refused (dev probe, off unless set, expires by itself). Set by the script thread, read
+    // by every game thread that spawns: the fields are relaxed atomics and a Set disarms the box first and arms it last,
+    // so a reader that catches a Set half-way sees no box rather than a wrong one.
+    class SpawnBlock
+    {
+    public:
+        void Set(float x, float y, float z, float radius, uint32_t mask, int secs, uint64_t nowMs)
+        {
+            m_radius.store(0.0f, std::memory_order_relaxed);
+            if (!(radius > 0.0f) || secs <= 0) return;
+            m_x.store(x, std::memory_order_relaxed);
+            m_y.store(y, std::memory_order_relaxed);
+            m_z.store(z, std::memory_order_relaxed);
+            m_mask.store(mask, std::memory_order_relaxed);
+            m_expiryMs.store(nowMs + (uint64_t)secs * 1000u, std::memory_order_relaxed);
+            m_radius.store(radius, std::memory_order_release);
+        }
+
+        bool Test(uint64_t callerRva, float x, float y, float z, uint64_t nowMs) const
+        {
+            float radius = m_radius.load(std::memory_order_acquire);
+            if (!(radius > 0.0f)) return false;
+            if (nowMs > m_expiryMs.load(std::memory_order_relaxed)) return false;
+            if (x != x || y != y || z != z) return false;                       // no position: never refused
+            if ((m_mask.load(std::memory_order_relaxed) & SpawnPathBit(callerRva)) == 0) return false;
+            float dx = x - m_x.load(std::memory_order_relaxed);
+            float dy = y - m_y.load(std::memory_order_relaxed);
+            float dz = z - m_z.load(std::memory_order_relaxed);
+            return dx * dx + dy * dy + dz * dz <= radius * radius;
+        }
+
+        void NoteRefused() { m_refused.fetch_add(1, std::memory_order_relaxed); }
+        uint64_t Refused() const { return m_refused.load(std::memory_order_relaxed); }
+
+    private:
+        std::atomic<float> m_x{ 0.0f }, m_y{ 0.0f }, m_z{ 0.0f }, m_radius{ 0.0f };
+        std::atomic<uint32_t> m_mask{ 0 };
+        std::atomic<uint64_t> m_expiryMs{ 0 };
+        std::atomic<uint64_t> m_refused{ 0 };
+    };
+
+    inline SpawnBlock& GlobalSpawnBlock()
+    {
+        static SpawnBlock block;
+        return block;
+    }
+
+    // block may be null (phase B's pass-through). A refused call never reaches the original and returns null, which
+    // every caller of the factory treats as "no ped made".
+    inline void* RunSpawnHook(SpawnQueue& queue, ReadFn read, SpawnFn original, uint64_t callerRva, void* const* args, SpawnBlock* block = nullptr)
     {
         SpawnEvent event = {};
         event.timeMs = GetTickCount64();
@@ -613,6 +678,14 @@ namespace hooks
         else
         {
             event.x = event.y = event.z = __builtin_nanf("");
+        }
+
+        if (block && block->Test(callerRva, event.x, event.y, event.z, event.timeMs))
+        {
+            event.flags |= 1;
+            block->NoteRefused();
+            queue.Push(event);
+            return nullptr;
         }
 
         void* result = original(args[0], args[1], args[2], args[3], args[4], args[5], args[6], args[7], args[8], args[9], args[10],
@@ -643,6 +716,6 @@ namespace hooks
         // MinHook jumps here, so the return address is still the game's own caller.
         uint64_t caller = (uint64_t)((uintptr_t)__builtin_return_address(0) - (uintptr_t)GetModuleHandleW(nullptr));
         void* args[21] = { a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20, a21 };
-        return RunSpawnHook(GlobalSpawnQueue(), GuardedRead, (SpawnFn)original, caller, args);
+        return RunSpawnHook(GlobalSpawnQueue(), GuardedRead, (SpawnFn)original, caller, args, &GlobalSpawnBlock());
     }
 }
