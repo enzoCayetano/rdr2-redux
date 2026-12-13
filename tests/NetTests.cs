@@ -88,6 +88,7 @@ static partial class NetTests
         Run("dev bridge: game actions accept named commands and bounded arguments", () => DevActionTests.Run(Check));
         Run("damage events: record layout, fresh pointers become handles, json", () => DamageEventTests.Run(Check));
         Run("hook hits: ledger rules, cap, expiry, dev log", () => HookHitsTests.Run(Check));
+        Run("spawn hook: record layout, path names, per-path totals, dev log", () => SpawnHooksTests.Run(Check));
         Run("cheats: who may, hours, cash steps, spawn presets and the spawn cap", () => CheatRulesTests.Run(Check));
         Run("new NPC copies: a few a frame, a few models loading", SpawnBudgetRules);
         Run("watchdog alerts on sustained stalls, drift, growing pools and leaked guards", () => CoopWatchdogTests.Run(Check));

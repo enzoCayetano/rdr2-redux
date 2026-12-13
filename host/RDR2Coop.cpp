@@ -32,8 +32,12 @@ std::wstring g_logPath;
 // The game builds the hooks below were written against, and the hooks themselves (host/hooks.h). Each hook
 // adds its entry to kHooks; kHookCount follows from the array.
 const char* const kSupportedBuilds[] = { "1.0.1491.50" };
-hooks::Spec kHooks[] = { { "ped_bullet_damage", hooks::manifest::kPedBulletDamagePattern, 0, (void*)&hooks::DamageDetour, (void**)&hooks::DamageOriginal() } };
+hooks::Spec kHooks[] = {
+    { "ped_bullet_damage", hooks::manifest::kPedBulletDamagePattern, 0, (void*)&hooks::DamageDetour, (void**)&hooks::DamageOriginal() },
+    { "ped_factory", hooks::manifest::kPedFactoryPattern, 0, (void*)&hooks::SpawnDetour, (void**)&hooks::SpawnOriginal() },
+};
 const int kHookCount = (int)(sizeof kHooks / sizeof *kHooks);
+bool g_spawnHookOn;    // same for the spawn queue
 bool g_damageHookOn;   // the detour's queue is the only source of events; the exports report off when this is false
 
 void Log(const char* fmt, ...)
@@ -353,6 +357,7 @@ void ScriptMain()
             hooks::Result results[kHookCount > 0 ? kHookCount : 1] = {};
             hooks::Install(kHooks, kHookCount, buildOk, self, results);
             if (results[0].status == hooks::Status::Installed) g_damageHookOn = true;   // index 0 is ped_bullet_damage
+            if (results[1].status == hooks::Status::Installed) g_spawnHookOn = true;    // index 1 is ped_factory
             for (int i = 0; i < kHookCount; i++)
                 Log("%s", hooks::StatusLine(kHooks[i], results[i], (const uint8_t*)self).c_str());
             Log("%s", hooks::SummaryLine(results, kHookCount).c_str());
@@ -378,6 +383,11 @@ void ScriptMain()
             if (!firstDamageLogged && hooks::GlobalDamageQueue().Pushed() > 0) {
                 firstDamageLogged = true;   // logged from the script tick: the detour runs on many game threads
                 Log("hook ped_bullet_damage: first damage event seen");
+            }
+            static bool firstSpawnLogged = false;
+            if (!firstSpawnLogged && hooks::GlobalSpawnQueue().Pushed() > 0) {
+                firstSpawnLogged = true;
+                Log("hook ped_factory: first spawn seen");
             }
             OnManagedFiber(Call::Tick);
             scriptWait(0);
@@ -630,6 +640,18 @@ extern "C" __declspec(dllexport) int RDR2Coop_damageEvents(hooks::DamageEvent* o
 extern "C" __declspec(dllexport) unsigned long long RDR2Coop_damageDropped()
 {
     return hooks::GlobalDamageQueue().Dropped();
+}
+
+// Same contract as the damage exports, for the population ped factory.
+extern "C" __declspec(dllexport) int RDR2Coop_spawnEvents(hooks::SpawnEvent* out, int max)
+{
+    if (!g_spawnHookOn || !out || max <= 0) return -1;
+    return hooks::GlobalSpawnQueue().Drain(out, max);
+}
+
+extern "C" __declspec(dllexport) unsigned long long RDR2Coop_spawnDropped()
+{
+    return hooks::GlobalSpawnQueue().Dropped();
 }
 
 BOOL APIENTRY DllMain(HMODULE h, DWORD reason, LPVOID reserved)

@@ -409,6 +409,13 @@ namespace hooks
         // and a hardware breakpoint, and pinned here as bytes: an address would not survive a rebuild.
         inline constexpr const char* kPedBulletDamagePattern = "48 8B C4 48 89 58 08 4C 89 40 18 48 89 50 10 55 56 57 41 54 41 55 41 56 41 57 48 8D 68 98 48 81 EC 30 01 00 00 41 F6 41 0A 04 49 8B F9 0F 29 70";
         inline constexpr long long kPedBulletDamageRva = 0x29E2B0;   // offset 0 of the pattern is the function start
+
+        // The function the game's own population (ambient, in-car and scenario people) makes a ped through; the
+        // script CreatePed native does not. 21 pointer-size arguments (4 in registers, 17 on the stack), the 5th a
+        // pointer to the spawn position (a float vec4), the result the new entity or null. Found by a call trace
+        // from CPedPopulation::AddAmbientPedToPopulation and checked live (.plans/2026-12-12-spawn-hook-dossier.md).
+        inline constexpr const char* kPedFactoryPattern = "48 8B C4 48 89 58 08 48 89 70 10 48 89 78 18 4C 89 70 20 55 48 8D 68 F1";
+        inline constexpr long long kPedFactoryRva = 0xBF23D4;
     }
 
     // ---- the damage-event hook: read the game's structures before and after its own function, queue a record ----
@@ -432,18 +439,29 @@ namespace hooks
         uint64_t timeMs;
     };
 
+    struct SpawnEvent
+    {
+        uint64_t resultPtr;     // the new entity, 0 when the game made none
+        uint64_t callerRva;     // where the factory was called from, as an offset into the game's module
+        float x, y, z;          // the spawn position, NaN when it could not be read
+        uint32_t kind;          // the low 16 bits of the first argument
+        uint32_t model;         // the fourth argument as the game's 32-bit value
+        uint64_t timeMs;
+    };
+
     // Many game threads push, one thread drains, never blocking. Each slot is a seqlock: the seq names the lap
     // that filled it, 2*i+1 while writer i is writing and 2*i+2 once it is done. The fences keep the record
     // writes inside that window, so a reader that sees an unchanged even seq has a whole record. A record the
     // reader was too slow for is counted as dropped rather than handed out torn. A writer stalled through 256 or
     // more pushes could finish over a newer lap's slot and leave one torn record readable; accepted, since that
     // needs a 256-event stall of one thread.
-    class DamageQueue
+    template <typename T>
+    class EventQueue
     {
     public:
         static const int kSlots = 256;
 
-        void Push(const DamageEvent& event)
+        void Push(const T& event)
         {
             uint64_t index = m_head.fetch_add(1, std::memory_order_relaxed);
             Slot& slot = m_slots[index % kSlots];
@@ -454,7 +472,7 @@ namespace hooks
         }
 
         // Oldest first, at most max. Only one thread may call this at a time.
-        int Drain(DamageEvent* out, int max)
+        int Drain(T* out, int max)
         {
             uint64_t head = m_head.load(std::memory_order_acquire);
             if (head - m_tail > (uint64_t)kSlots)
@@ -507,7 +525,7 @@ namespace hooks
         struct Slot
         {
             std::atomic<uint64_t> seq{ 0 };
-            DamageEvent event{};
+            T event{};
         };
 
         Slot m_slots[kSlots];
@@ -515,6 +533,9 @@ namespace hooks
         uint64_t m_tail = 0;            // only Drain touches it
         std::atomic<uint64_t> m_dropped{ 0 };
     };
+
+    using DamageQueue = EventQueue<DamageEvent>;
+    using SpawnQueue = EventQueue<SpawnEvent>;
 
     typedef void (*DamageFn)(void* a1, void* a2, void* a3, void* a4, void* a5, void* a6, uint32_t a7);
 
@@ -567,5 +588,61 @@ namespace hooks
         void* original = DamageOriginal();
         if (!original) return;          // hook live before the trampoline address was known
         RunDamageHook(GlobalDamageQueue(), GuardedRead, (DamageFn)original, a1, a2, a3, a4, a5, a6, a7);
+    }
+
+    // ---- the spawn hook: the population's ped factory, observed and passed through untouched ----
+
+    typedef void* (*SpawnFn)(void*, void*, void*, void*, void*, void*, void*, void*, void*, void*, void*,
+                             void*, void*, void*, void*, void*, void*, void*, void*, void*, void*);
+
+    // args are the factory's 21 arguments in order; they go on to the original exactly as they came.
+    inline void* RunSpawnHook(SpawnQueue& queue, ReadFn read, SpawnFn original, uint64_t callerRva, void* const* args)
+    {
+        SpawnEvent event = {};
+        event.timeMs = GetTickCount64();
+        event.callerRva = callerRva;
+        event.kind = (uint32_t)((uintptr_t)args[0] & 0xFFFF);
+        event.model = (uint32_t)(uintptr_t)args[3];
+
+        // The position first: it is only an input, and the original may reuse the memory.
+        float position[3];
+        if (read && read(args[4], position, sizeof position))
+        {
+            event.x = position[0]; event.y = position[1]; event.z = position[2];
+        }
+        else
+        {
+            event.x = event.y = event.z = __builtin_nanf("");
+        }
+
+        void* result = original(args[0], args[1], args[2], args[3], args[4], args[5], args[6], args[7], args[8], args[9], args[10],
+                                args[11], args[12], args[13], args[14], args[15], args[16], args[17], args[18], args[19], args[20]);
+        event.resultPtr = (uint64_t)(uintptr_t)result;
+        queue.Push(event);
+        return result;
+    }
+
+    inline SpawnQueue& GlobalSpawnQueue()
+    {
+        static SpawnQueue queue;
+        return queue;
+    }
+
+    inline void*& SpawnOriginal()
+    {
+        static void* original = nullptr;
+        return original;
+    }
+
+    inline void* SpawnDetour(void* a1, void* a2, void* a3, void* a4, void* a5, void* a6, void* a7, void* a8, void* a9, void* a10, void* a11,
+                             void* a12, void* a13, void* a14, void* a15, void* a16, void* a17, void* a18, void* a19, void* a20, void* a21)
+    {
+        void* original = SpawnOriginal();
+        // Hook live before the trampoline address was known: nothing sensible to return, so no ped.
+        if (!original) return nullptr;
+        // MinHook jumps here, so the return address is still the game's own caller.
+        uint64_t caller = (uint64_t)((uintptr_t)__builtin_return_address(0) - (uintptr_t)GetModuleHandleW(nullptr));
+        void* args[21] = { a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20, a21 };
+        return RunSpawnHook(GlobalSpawnQueue(), GuardedRead, (SpawnFn)original, caller, args);
     }
 }
