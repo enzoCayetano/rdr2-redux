@@ -24,7 +24,7 @@ static class BubbleSpawnBoxesTests
         var farBoxes = BubbleSpawnBoxes.Plan(5, 1, me, far);
         check(farBoxes.Count == 1 && farBoxes[0].Id == 3, "a partner past the link distance gets no box, one exactly at it does");
 
-        check(BubbleSpawnBoxes.Plan(1, 1, me, linked).Count == 0, "the host outranks everyone: no boxes");
+        check(BubbleSpawnBoxes.Plan(1, 1, me, new Dictionary<byte, OtherPlayer> { { 3, At(150) }, { 7, At(120) } }).Count == 0, "the host outranks everyone: no boxes");
         check(BubbleSpawnBoxes.Plan(5, 1, me, new Dictionary<byte, OtherPlayer>()).Count == 0, "no partners, no boxes");
 
         var many = new Dictionary<byte, OtherPlayer>();

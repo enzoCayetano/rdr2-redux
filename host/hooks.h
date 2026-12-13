@@ -653,15 +653,59 @@ namespace hooks
         std::atomic<uint64_t> m_refused{ 0 };
     };
 
-    inline SpawnBlock& GlobalSpawnBlock()
+    // Nine boxes: slot 0 is the dev probe's, slots 1 to 8 are Bubbles' (one per higher-priority partner). Any armed box that
+    // matches refuses the call; Test says which one. A slot out of range is ignored, never an error.
+    class SpawnBlocks
     {
-        static SpawnBlock block;
-        return block;
+    public:
+        static const int kSlots = 9;
+
+        void Set(int slot, float x, float y, float z, float radius, uint32_t mask, int secs, uint64_t nowMs)
+        {
+            if (slot < 0 || slot >= kSlots) return;
+            m_box[slot].Set(x, y, z, radius, mask, secs, nowMs);
+        }
+
+        // The first slot whose box refuses this call, or -1.
+        int Test(uint64_t callerRva, float x, float y, float z, uint64_t nowMs) const
+        {
+            for (int i = 0; i < kSlots; i++)
+            {
+                if (m_box[i].Test(callerRva, x, y, z, nowMs)) return i;
+            }
+            return -1;
+        }
+
+        void NoteRefused(int slot)
+        {
+            if (slot >= 0 && slot < kSlots) m_box[slot].NoteRefused();
+        }
+
+        uint64_t Refused(int slot) const
+        {
+            return (slot >= 0 && slot < kSlots) ? m_box[slot].Refused() : 0;
+        }
+
+        uint64_t RefusedTotal() const
+        {
+            uint64_t total = 0;
+            for (int i = 0; i < kSlots; i++) total += m_box[i].Refused();
+            return total;
+        }
+
+    private:
+        SpawnBlock m_box[kSlots];
+    };
+
+    inline SpawnBlocks& GlobalSpawnBlocks()
+    {
+        static SpawnBlocks blocks;
+        return blocks;
     }
 
     // block may be null (phase B's pass-through). A refused call never reaches the original and returns null, which
     // every caller of the factory treats as "no ped made".
-    inline void* RunSpawnHook(SpawnQueue& queue, ReadFn read, SpawnFn original, uint64_t callerRva, void* const* args, SpawnBlock* block = nullptr)
+    inline void* RunSpawnHook(SpawnQueue& queue, ReadFn read, SpawnFn original, uint64_t callerRva, void* const* args, SpawnBlocks* block = nullptr)
     {
         SpawnEvent event = {};
         event.timeMs = GetTickCount64();
@@ -680,10 +724,11 @@ namespace hooks
             event.x = event.y = event.z = __builtin_nanf("");
         }
 
-        if (block && block->Test(callerRva, event.x, event.y, event.z, event.timeMs))
+        int slot = block ? block->Test(callerRva, event.x, event.y, event.z, event.timeMs) : -1;
+        if (slot >= 0)
         {
-            event.flags |= 1;
-            block->NoteRefused();
+            event.flags |= 1u | ((uint32_t)slot << 8);   // bit 0 refused, bits 8..11 the box that refused it
+            block->NoteRefused(slot);
             queue.Push(event);
             return nullptr;
         }
@@ -716,6 +761,6 @@ namespace hooks
         // MinHook jumps here, so the return address is still the game's own caller.
         uint64_t caller = (uint64_t)((uintptr_t)__builtin_return_address(0) - (uintptr_t)GetModuleHandleW(nullptr));
         void* args[21] = { a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20, a21 };
-        return RunSpawnHook(GlobalSpawnQueue(), GuardedRead, (SpawnFn)original, caller, args, &GlobalSpawnBlock());
+        return RunSpawnHook(GlobalSpawnQueue(), GuardedRead, (SpawnFn)original, caller, args, &GlobalSpawnBlocks());
     }
 }

@@ -658,13 +658,27 @@ extern "C" __declspec(dllexport) unsigned long long RDR2Coop_spawnDropped()
 extern "C" __declspec(dllexport) int RDR2Coop_spawnBlock(float x, float y, float z, float radius, unsigned mask, int secs)
 {
     if (!g_spawnHookOn) return -1;
-    hooks::GlobalSpawnBlock().Set(x, y, z, radius, mask, secs, GetTickCount64());
+    hooks::GlobalSpawnBlocks().Set(0, x, y, z, radius, mask, secs, GetTickCount64());
     return 0;
 }
 
 extern "C" __declspec(dllexport) unsigned long long RDR2Coop_spawnBlocked()
 {
-    return hooks::GlobalSpawnBlock().Refused();
+    return hooks::GlobalSpawnBlocks().Refused(0);
+}
+
+// Bubbles' boxes: slot 1 to 8, one per higher-priority partner, refreshed by the mod with a short expiry. -1 when the
+// hook is off or the slot is out of range.
+extern "C" __declspec(dllexport) int RDR2Coop_spawnBox(int slot, float x, float y, float z, float radius, unsigned mask, int secs)
+{
+    if (!g_spawnHookOn || slot < 1 || slot >= hooks::SpawnBlocks::kSlots) return -1;
+    hooks::GlobalSpawnBlocks().Set(slot, x, y, z, radius, mask, secs, GetTickCount64());
+    return 0;
+}
+
+extern "C" __declspec(dllexport) unsigned long long RDR2Coop_spawnBoxRefused(int slot)
+{
+    return hooks::GlobalSpawnBlocks().Refused(slot);
 }
 
 BOOL APIENTRY DllMain(HMODULE h, DWORD reason, LPVOID reserved)
