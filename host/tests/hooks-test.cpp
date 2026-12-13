@@ -599,7 +599,7 @@ static void TestSpawnPathBits()
 struct BlockRun { void* result; int origCalls; hooks::SpawnEvent ev; int drained; };
 
 // One factory call at (x,y,z) through a hook that has `block`, with the caller `rva`.
-static BlockRun RunBlocked(hooks::SpawnBlock* block, uint64_t rva, float x, float y, float z)
+static BlockRun RunBlocked(hooks::SpawnBlocks* block, uint64_t rva, float x, float y, float z)
 {
     uint8_t* page = AllocPage();
     float pos[4] = { x, y, z, 0.0f };
@@ -620,54 +620,54 @@ static BlockRun RunBlocked(hooks::SpawnBlock* block, uint64_t rva, float x, floa
 
 static void TestSpawnBlockRefusesInsideTheBox()
 {
-    hooks::SpawnBlock block;
-    block.Set(100.0f, 200.0f, 50.0f, 30.0f, 14, 300, GetTickCount64());
+    hooks::SpawnBlocks block;
+    block.Set(0, 100.0f, 200.0f, 50.0f, 30.0f, 14, 300, GetTickCount64());
 
     BlockRun in = RunBlocked(&block, 0xC42166, 110.0f, 210.0f, 50.0f);      // ambient, ~14 m from the centre
     CHECK(in.result == nullptr && in.origCalls == 0);                       // refused: the game's function never ran
     CHECK(in.drained == 1 && (in.ev.flags & 1) == 1 && in.ev.resultPtr == 0);
     CHECK(in.ev.x == 110.0f && in.ev.callerRva == 0xC42166);                // still logged, with where it would have been
-    CHECK(block.Refused() == 1);
+    CHECK(block.Refused(0) == 1);
 
     BlockRun out = RunBlocked(&block, 0xC42166, 400.0f, 200.0f, 50.0f);     // 300 m away
     CHECK(out.result == g_spawnResult && out.origCalls == 1 && (out.ev.flags & 1) == 0);
-    CHECK(block.Refused() == 1);
+    CHECK(block.Refused(0) == 1);
 
     BlockRun edge = RunBlocked(&block, 0x1DAE04A, 100.0f, 200.0f, 80.0f);  // exactly on the radius: inside
-    CHECK(edge.result == nullptr && block.Refused() == 2);
+    CHECK(edge.result == nullptr && block.Refused(0) == 2);
     BlockRun just = RunBlocked(&block, 0x1DAE04A, 100.0f, 200.0f, 80.1f);  // just past it: outside
     CHECK(just.result == g_spawnResult);
 }
 
 static void TestSpawnBlockMaskAndOffSwitches()
 {
-    hooks::SpawnBlock block;
-    block.Set(0.0f, 0.0f, 0.0f, 100.0f, 14, 300, GetTickCount64());        // ambient, scheduled, scenario; not in_car
+    hooks::SpawnBlocks block;
+    block.Set(0, 0.0f, 0.0f, 0.0f, 100.0f, 14, 300, GetTickCount64());        // ambient, scheduled, scenario; not in_car
 
     BlockRun inCar = RunBlocked(&block, 0xBF2BC3, 1.0f, 1.0f, 1.0f);
-    CHECK(inCar.result == g_spawnResult && inCar.origCalls == 1 && block.Refused() == 0);   // masked out: passes
+    CHECK(inCar.result == g_spawnResult && inCar.origCalls == 1 && block.Refused(0) == 0);   // masked out: passes
     BlockRun other = RunBlocked(&block, 0x123456, 1.0f, 1.0f, 1.0f);
     CHECK(other.result == g_spawnResult);                                   // "other" is bit 16, not in 14
 
-    block.Set(0.0f, 0.0f, 0.0f, 100.0f, 31, 300, GetTickCount64());        // every path
+    block.Set(0, 0.0f, 0.0f, 0.0f, 100.0f, 31, 300, GetTickCount64());        // every path
     CHECK(RunBlocked(&block, 0xBF2BC3, 1.0f, 1.0f, 1.0f).result == nullptr);
     CHECK(RunBlocked(&block, 0x123456, 1.0f, 1.0f, 1.0f).result == nullptr);
 
-    block.Set(0.0f, 0.0f, 0.0f, 0.0f, 31, 300, GetTickCount64());          // radius 0: off
+    block.Set(0, 0.0f, 0.0f, 0.0f, 0.0f, 31, 300, GetTickCount64());          // radius 0: off
     CHECK(RunBlocked(&block, 0xC42166, 0.0f, 0.0f, 0.0f).result == g_spawnResult);
-    block.Set(0.0f, 0.0f, 0.0f, 100.0f, 31, 0, GetTickCount64());          // zero seconds: off
+    block.Set(0, 0.0f, 0.0f, 0.0f, 100.0f, 31, 0, GetTickCount64());          // zero seconds: off
     CHECK(RunBlocked(&block, 0xC42166, 0.0f, 0.0f, 0.0f).result == g_spawnResult);
-    block.Set(0.0f, 0.0f, 0.0f, 100.0f, 0, 300, GetTickCount64());         // empty mask: nothing refused
+    block.Set(0, 0.0f, 0.0f, 0.0f, 100.0f, 0, 300, GetTickCount64());         // empty mask: nothing refused
     CHECK(RunBlocked(&block, 0xC42166, 0.0f, 0.0f, 0.0f).result == g_spawnResult);
 }
 
 static void TestSpawnBlockExpiresAndSparesUnreadablePositions()
 {
-    hooks::SpawnBlock block;
-    block.Set(0.0f, 0.0f, 0.0f, 100.0f, 31, 1, GetTickCount64() - 10000);  // set 10 s ago for 1 s: over
+    hooks::SpawnBlocks block;
+    block.Set(0, 0.0f, 0.0f, 0.0f, 100.0f, 31, 1, GetTickCount64() - 10000);  // set 10 s ago for 1 s: over
     CHECK(RunBlocked(&block, 0xC42166, 0.0f, 0.0f, 0.0f).result == g_spawnResult);
 
-    block.Set(0.0f, 0.0f, 0.0f, 100.0f, 31, 300, GetTickCount64());
+    block.Set(0, 0.0f, 0.0f, 0.0f, 100.0f, 31, 300, GetTickCount64());
     uint8_t* freed = AllocPage();
     VirtualFree(freed, 0, MEM_RELEASE);
     void* args[21] = {};
@@ -677,15 +677,55 @@ static void TestSpawnBlockExpiresAndSparesUnreadablePositions()
     g_spawnCalls = 0;
     void* r = hooks::RunSpawnHook(q, hooks::GuardedRead, FakeFactory, 0xC42166, args, &block);
     CHECK(r == g_spawnResult && g_spawnCalls == 1);                         // no position: never refused
-    CHECK(block.Refused() == 0);
+    CHECK(block.Refused(0) == 0);
 
     // a null block is Phase B's behaviour exactly
     BlockRun plain = RunBlocked(nullptr, 0xC42166, 0.0f, 0.0f, 0.0f);
     CHECK(plain.result == g_spawnResult && plain.origCalls == 1 && (plain.ev.flags & 1) == 0);
 }
 
+static void TestSpawnBoxSlots()
+{
+    hooks::SpawnBlocks blocks;
+    uint64_t now = GetTickCount64();
+    CHECK(hooks::SpawnBlocks::kSlots == 9);
+
+    // two boxes in slots 1 and 3, far apart
+    blocks.Set(1, 0.0f, 0.0f, 0.0f, 50.0f, 14, 3, now);
+    blocks.Set(3, 1000.0f, 0.0f, 0.0f, 50.0f, 2, 3, now);
+
+    BlockRun a = RunBlocked(&blocks, 0xC42166, 10.0f, 0.0f, 0.0f);
+    CHECK(a.result == nullptr && a.origCalls == 0);
+    CHECK(a.drained == 1 && (a.ev.flags & 1) == 1 && ((a.ev.flags >> 8) & 15) == 1);   // refused by slot 1
+    BlockRun b = RunBlocked(&blocks, 0xC42166, 1010.0f, 0.0f, 0.0f);
+    CHECK(b.result == nullptr && ((b.ev.flags >> 8) & 15) == 3);                       // refused by slot 3
+    BlockRun c = RunBlocked(&blocks, 0x1DAE04A, 1010.0f, 0.0f, 0.0f);                  // scenario: slot 3's mask is ambient only
+    CHECK(c.result == g_spawnResult && (c.ev.flags & 1) == 0);
+    BlockRun d = RunBlocked(&blocks, 0xC42166, 500.0f, 0.0f, 0.0f);                    // in neither box
+    CHECK(d.result == g_spawnResult);
+    CHECK(blocks.Refused(1) == 1 && blocks.Refused(3) == 1 && blocks.Refused(2) == 0 && blocks.RefusedTotal() == 2);
+
+    // a slot off or out of range changes nothing
+    blocks.Set(1, 0.0f, 0.0f, 0.0f, 0.0f, 14, 3, now);                                 // slot 1 off
+    CHECK(RunBlocked(&blocks, 0xC42166, 10.0f, 0.0f, 0.0f).result == g_spawnResult);
+    blocks.Set(9, 0.0f, 0.0f, 0.0f, 50.0f, 14, 3, now);                                // out of range: ignored, no crash
+    blocks.Set(-1, 0.0f, 0.0f, 0.0f, 50.0f, 14, 3, now);
+    CHECK(RunBlocked(&blocks, 0xC42166, 10.0f, 0.0f, 0.0f).result == g_spawnResult);
+    CHECK(blocks.Refused(9) == 0 && blocks.Refused(-1) == 0);
+
+    // a box lapses on its own after its seconds
+    blocks.Set(2, 0.0f, 0.0f, 0.0f, 50.0f, 14, 3, now - 10000);
+    CHECK(RunBlocked(&blocks, 0xC42166, 10.0f, 0.0f, 0.0f).result == g_spawnResult);
+
+    // slot 0 keeps reporting flags bits 8..11 as 0
+    blocks.Set(0, 0.0f, 0.0f, 0.0f, 50.0f, 14, 300, GetTickCount64());
+    BlockRun z = RunBlocked(&blocks, 0xC42166, 10.0f, 0.0f, 0.0f);
+    CHECK(z.result == nullptr && (z.ev.flags & 1) == 1 && ((z.ev.flags >> 8) & 15) == 0);
+}
+
 int main()
 {
+    TestSpawnBoxSlots();
     TestSpawnPathBits();
     TestSpawnBlockRefusesInsideTheBox();
     TestSpawnBlockMaskAndOffSwitches();
