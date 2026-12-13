@@ -873,6 +873,8 @@ namespace RDR2Coop.Mod
             var plan = _damageBook.Plan(id, want);
             if (!plan.Repair && plan.BreakWheels == 0 && plan.BreakDoors == 0 && !plan.SetBody) { _damageBook.Applied(id, want); return; }
             VehicleDamages.Apply(mv.Veh, plan, want);
+            // A repair leaves the copy's body whole, whatever the owner's unreadable body said: the book must know.
+            if (plan.Repair && want.BodyPct == VehicleDamage.BodyUnknown) want.BodyPct = 100;
             _damageBook.Applied(id, want);
         }
 
