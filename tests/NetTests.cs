@@ -37,6 +37,8 @@ static partial class NetTests
         Run("grapple rules: the attacker owns it, the part covers a lost event, breakout", () => GrappleRulesTests.Run(Check));
         Run("rope events: start and end round-trip, short and unknown refused, protocol stays 14", () => RopeEventTests.Run(Check));
         Run("rope rules: the thrower owns it, the part covers a lost event, breakout", () => RopeRulesTests.Run(Check));
+        Run("mount events: a hit on a partner's horse and its death round-trip, bad damage and short refused, protocol stays 14", () => MountEventTests.Run(Check));
+        Run("mount friendly fire: a partner's horse is hurt only when both have friendly fire on", () => MountFriendlyFireTests.Run(Check));
         Run("tied victim: a partner's hogtie holds us, lets go on cap, death or leaving, retries the release", () => TiedVictimTests.Run(Check));
         Run("punch cue: one punch per move start, 250 ms apart, stale after 1 s", () => PunchCueTests.Run(Check));
         Run("interpolation: a sender that restarts its count is taken back", () => InterpolatorRestartTests.Run(Check));

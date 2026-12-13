@@ -468,6 +468,12 @@ static class FakePlayer
         };
         ushort otherNetId = 0;   // your net id, from your parts (grapple mode names you with it)
         long now0 = 0;
+        // "ride ff" (gap 2, a partner's horse follows friendly fire): rides with friendly fire on, announces a net id so your game
+        // can aim MountHit at it, prints the MountHit events your game sends, and with "down=<s>" sends MountDown that many seconds in.
+        var horse = mode == "ride" && args.Contains("ff")
+            ? new HorseMode { DownAtMs = args.Where(a => a.StartsWith("down=")).Select(a => int.Parse(a.Substring(5)) * 1000L).DefaultIfEmpty(-1L).First() }
+            : null;
+        uint horseSeqSeen = 0;
         uint grappleSeqSeen = 0;
         ushort myNetIdSeen = (ushort)0x2001;   // player 2's first net id (NetEntities: owner << 12 | counter)
         link.StateReceived += (from, s, extras, t) =>
@@ -486,6 +492,16 @@ static class FakePlayer
             }
             else if (mode == "grapple" && otherNetId == 0 && now0++ % 300 == 0)
                 Console.WriteLine($"{DateTime.Now:HH:mm:ss} player {from}'s state: " + (extras == null ? "no parts block" : $"self id {extras.SelfId}, {extras.Parts.Count} parts, {extras.Events.Count} events"));
+            if (horse != null && extras != null)
+                foreach (var blob in extras.Events)
+                    if ((blob.Seq > horseSeqSeen || horseSeqSeen - blob.Seq > 1000) && SyncEventCodec.TryRead(blob.Payload, out var he))
+                    {
+                        horseSeqSeen = blob.Seq;
+                        if (he.Kind == SyncEventKind.MountHit)
+                            Console.WriteLine($"{DateTime.Now:HH:mm:ss} heard: player {from} shot {(he.Target == horse.Self ? "my horse" : he.Target.ToString("X4"))} for {he.Damage} (weapon {he.Weapon:X8})");
+                        else if (he.Kind == SyncEventKind.MountDown)
+                            Console.WriteLine($"{DateTime.Now:HH:mm:ss} heard: player {from}'s horse is down");
+                    }
             if (mode == "grapple" && extras != null)
                 foreach (var blob in extras.Events)
                     if ((blob.Seq > grappleSeqSeen || grappleSeqSeen - blob.Seq > 1000 || (grappleSeqSeen > 0 && blob.Seq < 50 && blob.Seq < grappleSeqSeen)) // your mod reloaded: its count starts over
@@ -1187,6 +1203,7 @@ static class FakePlayer
                         s.MountModel = horseModel;
                         s.MountPosition = s.Position;
                         s.MountHeading = s.Heading;
+                        if (horse != null) s.Pose |= PoseFlags.FriendlyFire;   // "ride ff": its stand-in's horse can be shot with your friendly fire on
                     }
                     else if (park != null && otherState != null) park.Step(ref s, centre, now);
                     else if (mode == "train")
@@ -1339,7 +1356,8 @@ static class FakePlayer
                     coachLook.VehicleLooks.Add(new VehicleLook { Id = 100, Livery = 2, Tint = 1, Extras = 1u, ExtrasPresent = 3u, PropSet = VehicleLook.PropSetUnknown });
                     coachLook.VehicleDamages.Add(new VehicleDamage { Id = 100, Wheels = 1, Doors = 0, BodyPct = 60 });
                 }
-                if (grapple != null && otherNetId != 0)
+                if (horse != null) link.SendState(s, horse.Extras(link.MyId, s, now));
+                else if (grapple != null && otherNetId != 0)
                 {
                     var gx = grapple.Extras(link.MyId, otherNetId, s, now);
                     if (coachLook != null) { gx.VehicleLooks.AddRange(coachLook.VehicleLooks); gx.VehicleDamages.AddRange(coachLook.VehicleDamages); }
@@ -1975,6 +1993,34 @@ static class ShopMode
 {
     public static uint ClerkModel;
     public static Vec3? At;
+}
+
+// "ride ff": the horse side of a partner, as the mod sends it (sync gap 2): a net id in the parts block, and with DownAtMs
+// one MountDown event that many milliseconds after the first state.
+sealed class HorseMode
+{
+    public long DownAtMs = -1;
+    public ushort Self => _self;
+    readonly NetEntities _ids = new NetEntities();
+    ushort _self;
+    uint _seq;
+    long _start = -1;
+    bool _downSent;
+
+    public StateExtras Extras(byte myId, PlayerState s, long now)
+    {
+        if (_self == 0) _self = _ids.Add(myId, EntityKind.Ped, now);
+        if (_start < 0) _start = now;
+        var x = new StateExtras { SelfId = _self, Origin = s.Position };
+        if (DownAtMs >= 0 && !_downSent && now - _start >= DownAtMs)
+        {
+            _downSent = true;
+            var e = new SyncEvent { Kind = SyncEventKind.MountDown, Entity = _self, TimeMs = (int)now };
+            x.Events.Add(new EventBlob { Seq = ++_seq, Payload = SyncEventCodec.Write(e) });
+            Console.WriteLine($"{DateTime.Now:HH:mm:ss} horse: sent MountDown");
+        }
+        return x;
+    }
 }
 
 // "grapple" mode (sync step 4): the attacker's side of a grapple, as the mod sends it. Every 15 s: GrappleStart naming

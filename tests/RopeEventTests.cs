@@ -31,8 +31,8 @@ static class RopeEventTests
         check(!SyncEventCodec.TryRead(b, out _), "rope event: an outcome past Abort is refused");
 
         b = SyncEventCodec.Write(end);
-        b[0] = (byte)SyncEventKind.RopeEnd + 1;
-        check(!SyncEventCodec.TryRead(b, out _), "rope event: a kind past RopeEnd is refused");
+        b[0] = (byte)SyncEventKind.MountDown + 1;
+        check(!SyncEventCodec.TryRead(b, out _), "rope event: a kind past MountDown is refused");
 
         // The older kinds read the same as before.
         var punch = new SyncEvent { Kind = SyncEventKind.Punch, Entity = 0x1001, Target = 0x2002, Detail = 3, TimeMs = 5000 };

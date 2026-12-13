@@ -3,6 +3,7 @@
 // (NPC hits on a player send 0 or Hit.RagdollFlag there), so older clients/relays need no wire changes.
 // Each game advertises its setting with PoseFlags.FriendlyFire; it only applies between two
 // players who both have it on, so neither side sees a hostile stand-in the other can't hurt.
+// A partner's horse is hurt only when both players have friendly fire on.
 using System;
 
 namespace RDR2Coop.Net
@@ -29,5 +30,21 @@ namespace RDR2Coop.Net
             int d = bone == Hit.HeadBone ? Math.Max(damage, HeadshotMinDamage) : damage;
             return Math.Min(d, Hit.MaxDamage);
         }
+
+        /// <summary>A mount hit older than this on the sender's clock is not played.</summary>
+        public const long StaleMountHitMs = 1500;
+
+        /// <summary>Whether a copy of the owner's horse is shown invincible with its hits never sent.</summary>
+        public static bool MountGuarded(bool protectedFlag, bool playerHorse, bool mutual) => protectedFlag || (playerHorse && !mutual);
+
+        /// <summary>Whether a partner's hit on our own horse is taken: mutual, alive here, in range and fresh.</summary>
+        public static bool CanAcceptMountHit(bool mutual, bool mountAliveHere, bool busyOrCutscene, Vec3 shooterPos, Vec3 mountPos, long ageMs)
+        {
+            if (!mutual || !mountAliveHere || busyOrCutscene || ageMs > StaleMountHitMs) return false;
+            return Vec3.Distance(shooterPos, mountPos) <= MaxRange;
+        }
+
+        /// <summary>The raw health loss, capped at what no gun exceeds; no headshot minimum.</summary>
+        public static int MountDamage(int raw) => raw <= 0 ? 0 : Math.Min(raw, Hit.MaxDamage);
     }
 }

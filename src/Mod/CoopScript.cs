@@ -165,6 +165,7 @@ namespace RDR2Coop.Mod
         readonly HorseStow _horseStow = new HorseStow();
         readonly TackleSync _tackle = new TackleSync();
         readonly RopeSync _ropes = new RopeSync();
+        readonly MountHits _mounts = new MountHits();
         readonly NpcEcho _npcEcho = new NpcEcho();   // testing (sync step 5.0)
         readonly TestBridge _testBridge = new TestBridge();
         readonly Echo _echo = new Echo();   // testing: our own state through a simulated link onto a copy beside us
@@ -656,6 +657,9 @@ namespace RDR2Coop.Mod
                             _tackle.OnEvent(from, e, s.TimeMs, _link, r.Puppet, PLAYER.PLAYER_PED_ID(), TackleBlocked, at);
                         else if (e.Kind == SyncEventKind.RopeStart || e.Kind == SyncEventKind.RopeEnd)
                             _ropes.OnEvent(from, e, s.TimeMs, _link, r.Puppet, PLAYER.PLAYER_PED_ID(), TackleBlocked, at);
+                        else if (e.Kind == SyncEventKind.MountHit || e.Kind == SyncEventKind.MountDown)
+                            _mounts.OnEvent(from, e, s.TimeMs, _link, r.Puppet, PLAYER.PLAYER_PED_ID(), _myNetId,
+                                FriendlyFireRules.Mutual(Sync.FriendlyFire, s.Pose), TackleBlocked, at);
                     }
                 }
             };
@@ -818,6 +822,7 @@ namespace RDR2Coop.Mod
             _horseStow.Clear();
             _tackle.Clear();
             _ropes.Clear();
+            _mounts.Clear();
             _law.Clear();
             _disguise.Disable();
             _support.Clear();
@@ -1509,6 +1514,7 @@ namespace RDR2Coop.Mod
                 bool ff = FriendlyFireRules.Mutual(Sync.FriendlyFire, r.Last.Pose);
                 r.Puppet.SetCatchHits(ff || (bubble ? _linked.Contains(kv.Key) : owner == myId && r.Last.Following == myId));
                 r.Puppet.SetFriendlyFire(ff);
+                r.Puppet.SetHorseHurtable(ff);
                 if (Visuals.Wear) Wear.Show(kv.Key, r.Puppet.Handle, r.AppliedLook, r.Last, now);   // wet, muddy or bloody clothes
                 Trace($"puppet {kv.Key}: follow");
                 int vehicle = VehicleFor(r.Last, kv.Key, owner, myId);
@@ -1624,6 +1630,8 @@ namespace RDR2Coop.Mod
             {
                 Trace("tick: mirror");
                 _posse.Clear();
+                _mirror.OwnerFriendlyFire = _remotes.TryGetValue(owner, out var mountOwner) && mountOwner.HasLast
+                    && FriendlyFireRules.Mutual(Sync.FriendlyFire, mountOwner.Last.Pose);
                 _mirror.Tick(_link, owner, puppets, now);
                 // A copy made just now goes out in this tick, not up to 250 ms later. Bubble mode made its own above.
                 ShareWithEnrage(puppets, false, now);
@@ -1649,6 +1657,9 @@ namespace RDR2Coop.Mod
             _horseStow.Tick(_link, puppets, now);
             _tackle.Tick(_link, me.Handle, puppets, _myNetId, NetIdOfPlayer, TackleBlocked, now);
             _ropes.Tick(_link, me.Handle, puppets, _myNetId, NetIdOfPlayer, TackleBlocked, now);
+            _mounts.Tick(_link, me.Handle, puppets, _myNetId, NetIdOfPlayer,
+                id => _remotes.TryGetValue(id, out var mountRemote) && mountRemote.HasLast
+                    && FriendlyFireRules.Mutual(Sync.FriendlyFire, mountRemote.Last.Pose), now);
 
             Trace("tick: party");
             // The ready check first: its Y/N answers and its "brought to the host" come before the party's own prompt.
@@ -1943,7 +1954,13 @@ namespace RDR2Coop.Mod
             if (lead == myId) { _law.OwnerTick(_link, linkedPuppets, now); _doors.Tick(_link, lead, positions, now); }
             else _doors.Tick(_link, lead, null, now);
             Trace("tick: mirrors (bubbles)");
-            foreach (byte id in live) BubbleMirror(id).Tick(_link, id, puppets, now);
+            foreach (byte id in live)
+            {
+                var bm = BubbleMirror(id);
+                bm.OwnerFriendlyFire = _remotes.TryGetValue(id, out var bubbleOwner) && bubbleOwner.HasLast
+                    && FriendlyFireRules.Mutual(Sync.FriendlyFire, bubbleOwner.Last.Pose);
+                bm.Tick(_link, id, puppets, now);
+            }
             Trace("tick: doubles (bubbles)");
             _doubles.Tick(_link, _owned, live, BubbleMirror, myPos, now);
 
@@ -2051,7 +2068,8 @@ namespace RDR2Coop.Mod
                     // Burning here: our fire burns it (a partner's fire bottle is made here too), so their copy's burns would count twice.
                     if (Sync.Explosions && Peds.Exists(victim) && FIRE.IS_ENTITY_ON_FIRE(victim)) return;
                     _law.BeforeGuestHit(from, victim, nowMs);   // the crime is theirs, not ours
-                    _owned.ApplyHit(hit, r.Puppet, _remotes.Values.Where(x => x.Puppet != null).Select(x => x.Puppet), from, nowMs);
+                    _owned.ApplyHit(hit, r.Puppet, _remotes.Values.Where(x => x.Puppet != null).Select(x => x.Puppet), from, nowMs,
+                        FriendlyFireRules.Mutual(Sync.FriendlyFire, r.Last.Pose));
                     _law.AfterGuestHit(from, victim, nowMs);
                 }
                 return;
@@ -2407,6 +2425,7 @@ namespace RDR2Coop.Mod
             _horseStow.Clear();
             _tackle.Clear();
             _ropes.Clear();
+            _mounts.Clear();
             Melee.Clear();         // nor with their melee defence lowered
             _support.Clear();
             _posseTravel.Clear();

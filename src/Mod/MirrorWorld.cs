@@ -179,6 +179,8 @@ namespace RDR2Coop.Mod
         /// world; nothing of ours is suppressed, cleared or hidden here then (the crowd rule in CoopScript decides).</summary>
         public static bool Bubbles;
 
+        public bool OwnerFriendlyFire = false;   // friendly fire is on in both games (set by CoopScript before Tick): the owner's horse copy can be hurt
+
         /// <summary>The NPC echo (sync step 5.0, NpcEcho.cs): copies of our own people beside them. Nothing of ours is
         /// suppressed, swept, adopted or hidden, and our trains keep running.</summary>
         public bool Echo;
@@ -483,8 +485,9 @@ namespace RDR2Coop.Mod
             if (Cutscenes.Scripted.Contains(m.Ped)) return;   // playing the host's cutscene here
 
             // The owner's horse and a story mission's allies: shown, never hurt here, since the owner's game ignores
-            // our hits on them (a copy we could kill only dropped and came back). Anyone else is damage-trapped.
-            bool guarded = e.ProtectedFromHits;
+            // our hits on them (a copy we could kill only dropped and came back). The owner's horse is the exception
+            // with friendly fire on in both games: then it is hurtable, except the one they are riding (Protected).
+            bool guarded = !e.Dead && FriendlyFireRules.MountGuarded((e.Flags & EntityFlags.Protected) != 0, (e.Flags & EntityFlags.PlayerHorse) != 0, OwnerFriendlyFire);
             if (m.Guarded != guarded)
             {
                 Peds.ArmTrap(m.Ped);   // full trap health either way, so the hit loop never reads a guarded copy's health as damage

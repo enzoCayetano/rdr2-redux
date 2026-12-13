@@ -44,6 +44,8 @@ namespace RDR2Coop.Mod
         bool _wasMounted;
         bool _catchHits;
         bool _friendlyFire;
+        bool _horseHurtable;   // our player's hits reach their stand-in's horse (both players' friendly fire on)
+        bool _horseArmed;      // the horse carries the damage trap instead of being invincible; set from the spawn path too
         readonly PuppetAim _aim = new PuppetAim();   // their aim and shots (AimShots.cs)
         public readonly Carrying Carried = new Carrying();   // what they carry (Carrying.cs)
 
@@ -713,9 +715,46 @@ namespace RDR2Coop.Mod
             if (_catchHits && Exists) Peds.TakeTrappedSplit(_ped, myPed, out npcDamage, out myDamage, out bone, ignoreAlso);
         }
 
+        // Arms or disarms the damage trap on their stand-in's horse, so our player's shots at it can be read back
+        // with TakeHorseHits. Off, the horse is invincible as before. A horse spawned later takes the current state.
+        public void SetHorseHurtable(bool on)
+        {
+            _horseHurtable = on;
+            if (!Peds.Exists(_horse) || ENTITY.IS_ENTITY_DEAD(_horse)) return;   // a dead horse is never re-armed (FollowMounted spawns a new one)
+            if (on == _horseArmed) return;
+            if (on) Peds.ArmTrap(_horse);
+            else
+            {
+                ENTITY.SET_ENTITY_INVINCIBLE(_horse, true);
+                ENTITY.SET_ENTITY_CAN_BE_DAMAGED(_horse, false);
+            }
+            _horseArmed = on;
+        }
+
+        // Health our player took off their stand-in's horse since the last call (0 if none), for their game to take.
+        // NPC damage is ignored: their horse here only mirrors what our player does to it.
+        public int TakeHorseHits(int myPed, out int bone)
+        {
+            bone = 0;
+            if (!_horseHurtable || !Peds.Exists(_horse) || ENTITY.IS_ENTITY_DEAD(_horse)) return 0;
+            Peds.TakeTrappedSplit(_horse, myPed, out _, out int mine, out bone);
+            return mine;
+        }
+
+        // Their game says the horse died: the trap would keep it up here, so let it die (FollowMounted respawns it).
+        public bool KillHorse()
+        {
+            if (!Peds.Exists(_horse) || ENTITY.IS_ENTITY_DEAD(_horse)) return false;
+            ENTITY.SET_ENTITY_INVINCIBLE(_horse, false);
+            ENTITY.SET_ENTITY_CAN_BE_DAMAGED(_horse, true);
+            ENTITY.SET_ENTITY_HEALTH(_horse, 0, 0);
+            _horseArmed = false;
+            return true;
+        }
+
         void FollowMounted(PlayerState s, long now)
         {
-            if (!Peds.Exists(_horse) || _horseModel != s.MountModel || !WaitingHorses.CanCarry(_horse, s.MountPosition))
+            if (!Peds.Exists(_horse) || ENTITY.IS_ENTITY_DEAD(_horse) || _horseModel != s.MountModel || !WaitingHorses.CanCarry(_horse, s.MountPosition))
             {
                 if (!Peds.TryLoad(s.MountModel)) return;   // non-blocking: wait for mount model to stream in
                 DeleteHorse();
@@ -723,8 +762,17 @@ namespace RDR2Coop.Mod
                 if (_horse == 0) return;
                 StandInRegistry.Record(_horse, s.MountModel);
                 _horseModel = s.MountModel;
-                ENTITY.SET_ENTITY_INVINCIBLE(_horse, true);
-                ENTITY.SET_ENTITY_CAN_BE_DAMAGED(_horse, false);
+                _horseArmed = false;
+                if (_horseHurtable)
+                {
+                    Peds.ArmTrap(_horse);
+                    _horseArmed = true;
+                }
+                else
+                {
+                    ENTITY.SET_ENTITY_INVINCIBLE(_horse, true);
+                    ENTITY.SET_ENTITY_CAN_BE_DAMAGED(_horse, false);
+                }
                 _lastTaskMs = 0;
             }
 
