@@ -1,6 +1,7 @@
 // One-off actions as reliable events (plan steps 3 and 4): a shot, a weapon drawn or holstered, a hat off or on,
-// a grapple starting or ending, a punch, a partner lasso starting or ending. The payload is
-// self-contained; the event channel only adds the sequence number and the resending.
+// a grapple starting or ending, a punch, a partner lasso starting or ending, a shot on a partner's horse,
+// and that horse dying. The payload is self-contained; the event channel only adds the sequence number
+// and the resending.
 //
 // Pure, so the tests run without the game.
 using System;
@@ -21,6 +22,8 @@ namespace RDR2Coop.Net
         Punch = 8,
         RopeStart = 9,   // the thrower's game starts a partner lasso and owns it
         RopeEnd = 10,
+        MountHit = 11,   // a shot on a partner's horse, sent to its owner (friendly fire on both sides)
+        MountDown = 12,   // our horse died: every partner's copy of it dies too
     }
 
     /// <summary>How a partner lasso ended, as the side that ended it saw it.</summary>
@@ -59,6 +62,7 @@ namespace RDR2Coop.Net
         public GrappleOutcome Outcome;   // GrappleEnd
         public byte Detail;        // the punch kind (Punch)
         public RopeOutcome Rope;   // RopeEnd
+        public short Damage;       // MountHit: the health the horse lost (1..Hit.MaxDamage)
     }
 
     public static class SyncEventCodec
@@ -110,6 +114,16 @@ namespace RDR2Coop.Net
                     w.Write(e.Session);
                     w.Write((byte)e.Rope);
                 }
+                else if (e.Kind == SyncEventKind.MountHit)
+                {
+                    w.Write(e.TimeMs);
+                    w.Write(e.Target);
+                    w.Write(e.Damage);
+                }
+                else if (e.Kind == SyncEventKind.MountDown)
+                {
+                    w.Write(e.TimeMs);
+                }
                 return ms.ToArray();
             }
         }
@@ -124,7 +138,7 @@ namespace RDR2Coop.Net
                 using (var r = new BinaryReader(ms))
                 {
                     e.Kind = (SyncEventKind)r.ReadByte();
-                    if (e.Kind < SyncEventKind.Shot || e.Kind > SyncEventKind.RopeEnd) return false;
+                    if (e.Kind < SyncEventKind.Shot || e.Kind > SyncEventKind.MountDown) return false;
                     e.Entity = r.ReadUInt16();
                     e.Weapon = r.ReadUInt32();
                     if (e.Kind == SyncEventKind.Shot)
@@ -173,6 +187,19 @@ namespace RDR2Coop.Net
                         e.Session = r.ReadByte();
                         e.Rope = (RopeOutcome)r.ReadByte();
                         if (e.Rope < RopeOutcome.Release || e.Rope > RopeOutcome.Abort) return false;
+                    }
+                    else if (e.Kind == SyncEventKind.MountHit)
+                    {
+                        if (payload.Length < 7 + 8) return false;
+                        e.TimeMs = r.ReadInt32();
+                        e.Target = r.ReadUInt16();
+                        e.Damage = r.ReadInt16();
+                        if (e.Damage < 1 || e.Damage > Hit.MaxDamage) return false;
+                    }
+                    else if (e.Kind == SyncEventKind.MountDown)
+                    {
+                        if (payload.Length < 7 + 4) return false;
+                        e.TimeMs = r.ReadInt32();
                     }
                     return true;
                 }
