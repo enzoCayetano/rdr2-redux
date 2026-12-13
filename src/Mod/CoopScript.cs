@@ -1088,6 +1088,7 @@ namespace RDR2Coop.Mod
         void TickBody()
         {
             DamageHook.Pump(_remotes.Values.Where(r => r.HasLast).Select(r => ToGame(r.Last.Position)));   // lazy: named only when records came; a partner's stand-in hits count too
+            SpawnHook.Pump();
             HostMove.Tick(_clock.ElapsedMilliseconds);   // a move to the host must finish even if the link goes
             MoveTo.Tick(_clock.ElapsedMilliseconds);     // and a travel the player asked for keeps the tick alive
             if (_link == null)
