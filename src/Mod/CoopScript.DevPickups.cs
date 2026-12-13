@@ -13,6 +13,7 @@ namespace RDR2Coop.Mod
     public partial class CoopScript
     {
         // GET /pickup/scan?radius=40&limit=20: objects near us the game calls pickups (portable or placed), nearest first.
+        // The volume scan did not list a portable pickup 3 m away (12 Dec probe), so this finds none that the scan misses.
         Json DevPickupScan(float radius, int limit)
         {
             radius = Math.Max(1f, Math.Min(radius, 150f));
@@ -23,18 +24,7 @@ namespace RDR2Coop.Mod
             Vector3 at = me.Position;
             var found = new List<(float d, int h)>();
             var all = EntityScan.Objects(at, radius);
-            var volume = new HashSet<int>(all);
-            int poolCount = 0;
-            try
-            {
-                foreach (var prop in World.GetAllObjects())
-                {
-                    poolCount++;
-                    if (prop != null && prop.Handle != 0 && !volume.Contains(prop.Handle)) all.Add(prop.Handle);
-                }
-            }
-            catch (Exception e) { j.Key("poolError").Str(e.GetType().Name); }
-            j.Key("volumeCount").Num(volume.Count).Key("poolCount").Num(poolCount);
+            // Not World.GetAllObjects(): in the 12 Dec probe it aborted the mod's script (ScriptAbortedException, mod stopped).
             foreach (int h in all)
             {
                 float d = ENTITY.GET_ENTITY_COORDS(h, true, true).DistanceTo(at);
