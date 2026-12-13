@@ -30,9 +30,10 @@ namespace RDR2Coop.Net
         public readonly List<PartBlob> Parts = new List<PartBlob>();
         public readonly List<EventBlob> Events = new List<EventBlob>();
         public readonly List<VehicleLook> VehicleLooks = new List<VehicleLook>();
+        public readonly List<VehicleDamage> VehicleDamages = new List<VehicleDamage>();
 
-        public int Count { get { return Parts.Count + Events.Count + VehicleLooks.Count; } }
-        public void Clear() { Acks.Clear(); Parts.Clear(); Events.Clear(); VehicleLooks.Clear(); }
+        public int Count { get { return Parts.Count + Events.Count + VehicleLooks.Count + VehicleDamages.Count; } }
+        public void Clear() { Acks.Clear(); Parts.Clear(); Events.Clear(); VehicleLooks.Clear(); VehicleDamages.Clear(); }
 
         public bool TryPart(ushort entity, PartKind kind, out byte[] body)
         {
@@ -46,10 +47,11 @@ namespace RDR2Coop.Net
     public static class StateExtrasCodec
     {
         public const byte Marker = 0x53;     // 'S'
-        public const byte TypeParts = 1, TypeEvents = 2, TypeVehicleLooks = 3;
+        public const byte TypeParts = 1, TypeEvents = 2, TypeVehicleLooks = 3, TypeVehicleDamage = 4;
         public const int BlockHead = 4;      // marker, type, length
         public const int MaxBlockBytes = 1200;
         public const int MaxVehicleLooks = 16;
+        public const int MaxVehicleDamage = 16;
 
         /// <summary>Blocks left out because their body was over the cap. A silent drop hides a bug: /net shows this.</summary>
         public static int DroppedBlocks;
@@ -127,6 +129,26 @@ namespace RDR2Coop.Net
             }
         }
 
+        public static byte[] VehicleDamageBlock(StateExtras x)
+        {
+            if (x.VehicleDamages.Count == 0) return null;
+            int count = x.VehicleDamages.Count < MaxVehicleDamage ? x.VehicleDamages.Count : MaxVehicleDamage;
+            using (var ms = new MemoryStream(2 + VehicleDamage.WireSize * count))
+            using (var w = new BinaryWriter(ms))
+            {
+                w.Write((ushort)count);
+                for (int i = 0; i < count; i++)
+                {
+                    var dmg = x.VehicleDamages[i];
+                    w.Write(dmg.Id);
+                    w.Write(dmg.Wheels);
+                    w.Write(dmg.Doors);
+                    w.Write(dmg.BodyPct);
+                }
+                return ms.ToArray();
+            }
+        }
+
         /// <summary>Every block, envelope included: what goes behind the fixed State fields.</summary>
         public static List<byte[]> Blocks(StateExtras x)
         {
@@ -134,6 +156,7 @@ namespace RDR2Coop.Net
             Add(blocks, TypeParts, PartsBlock(x));
             Add(blocks, TypeEvents, EventsBlock(x));
             Add(blocks, TypeVehicleLooks, VehicleLooksBlock(x));
+            Add(blocks, TypeVehicleDamage, VehicleDamageBlock(x));
             return blocks;
         }
 
@@ -167,6 +190,7 @@ namespace RDR2Coop.Net
                 if (type == TypeParts) ReadParts(body, x);
                 else if (type == TypeEvents) ReadEvents(body, x);
                 else if (type == TypeVehicleLooks) ReadVehicleLooks(body, x);
+                else if (type == TypeVehicleDamage) ReadVehicleDamage(body, x);
                 // any other type: its length was enough to skip it
             }
             return x;
@@ -240,6 +264,27 @@ namespace RDR2Coop.Net
                     PropSet = (uint)(body[at + 12] | (body[at + 13] << 8) | (body[at + 14] << 16) | (body[at + 15] << 24)),
                 });
                 at += VehicleLook.WireSize;
+            }
+        }
+
+        // A count that promises more than the body holds keeps only the rows that are all there.
+        static void ReadVehicleDamage(byte[] body, StateExtras x)
+        {
+            if (body.Length < 2) return;
+            int count = body[0] | (body[1] << 8);
+            if (count > MaxVehicleDamage) count = MaxVehicleDamage;
+            int at = 2;
+            for (int i = 0; i < count; i++)
+            {
+                if (at + VehicleDamage.WireSize > body.Length) return;
+                x.VehicleDamages.Add(new VehicleDamage
+                {
+                    Id = (ushort)(body[at] | (body[at + 1] << 8)),
+                    Wheels = body[at + 2],
+                    Doors = body[at + 3],
+                    BodyPct = body[at + 4],
+                });
+                at += VehicleDamage.WireSize;
             }
         }
     }

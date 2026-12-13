@@ -53,6 +53,7 @@ namespace RDR2Coop.Mod
         // State packet takes them; a vehicle only needs its look to match again when it changes.
         readonly VehicleLookGate _lookGate = new VehicleLookGate();
         readonly List<VehicleLook> _pendingLooks = new List<VehicleLook>();
+        readonly List<VehicleDamage> _pendingDamage = new List<VehicleDamage>();
 
         public OwnedWorld(int hz) { _intervalMs = 1000 / Math.Max(1, hz); }
 
@@ -279,7 +280,7 @@ namespace RDR2Coop.Mod
             _migratedTo.Clear();
             _impactBurst.Clear(); _sentPosture.Clear();
             _lethalHits.Clear();
-            _lookGate.Reset(); _pendingLooks.Clear();
+            _lookGate.Reset(); _pendingLooks.Clear(); _pendingDamage.Clear();
         }
         // Names enRage gives our NPCs (nemeses, people met), for the partners'
         // name tags: every 3 s when they changed.
@@ -480,12 +481,16 @@ namespace RDR2Coop.Mod
         void CaptureVehicleLooks(List<int> handles, List<VehicleState> states)
         {
             _pendingLooks.Clear();
+            _pendingDamage.Clear();
             for (int i = 0; i < handles.Count && i < states.Count && i < WorldSnapshot.MaxVehicles; i++)
             {
                 if ((states[i].Flags & VehicleFlags.Destroyed) != 0) continue;
                 var look = VehicleLooks.Read(handles[i]);
                 look.Id = states[i].Id;
                 _pendingLooks.Add(look);
+                var damage = VehicleDamages.Read(handles[i]);
+                damage.Id = states[i].Id;
+                _pendingDamage.Add(damage);
             }
         }
 
@@ -496,6 +501,14 @@ namespace RDR2Coop.Mod
             int count = _pendingLooks.Count < WorldSnapshot.MaxVehicles ? _pendingLooks.Count : WorldSnapshot.MaxVehicles;
             for (int i = 0; i < count; i++) x.VehicleLooks.Add(_pendingLooks[i]);
             _pendingLooks.Clear();
+        }
+
+        /// <summary>The damage read since the last State packet: each row goes out once.</summary>
+        public void AddVehicleDamage(StateExtras x)
+        {
+            int count = _pendingDamage.Count < StateExtrasCodec.MaxVehicleDamage ? _pendingDamage.Count : StateExtrasCodec.MaxVehicleDamage;
+            for (int i = 0; i < count; i++) x.VehicleDamages.Add(_pendingDamage[i]);
+            _pendingDamage.Clear();
         }
 
         // Trains near the players, as configuration + engine position + speed.
