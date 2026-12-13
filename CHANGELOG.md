@@ -4,6 +4,7 @@ Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
 ## Unreleased
+- With friendly fire on in both games, a partner's horse can now be shot and killed as their real horse (same setting as shooting each other), and a horse that dies takes every partner's copy of it with it; with friendly fire off, a partner's horse still cannot be hurt. No protocol change; older builds ignore it.
 - A wagon's or coach's broken wheels, broken doors and body damage now show on the copy in a partner's area, and a repair mends the copy too. Dirt is not shared. No protocol change; older builds ignore it.
 - Wagons, coaches and boats in a partner's area now show the same paint, colour, optional parts and cargo as in their game. Damage is not shared yet. No protocol change; older builds ignore it.
 - A flood of forged packets no longer stops a public server from taking new players, and up to four players behind one internet address join without delay (the server now allows 80 join requests per 10 s per address instead of 20). No protocol change.

@@ -152,6 +152,7 @@ namespace RDR2Coop.Mod
                 case "GET /nearby": return Ok(DevNearby(q.QFloat("radius", 60f), q.QInt("limit", 60)));
                 case "GET /net": return Ok(DevNet());
                 case "GET /pickup/scan": return Ok(DevPickupScan(q.QFloat("radius", 40f), q.QInt("limit", 20)));
+                case "POST /mount/hit": return Ok(DevMountHit(q));
                 case "POST /pickup/make": return Ok(DevPickupMake(q));
                 case "GET /pickup/info": return Ok(DevPickupInfo(q.QInt("pickup", 0)));
                 case "POST /pickup/remove": return Ok(DevPickupRemove(q.QInt("pickup", 0)));
@@ -468,6 +469,8 @@ namespace RDR2Coop.Mod
                  .Key("punchesHeard").Num(_tackle.PunchesHeard).Key("punchesStale").Num(_tackle.PunchesStale).End()
              .Key("ropes").Obj().Key("started").Num(_ropes.Started).Key("ended").Num(_ropes.Ended)
                  .Key("taken").Num(_ropes.Taken).Key("refused").Num(_ropes.Refused).End()
+             .Key("mounts").Obj().Key("sent").Num(_mounts.Sent).Key("taken").Num(_mounts.Taken)
+                 .Key("refused").Num(_mounts.Refused).Key("downs").Num(_mounts.Downs).End()
              .Key("downedMs").Num(_echo.DownedMs).Key("downedHeldMs").Num(_echo.DownedHeldMs)
              .Key("bufferMs").Num(_echo.BufferMs)
              .Key("sends").Num(_echo.Sends).Key("arrivals").Num(_echo.Arrivals).Key("inFlight").Num(_echo.InFlight)
