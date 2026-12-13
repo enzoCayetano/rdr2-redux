@@ -155,6 +155,7 @@ namespace RDR2Coop.Mod
                 case "POST /pickup/make": return Ok(DevPickupMake(q));
                 case "GET /pickup/info": return Ok(DevPickupInfo(q.QInt("pickup", 0)));
                 case "POST /pickup/remove": return Ok(DevPickupRemove(q.QInt("pickup", 0)));
+                case "POST /world/kill": return Ok(DevKillSpawned(q.QInt("ped", 0)));
                 case "POST /probe/loot": return Ok(DevLootProbe(q, true));
                 case "GET /probe/loot": return Ok(DevLootProbe(q, false));
                 case "GET /vehicle/look": return Ok(DevVehicleLookList(q.QFloat("radius", 25f), q.QInt("limit", 8)));
