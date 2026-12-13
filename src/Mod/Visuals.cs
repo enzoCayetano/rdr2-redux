@@ -113,6 +113,7 @@ namespace RDR2Coop.Mod
             Puppet.CarrySteer = ini.Get("Testing", "RideDoubleSteer", "rider").Trim().ToLowerInvariant();   // a stand-in's horse with our player behind: rider | horse | none
             Puppet.CarryGroup = ini.Get("Testing", "RideDoubleGroup", "No").Trim().StartsWith("y", StringComparison.OrdinalIgnoreCase);
             BubbleCrowd.Volumes = ini.Get("Testing", "BubbleVolumes", "No").Trim().StartsWith("y", StringComparison.OrdinalIgnoreCase);   // spawn blocks round players instead of whole-map suppression
+            BubbleCrowd.HookBoxes = ini.Get("Testing", "HookBubbles", "No").Trim().StartsWith("y", StringComparison.OrdinalIgnoreCase);   // the loader's spawn hook refuses our population spawns round a higher-priority partner
         }
 
         static bool On(Ini ini, string key) => !ini.Get("Gameplay", key, "Yes").StartsWith("n", StringComparison.OrdinalIgnoreCase);

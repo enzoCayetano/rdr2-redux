@@ -11,7 +11,7 @@ namespace RDR2Coop.Mod
         readonly CoopWatchdog _watchdog = new CoopWatchdog();
         bool _watchdogEnabled;
         long _nextWatchdogMs;
-        int _watchMirrors, _watchHidden, _watchSamples;
+        int _watchMirrors, _watchHidden, _watchSamples, _watchExpected;
 
         void SampleWatchdog(long now)
         {
@@ -34,6 +34,7 @@ namespace RDR2Coop.Mod
             _watchMirrors = _mirror.Count + _bubbleMirrors.Values.Sum(m => m.Count);
             _watchHidden = _mirror.HiddenCount + _bubbleMirrors.Values.Sum(m => m.HiddenCount) + _doubles.Hidden.Count();
             int expected = _mirror.AdvertisedCount + _bubbleMirrors.Values.Sum(m => m.AdvertisedCount);
+            _watchExpected = expected;
             int previous = _watchdog.AlertCount;
             _watchdog.Sample(now, black, (!connected || _link.IAmHost) && _hostWorld.InHostStory, _watchMirrors, expected, _watchHidden, drift);
             _watchSamples++;
@@ -48,7 +49,7 @@ namespace RDR2Coop.Mod
                 return new DevHttpReply(200, "{\"enabled\":" + (_watchdogEnabled ? "true" : "false") +
                     ",\"samples\":" + _watchSamples + ",\"alertCount\":" + _watchdog.AlertCount +
                     ",\"active\":[" + alerts + "],\"lastAlert\":" + TestBridge.JsonStr(_watchdog.LastAlert) +
-                    ",\"mirrors\":" + _watchMirrors + ",\"hiddenPeds\":" + _watchHidden + "}");
+                    ",\"mirrors\":" + _watchMirrors + ",\"hiddenPeds\":" + _watchHidden + "," + NpcCoverage.JsonFields(_watchExpected, _watchMirrors, _watchHidden) + "}");
             }
             if (request.Path == "/net")
             {

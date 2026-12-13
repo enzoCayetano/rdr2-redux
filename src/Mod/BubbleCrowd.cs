@@ -20,7 +20,12 @@ namespace RDR2Coop.Mod
     sealed class BubbleCrowd
     {
         public static bool Volumes;   // [Testing] BubbleVolumes
+        public static bool HookBoxes; // [Testing] HookBubbles: the loader's spawn hook refuses our population spawns round a higher-priority partner
         const float VolumeRadius = 120f;
+        const int BoxRefreshMs = 500, BoxSecs = 3;   // refreshed twice a second, lapsing by itself 3 s after the mod stops
+        readonly BoxSlots _boxSlots = new BoxSlots();
+        bool _boxesOn, _fallbackLogged;
+        long _lastBoxMs;
         readonly Dictionary<byte, (int volume, ulong block)> _volumes = new Dictionary<byte, (int, ulong)>();
         bool _trainsOff;
         readonly HashSet<int> _stuckTrains = new HashSet<int>();
@@ -38,8 +43,13 @@ namespace RDR2Coop.Mod
             }
             else if (_trainsOff) { VEHICLE.SET_RANDOM_TRAINS(true); _trainsOff = false; CoopScript.Log("bubbles: our random trains back on"); }
 
-            // Spawning.
-            if (Volumes) VolumesTick(higher, now);
+            // Spawning: the loader's spawn boxes when asked for and live, else the whole-map density zero (or the game's volumes).
+            bool hooked = HookBoxes && SpawnHook.BoxesLive;
+            if (HookBoxes && !hooked && !_fallbackLogged) { _fallbackLogged = true; CoopScript.Log("bubbles: hook boxes asked for but the loader hook is not live: whole-map suppression instead"); }
+            if (hooked) BoxesTick(myId, myPos, host, linked, now);
+            else if (_boxesOn) ClearBoxes();   // the hook or the switch went away under us
+            if (hooked) { }
+            else if (Volumes) VolumesTick(higher, now);
             else if (Bubbles.BlockSpawning(myId, myPos, host, linked)) MirrorWorld.SuppressAmbient();   // every frame
             if (higher.Count == 0 || now - _lastRetireMs < 1000) return;
             _lastRetireMs = now;
@@ -60,6 +70,31 @@ namespace RDR2Coop.Mod
                 retired++;
             }
             if (retired > 0 && now - _retireLogMs > 30000) { _retireLogMs = now; CoopScript.Log($"bubbles: retired {retired} of our own ambient people off screen near a higher-priority player"); }
+        }
+
+        // One loader box per higher-priority partner, moved with them; a partner who left frees their slot at once.
+        void BoxesTick(byte myId, Vec3 myPos, byte host, IDictionary<byte, OtherPlayer> linked, long now)
+        {
+            if (now - _lastBoxMs < BoxRefreshMs) return;
+            _lastBoxMs = now;
+            var plan = BubbleSpawnBoxes.Plan(myId, host, myPos, linked);
+            var map = _boxSlots.Update(plan.Select(b => b.Id));
+            foreach (int freed in _boxSlots.Freed) SpawnHook.ClearBox(freed);
+            foreach (var box in plan)
+            {
+                if (!map.TryGetValue(box.Id, out int slot)) continue;
+                var at = CoopScript.ToGame(box.Centre);
+                SpawnHook.SetBox(slot, box.Id, at.X, at.Y, at.Z, box.Radius, box.Mask, BoxSecs);
+            }
+            if (plan.Count > 0 && !_boxesOn) CoopScript.Log($"bubbles: spawn boxes on ({plan.Count} partner(s) outrank us)");
+            else if (plan.Count == 0 && _boxesOn) CoopScript.Log("bubbles: spawn boxes off (no higher-priority partner in range)");
+            _boxesOn = plan.Count > 0;
+        }
+
+        void ClearBoxes()
+        {
+            foreach (int slot in _boxSlots.Clear()) SpawnHook.ClearBox(slot);
+            _boxesOn = false;
         }
 
         void VolumesTick(Dictionary<byte, OtherPlayer> higher, long now)
@@ -133,6 +168,7 @@ namespace RDR2Coop.Mod
         public void Clear()
         {
             foreach (var id in _volumes.Keys.ToList()) RemoveVolume(id);
+            ClearBoxes();
             if (_trainsOff) { VEHICLE.SET_RANDOM_TRAINS(true); _trainsOff = false; }
         }
     }
