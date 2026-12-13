@@ -642,7 +642,8 @@ namespace RDR2Coop.Mod
             return w == 0 || w == _unarmed || WEAPON.IS_WEAPON_MELEE_WEAPON(w) || WEAPON._IS_WEAPON_KNIFE(w);
         }
 
-        public void ApplyHit(Hit hit, Puppet shooter, IEnumerable<Puppet> allPuppets, byte from, long now)
+        // horseMutual: friendly fire is on in both games, so a partner's hit on the horse we got off is taken
+        public void ApplyHit(Hit hit, Puppet shooter, IEnumerable<Puppet> allPuppets, byte from, long now, bool horseMutual = false)
         {
             // Out on loan (migration): the holder's game decides; the hit goes there under its own id.
             if (_migratedTo.TryGetValue(hit.EntityId, out var loan))
@@ -652,7 +653,10 @@ namespace RDR2Coop.Mod
             }
             int ped = _ids.HandleFor(hit.EntityId);
             if (!_tracked.Contains(ped) || !Peds.Exists(ped) || !ENTITY.IS_ENTITY_A_PED(ped) || ENTITY.IS_ENTITY_DEAD(ped)) return;
-            if (ped == _myHorse || ped == _lastMount || ped == (Game.Player.ActiveHorse?.Handle ?? 0)) return;
+            int active = Game.Player.ActiveHorse?.Handle ?? 0;
+            bool ourHorse = ped == _myHorse || ped == _lastMount || ped == active;
+            bool hurtable = horseMutual && ped == _lastMount;
+            if (ourHorse && !hurtable) return;
             int damage = hit.Bone == Hit.HeadBone ? Math.Max((int)hit.Damage, 1000) : hit.Damage;
             int me = Game.Player.Character.Handle;
             int inflictor = shooter?.Handle ?? 0;
