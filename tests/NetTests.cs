@@ -22,6 +22,7 @@ static partial class NetTests
         Run("simulated link for the in-game echo check", () => NetSimTests.Run(Check));
         Run("player parts and events behind a State packet", () => ExtrasTests.Run(Check));
         Run("vehicle looks: block type 3, the diff, the send gate and the applied book", () => VehicleLookTests.Run(Check));
+        Run("vehicle damage: block type 4, the diff and the applied book", () => VehicleDamageTests.Run(Check));
         Run("aim angles: relative yaw, wrap and short-way blending", () => AimMathTests.Run(Check));
         Run("downed pose: kept for the spell, ragdoll when the model refuses it", () => KnockoutTests.Run(Check));
         Run("echo drift: percentiles per phase, and the settle's end", () => DriftTests.Run(Check));
