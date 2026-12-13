@@ -151,6 +151,12 @@ namespace RDR2Coop.Mod
                 case "GET /state": return Ok(DevState());
                 case "GET /nearby": return Ok(DevNearby(q.QFloat("radius", 60f), q.QInt("limit", 60)));
                 case "GET /net": return Ok(DevNet());
+                case "GET /pickup/scan": return Ok(DevPickupScan(q.QFloat("radius", 40f), q.QInt("limit", 20)));
+                case "POST /pickup/make": return Ok(DevPickupMake(q));
+                case "GET /pickup/info": return Ok(DevPickupInfo(q.QInt("pickup", 0)));
+                case "POST /pickup/remove": return Ok(DevPickupRemove(q.QInt("pickup", 0)));
+                case "POST /probe/loot": return Ok(DevLootProbe(q, true));
+                case "GET /probe/loot": return Ok(DevLootProbe(q, false));
                 case "GET /vehicle/look": return Ok(DevVehicleLookList(q.QFloat("radius", 25f), q.QInt("limit", 8)));
                 case "POST /vehicle/look": return Ok(DevVehicleLookSet(q));
                 case "GET /vehicle/damage": return Ok(DevVehicleDamageList(q.QFloat("radius", 25f), q.QInt("limit", 8)));
