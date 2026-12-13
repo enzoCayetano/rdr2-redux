@@ -167,6 +167,12 @@ namespace RDR2Coop.Mod
                 case "GET /watchdog": return Ok(DevWatchdog());
                 case "GET /hooks/damage": return new DevBridge.Answer(200, DamageHook.Query(q.QInt("max", 64)));
                 case "GET /hooks/spawns": return new DevBridge.Answer(200, SpawnHook.Query(q.QInt("max", 64)));
+                case "POST /hooks/spawnblock":
+                {
+                    var at = Peds.Position(PLAYER.PLAYER_PED_ID());
+                    return new DevBridge.Answer(200, SpawnHook.SetBlock(q.QFloat("x", at.X), q.QFloat("y", at.Y), q.QFloat("z", at.Z), q.QFloat("radius", 0f),
+                        q.Q("secs") == null ? (int?)null : q.QInt("secs", SpawnBlockArgs.DefaultSecs), q.Q("mask") == null ? (int?)null : q.QInt("mask", SpawnBlockArgs.DefaultMask)));
+                }
                 case "POST /watchdog":
                     _watchOff = q.Q("on", "1") == "0";
                     if (q.Q("reset") == "1" || _watchOff) _watch = null;

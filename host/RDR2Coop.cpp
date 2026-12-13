@@ -654,6 +654,19 @@ extern "C" __declspec(dllexport) unsigned long long RDR2Coop_spawnDropped()
     return hooks::GlobalSpawnQueue().Dropped();
 }
 
+// The spawn probe's box (phase C): refuse the factory inside it. radius <= 0 or secs <= 0 turns it off. -1 when the hook is off.
+extern "C" __declspec(dllexport) int RDR2Coop_spawnBlock(float x, float y, float z, float radius, unsigned mask, int secs)
+{
+    if (!g_spawnHookOn) return -1;
+    hooks::GlobalSpawnBlock().Set(x, y, z, radius, mask, secs, GetTickCount64());
+    return 0;
+}
+
+extern "C" __declspec(dllexport) unsigned long long RDR2Coop_spawnBlocked()
+{
+    return hooks::GlobalSpawnBlock().Refused();
+}
+
 BOOL APIENTRY DllMain(HMODULE h, DWORD reason, LPVOID reserved)
 {
     if (reason == DLL_PROCESS_DETACH) {

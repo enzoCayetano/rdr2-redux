@@ -15,6 +15,7 @@ namespace RDR2Coop.Net
         public ulong ResultPtr, CallerRva;
         public float X, Y, Z;
         public uint Kind, Model;
+        public uint Flags;   // bit 0: the loader refused this spawn (the probe's block)
         public ulong TimeMs;
     }
 
@@ -87,7 +88,7 @@ namespace RDR2Coop.Net
         }
 
         // Removes and returns up to max oldest entries. The totals are for the whole run and are not drained.
-        public string Json(int max, ulong dropped)
+        public string Json(int max, ulong dropped, string blockJson = null)
         {
             lock (_gate)
             {
@@ -102,7 +103,9 @@ namespace RDR2Coop.Net
                     first = false;
                     sb.Append('"').Append(kv.Key).Append("\":").Append(kv.Value.ToString(CultureInfo.InvariantCulture));
                 }
-                sb.Append("},\"events\":[");
+                sb.Append('}');
+                if (blockJson != null) sb.Append(",\"block\":").Append(blockJson);
+                sb.Append(",\"events\":[");
                 for (int i = 0; i < take; i++)
                 {
                     Entry e = _entries[i];
@@ -118,13 +121,42 @@ namespace RDR2Coop.Net
                     else
                         sb.Append(",\"pos\":null,\"distance\":null");
                     sb.Append(",\"ptr\":\"0x").Append(r.ResultPtr.ToString("X", CultureInfo.InvariantCulture))
-                      .Append("\",\"ageMs\":").Append(e.AgeMs.ToString(CultureInfo.InvariantCulture)).Append('}');
+                      .Append("\",\"ageMs\":").Append(e.AgeMs.ToString(CultureInfo.InvariantCulture));
+                    if ((r.Flags & 1) != 0) sb.Append(",\"blocked\":true");
+                    sb.Append('}');
                 }
                 _entries.RemoveRange(0, take);
                 return sb.Append("]}").ToString();
             }
         }
 
-        static string Num(float v) => v.ToString("0.#", CultureInfo.InvariantCulture);
+        internal static string Num(float v) => v.ToString("0.#", CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>The probe's block request, kept inside what is safe to ask of the loader.</summary>
+    public struct SpawnBlockArgs
+    {
+        public const int DefaultSecs = 300, MaxSecs = 1800, DefaultMask = 14, AllPaths = 31;
+        public const float MaxRadius = 400f;
+
+        public float Radius;
+        public int Secs, Mask;
+
+        public static SpawnBlockArgs Clamp(float radius, int? secs, int? mask)
+        {
+            var a = new SpawnBlockArgs();
+            a.Radius = float.IsNaN(radius) || radius < 0f ? 0f : Math.Min(radius, MaxRadius);
+            a.Secs = Math.Max(1, Math.Min(secs ?? DefaultSecs, MaxSecs));
+            a.Mask = Math.Max(0, Math.Min(mask ?? DefaultMask, AllPaths));
+            return a;
+        }
+
+        public static string Json(bool on, float radius, int mask, int secs, ulong refused)
+        {
+            return "{\"on\":" + (on ? "true" : "false") + ",\"radius\":" + SpawnLog.Num(radius)
+                 + ",\"mask\":" + mask.ToString(CultureInfo.InvariantCulture)
+                 + ",\"secs\":" + secs.ToString(CultureInfo.InvariantCulture)
+                 + ",\"refused\":" + refused.ToString(CultureInfo.InvariantCulture) + "}";
+        }
     }
 }
