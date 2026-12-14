@@ -20,9 +20,11 @@ static class BubbleSpawnBoxesTests
         var away = new Dictionary<byte, OtherPlayer> { { 1, At(100, true) }, { 3, At(150) } };
         check(BubbleSpawnBoxes.Plan(5, 1, me, away).Count == 1, "an away partner gets no box");
 
-        var far = new Dictionary<byte, OtherPlayer> { { 1, At(Bubbles.LinkAt + 10f) }, { 3, At(Bubbles.LinkAt) } };
+        // the linked set already holds a partner out to UnlinkAt (hysteresis in Bubbles.Linked); the planner must not cut sooner,
+        // or a partner hovering near LinkAt would flip the box on and off every refresh
+        var far = new Dictionary<byte, OtherPlayer> { { 1, At(Bubbles.UnlinkAt + 10f) }, { 3, At(Bubbles.UnlinkAt) }, { 4, At(Bubbles.LinkAt + 10f) } };
         var farBoxes = BubbleSpawnBoxes.Plan(5, 1, me, far);
-        check(farBoxes.Count == 1 && farBoxes[0].Id == 3, "a partner past the link distance gets no box, one exactly at it does");
+        check(farBoxes.Count == 2 && farBoxes[0].Id == 3 && farBoxes[1].Id == 4, "a linked partner keeps its box out to the unlink distance (no cut at the link distance), none past it");
 
         check(BubbleSpawnBoxes.Plan(1, 1, me, new Dictionary<byte, OtherPlayer> { { 3, At(150) }, { 7, At(120) } }).Count == 0, "the host outranks everyone: no boxes");
         check(BubbleSpawnBoxes.Plan(5, 1, me, new Dictionary<byte, OtherPlayer>()).Count == 0, "no partners, no boxes");
