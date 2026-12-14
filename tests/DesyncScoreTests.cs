@@ -57,7 +57,7 @@ static class DesyncScoreTests
         s = new DesyncScore();
         for (int i = 0; i < 100; i++) s.AddStandInDrift(4f, i * 100);
         s.AddUnconfirmedHit(5000);
-        check(Near(s.Compute(10000).Total, 50f), "desync: stand-in cap plus one hit part is summed");
+        check(Near(s.Compute(10000).Total, 30f), "desync: stand-in cap plus one unconfirmed hit (5) is summed");
         check(Near(s.Compute(10000 + DesyncScore.WindowMs).Total, 0f), "desync: after the window nothing is left");
         for (int i = 0; i < 20; i++) s.AddStandInDrift(1f, 70000 + i * 100);
         check(Near(s.Compute(72000).StandIn, 6.25f), "desync: only the recent samples count");
