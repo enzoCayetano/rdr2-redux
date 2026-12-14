@@ -47,10 +47,12 @@ namespace RDR2Coop.Mod
             bool hooked = HookBoxes && SpawnHook.BoxesLive;
             if (HookBoxes && !hooked && !_fallbackLogged) { _fallbackLogged = true; CoopScript.Log("bubbles: hook boxes asked for but the loader hook is not live: whole-map suppression instead"); }
             if (hooked) BoxesTick(myId, myPos, host, linked, now);
-            else if (_boxesOn) ClearBoxes();   // the hook or the switch went away under us
-            if (hooked) { }
-            else if (Volumes) VolumesTick(higher, now);
-            else if (Bubbles.BlockSpawning(myId, myPos, host, linked)) MirrorWorld.SuppressAmbient();   // every frame
+            else
+            {
+                if (_boxesOn) ClearBoxes();   // the hook or the switch went away under us
+                if (Volumes) VolumesTick(higher, now);
+                else if (Bubbles.BlockSpawning(myId, myPos, host, linked)) MirrorWorld.SuppressAmbient();   // every frame
+            }
             if (higher.Count == 0 || now - _lastRetireMs < 1000) return;
             _lastRetireMs = now;
             var centres = higher.Values.Where(o => Vec3.Distance(o.Position, myPos) <= Bubbles.SpawnBlock + VolumeRadius).Select(o => o.Position).ToList();

@@ -498,6 +498,8 @@ namespace RDR2Coop.Mod
                  .Key("saveGuard").Obj().Key("locked").Bool(_hostWorld?.InHostStory == true).Key("hostWorldState").Str(_hostWorld?.StateName ?? "Off").End()
                  .End();
             }
+            j.Key("advertised").Num(_watchExpected).Key("shown").Num(_watchMirrors)
+             .Key("missing").Num(NpcCoverage.Missing(_watchExpected, _watchMirrors, _watchHidden));
             j.Key("violations").Arr();
             if (_watch != null)
                 foreach (var v in _watch.Recent)

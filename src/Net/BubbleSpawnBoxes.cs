@@ -18,11 +18,11 @@ namespace RDR2Coop.Net
         public const int MaxBoxes = 8;      // loader slots 1..8; slot 0 is the dev probe's
         public const int Mask = 14;         // ambient, scheduled, scenario; never in_car (driverless vehicles) or "other" (mission people)
 
-        /// <summary>One box per live partner who outranks us and is within LinkAt, lowest ids first, at most MaxBoxes.</summary>
+        /// <summary>One box per live partner who outranks us and is within UnlinkAt, a linked partner keeps its box out to there, lowest ids first, at most MaxBoxes.</summary>
         public static List<SpawnBox> Plan(byte me, byte host, Vec3 myPos, IDictionary<byte, OtherPlayer> linked)
         {
             return linked
-                .Where(kv => !kv.Value.Away && Bubbles.Outranks(kv.Key, me, host) && Vec3.Distance(myPos, kv.Value.Position) <= Bubbles.LinkAt)
+                .Where(kv => !kv.Value.Away && Bubbles.Outranks(kv.Key, me, host) && Vec3.Distance(myPos, kv.Value.Position) <= Bubbles.UnlinkAt)
                 .OrderBy(kv => kv.Key)
                 .Take(MaxBoxes)
                 .Select(kv => new SpawnBox { Id = kv.Key, Centre = kv.Value.Position, Radius = Bubbles.SpawnBlock, Mask = Mask })

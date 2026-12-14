@@ -72,7 +72,9 @@ namespace RDR2Coop.Mod
                 if (n == 0) return;
                 var drained = new SpawnRecord[n];
                 Array.Copy(_records, drained, n);
-                var me = Peds.Position(PLAYER.PLAYER_PED_ID());
+                RDR2.Math.Vector3 me;
+                try { me = Peds.Position(PLAYER.PLAYER_PED_ID()); }
+                catch (Exception e) { CoopScript.Log("spawn hook: player position: " + e.Message); me = new RDR2.Math.Vector3(0f, 0f, 0f); }   // early in a session: not a dead hook
                 Log.Add(drained, (ulong)Environment.TickCount64, me.X, me.Y, me.Z);
             }
             catch (Exception e)
@@ -111,6 +113,7 @@ namespace RDR2Coop.Mod
 
         public static void ClearBox(int slot)
         {
+            if (slot < 1) return;   // slot 0 is the dev probe's; Bubbles only uses 1..8
             lock (_boxLock) _boxes.Remove(slot);
             if (_setBox == null) return;
             try { _setBox(slot, 0f, 0f, 0f, 0f, 0u, 0); }
@@ -126,18 +129,18 @@ namespace RDR2Coop.Mod
 
         static string BoxesJson()
         {
-            var sb = new System.Text.StringBuilder("[");
+            var boxes = new System.Collections.Generic.List<(int slot, byte player, float radius)>();
             lock (_boxLock)
+                foreach (var kv in _boxes) boxes.Add((kv.Key, kv.Value.player, kv.Value.radius));
+            var sb = new System.Text.StringBuilder("[");
+            bool first = true;
+            foreach (var b in boxes)
             {
-                bool first = true;
-                foreach (var kv in _boxes)
-                {
-                    if (!first) sb.Append(',');
-                    first = false;
-                    sb.Append("{\"slot\":").Append(kv.Key).Append(",\"player\":").Append(kv.Value.player)
-                      .Append(",\"radius\":").Append(kv.Value.radius.ToString("0", System.Globalization.CultureInfo.InvariantCulture))
-                      .Append(",\"refused\":").Append(_boxRefused != null ? _boxRefused(kv.Key) : 0UL).Append('}');
-                }
+                if (!first) sb.Append(',');
+                first = false;
+                sb.Append("{\"slot\":").Append(b.slot).Append(",\"player\":").Append(b.player)
+                  .Append(",\"radius\":").Append(b.radius.ToString("0", System.Globalization.CultureInfo.InvariantCulture))
+                  .Append(",\"refused\":").Append(_boxRefused != null ? _boxRefused(b.slot) : 0UL).Append('}');   // native call: outside the lock
             }
             return sb.Append(']').ToString();
         }
