@@ -40,6 +40,13 @@ static class ReliableHitsTests
         using (var r = new BinaryReader(new MemoryStream(junk.ToArray()))) viaJunk = StateExtrasCodec.TryDecode(r);
         check(viaJunk != null && viaJunk.Reliable.Count == 2, "reliable: an unknown block type in front is skipped");
 
+        // The capability marker: an empty reliable block says "I understand this", and nothing is sent without it.
+        var cap = new StateExtras { ReliableCapable = true };
+        var capBack = Wire(cap, new Random(1), 0);
+        check(capBack != null && capBack.ReliableCapable && capBack.Reliable.Count == 0, "reliable: an empty block is the capability marker");
+        check(Wire(new StateExtras(), new Random(1), 0) == null, "reliable: no marker, no block");
+        check(back != null && back.ReliableCapable, "reliable: a block with blobs marks the sender capable too");
+
         // A hit goes A -> B, is acked, and stops being resent.
         var a = new ReliableHits(1);
         var bb = new ReliableHits(2);

@@ -29,6 +29,7 @@ namespace RDR2Coop.Net
         public readonly List<AckEntry> Acks = new List<AckEntry>();
         public readonly List<PartBlob> Parts = new List<PartBlob>();
         public readonly List<EventBlob> Events = new List<EventBlob>();
+        public bool ReliableCapable;   // the sender understands block type 5 (an empty block is the marker); STUB: the codec does not carry it yet
         public readonly List<ReliableBlob> Reliable = new List<ReliableBlob>();   // hits and handoffs on the acked channel (ReliableHits)
         public readonly List<VehicleLook> VehicleLooks = new List<VehicleLook>();
         public readonly List<VehicleDamage> VehicleDamages = new List<VehicleDamage>();

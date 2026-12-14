@@ -344,6 +344,7 @@ static partial class NetTests
                 Run(s + ": four-player posse loot and optional witnessed law", () => ServerPosseEconomy(server.Port));
                 Run(s + ": cutscene relay with a duo, a mid-scene third player and a fourth on retry", () => ServerCutsceneRoster(server.Port));
                 Run(s + ": friendly fire: the setting and a partner's shot reach the target with weapon and bone", () => ServerFriendlyFire(server.Port));
+                Run(s + ": reliable hits: capability from the State block, queued, acked, once, dropped on leave", () => ServerReliableHits(server.Port));
                 Run(s + ": wrong password refused", () => ServerWrongPassword(server.Port));
                 Run(s + ": alone you stay connected (keepalive); a server that forgot you is rejoined cleanly", () => ServerKeepalive(server));
                 Run(s + ": host leaves, a guest becomes host", () => ServerHandover(server.Port));
@@ -5658,6 +5659,53 @@ static partial class NetTests
         Check(hits.Exists(h => h.EntityId == 0 && h.Weapon == 0 && h.Damage == 10), "an NPC hit still has no weapon");
         Bye(a, b);
     }
+
+    // S3b: hits and handoffs ride the acked channel once the partner has shown it understands it; before that they are
+    // sent twice as ever. Run against both servers, so a relay that rewrote State packets would fail here.
+    static void ServerReliableHits(int port)
+    {
+        var a = Link(port, "Sender"); var b = Link(port, "Receiver");
+        Check(PumpUntil(() => a.Roster.Count == 2 && b.State == LinkState.Connected, a, b), "both in");
+        var hits = new System.Collections.Generic.List<Hit>();
+        var acts = new System.Collections.Generic.List<GuestAction>();
+        b.HitReceived += (from, h) => hits.Add(h);
+        b.ActionReceived += (from, g) => acts.Add(g);
+        a.ActionReceived += (from, g) => { };
+
+        // Before any State packet has been seen, the partner is not known to understand the channel: the old path, nothing pending.
+        check0(a.PeerReliable(b.MyId) == false, "reliable link: a partner we have not heard from is not assumed capable");
+        a.SendHit(b.MyId, 3, 12, 0);
+        Check(a.ReliablePending(b.MyId) == 0, "reliable link: before capability the hit is sent twice, not queued");
+        Check(PumpUntil(() => hits.Count >= 1, a, b), "reliable link: the old path still delivers");
+        hits.Clear();
+
+        // Both sides send States with extras (what the game does every tick); capability shows.
+        var st = At(1, 5);
+        Check(PumpUntil(() => { a.SendState(st, new StateExtras()); b.SendState(st, new StateExtras()); return a.PeerReliable(b.MyId) && b.PeerReliable(a.MyId); }, a, b),
+            "reliable link: a partner whose State carries the block is capable");
+
+        uint seq = a.SendTrackedHit(b.MyId, 7, 25, Hit.HeadBone, 0xABCD);
+        a.SendAction(b.MyId, ActionKind.Grant, 11);
+        Check(seq != 0 && a.ReliablePending(b.MyId) == 2, "reliable link: with a capable partner hits and actions are queued on the channel");
+        Check(PumpUntil(() => { a.SendState(st, new StateExtras()); b.SendState(st, new StateExtras()); return hits.Count >= 1 && acts.Count >= 1 && a.ReliablePending(b.MyId) == 0; }, a, b),
+            "reliable link: delivered and acked");
+        var until = Clock.ElapsedMilliseconds + 400;
+        while (Clock.ElapsedMilliseconds < until) { a.SendState(st, new StateExtras()); b.SendState(st, new StateExtras()); a.Poll(Clock.ElapsedMilliseconds); b.Poll(Clock.ElapsedMilliseconds); Thread.Sleep(10); }
+        Check(hits.Count == 1 && acts.Count == 1, "reliable link: exactly once (" + hits.Count + " hits, " + acts.Count + " actions)");
+        Check(hits[0].EntityId == 7 && hits[0].Damage == 25 && hits[0].Bone == Hit.HeadBone && hits[0].Weapon == 0xABCD && hits[0].Seq == seq,
+            "reliable link: the hit keeps its fields and the sequence the caller got back");
+        Check(acts[0].Kind == ActionKind.Grant && acts[0].EntityId == 11, "reliable link: the Grant arrives whole");
+
+        // A partner that leaves drops its channel: nothing stays pending for it.
+        a.SendHit(b.MyId, 8, 5, 0);
+        Check(a.ReliablePending(b.MyId) == 1, "reliable link: queued again");
+        Bye(b);
+        Check(PumpUntil(() => { a.SendState(st, new StateExtras()); return a.Roster.Count == 1 && a.ReliablePending(b.MyId) == 0; }, a),
+            "reliable link: a partner that left loses its queue and its capability");
+        Bye(a);
+    }
+
+    static void check0(bool ok, string what) { Check(ok, what); }
 
     static void ServerWrongPassword(int port)
     {

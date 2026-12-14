@@ -298,6 +298,12 @@ namespace RDR2Coop.Net
             return _hitSeq;
         }
 
+        /// <summary>STUB (S3b): the partner has shown, in a State packet, that it understands the reliable block.</summary>
+        public bool PeerReliable(byte id) { return false; }
+
+        /// <summary>STUB (S3b): hits and actions queued on the acked channel for this peer.</summary>
+        public int ReliablePending(byte to) { return 0; }
+
         public void SendParty(PartyMsg m) { if (State == LinkState.Connected) Send(Protocol.PartyPacket(m)); }
 
         public void SendAppearance(Appearance a) { if (State == LinkState.Connected) Send(Protocol.AppearancePacket(a)); }
