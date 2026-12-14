@@ -4,6 +4,7 @@ Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
 ## Unreleased
+- Hits and handoffs between players that both run this build are now acknowledged and resent when a packet is lost, instead of being sent twice and hoped for. Older builds still get the old double send. No protocol change.`n- The dev bridge's `/watchdog` now reports a desync score (one number: how far the stand-in, the copies, missing partner NPCs and unanswered hits are apart, over the last minute), the F10 status log shows it when partners are on, and `tools/desync_route.py` rides a fixed route to compare runs against `tools/desync-baseline.json`. No protocol change.
 
 ## 0.10.0-beta.22 (beta, 14 Dec 2026) - protocol 14
 - New testing switch `[Testing] HookBubbles=Yes` (off by default): when a partner who outranks you is within 200 m, your game's own crowd is refused only inside a box round that partner through the loader's spawn hook, instead of turning the whole map's crowd to zero. Falls back to the old rule when the hook is not live. The dev bridge's `/watchdog` also reports how many partner NPCs are missing. No protocol change.

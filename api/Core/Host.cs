@@ -171,9 +171,11 @@ namespace RDR2Coop.Core
 		{
 			if (domain != null)
 			{
+				long unloadTickMs = Environment.TickCount64;
 				var old = ScriptDomain.Unload(domain);
 				domain = null;
 				ScriptDomain.WaitCollected(old);
+				ScriptDomain.WatchCollected(old, unloadTickMs);
 			}
 
 			domain = ScriptDomain.Load(gameDir);

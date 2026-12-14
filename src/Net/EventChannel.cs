@@ -16,6 +16,7 @@ namespace RDR2Coop.Net
             public uint Seq;
             public byte[] Payload;
             public long SentMs;
+            public bool Sent;       // false until it has gone out once: that first send ignores the resend timer
         }
 
         readonly List<Pending> _out = new List<Pending>();
@@ -57,9 +58,35 @@ namespace RDR2Coop.Net
                 if (now - _out[i].SentMs < ResendMs) continue;
                 var p = _out[i];
                 p.SentMs = now;
+                p.Sent = true;
                 _out[i] = p;
                 again.Add(p.Payload);
             }
+        }
+
+        /// <summary>
+        /// What a State packet may carry now, oldest first: every item not sent yet, then whatever is due
+        /// for a resend. Marks them sent and returns the bytes they take, <paramref name="overhead"/>
+        /// included. Stops at <paramref name="maxItems"/> or before a payload would put the total over
+        /// <paramref name="maxBytes"/>; the rest waits for the next call.
+        /// </summary>
+        public int Due(long now, int maxBytes, int overhead, int maxItems, List<EventBlob> due)
+        {
+            due.Clear();
+            int used = 0;
+            for (int i = 0; i < _out.Count; i++)
+            {
+                var p = _out[i];
+                if (p.Sent && now - p.SentMs < ResendMs) continue;
+                int bytes = p.Payload.Length + overhead;
+                if (due.Count >= maxItems || used + bytes > maxBytes) break;   // never over the budget: the relay drops a State packet over 1400 bytes
+                p.Sent = true;
+                p.SentMs = now;
+                _out[i] = p;
+                used += bytes;
+                due.Add(new EventBlob { Seq = p.Seq, Payload = p.Payload });
+            }
+            return used;
         }
 
         /// <summary>

@@ -111,9 +111,14 @@ namespace RDR2Coop.Mod
         static readonly List<HookHit> NoHooked = new List<HookHit>();   // an empty ledger's answer: never mutated
         readonly SpawnBudget _spawns = new SpawnBudget();   // new copies a frame: a busy town all at once
         const int KillWaitMs = 3000;  // a copy we killed stays down this long for the owner's game to catch up
+        const int ReceiptWaitMs = 3000;   // ImpactShots.Confirm's own wait (Net/CombatImpact.cs): a later receipt is dropped there
         public static bool HitFeedback = true;   // [Visuals] HitFeedback: hit marker, local enemy flinch and confirmed kill cue
         readonly HitFeelStats _feel = new HitFeelStats();
         long _feelLogMs;
+        // Kill receipts the owner hasn't confirmed: a receipt still unanswered after ImpactShots' own wait is a
+        // point each on the desync score (plan S5).
+        readonly Dictionary<uint, long> _hitAwaited = new Dictionary<uint, long>();
+        int _unconfirmedHits;
         readonly HashSet<uint> _missingModels = new HashSet<uint>();   // not in this game's files: never tried again
         readonly RetryBook _retry = new RetryBook();                     // refused or slow for now: tried again after a wait
         readonly Dictionary<uint, long> _loadingSince = new Dictionary<uint, long>();
@@ -142,6 +147,8 @@ namespace RDR2Coop.Mod
         public int TrainCount => _trains.Count;
         public int HiddenCount => _hidden.Count;
         public int BoundCount => _bound.Count;
+        /// <summary>Kill receipts that never came back from the owner since the last Clear (the desync score's hits).</summary>
+        public int UnconfirmedHits => _unconfirmedHits;
 
         /// <summary>Our copies by game handle: the owner's id for each and, for people, their last health share (0-100).</summary>
         public void Index(Dictionary<int, (ushort id, int hpPct, bool vehicle)> into)
@@ -165,6 +172,7 @@ namespace RDR2Coop.Mod
         {
             if (owner != _ownerId || !KillReceipt.Read(text, out uint seq, out ushort id)
                 || !_mirrors.TryGetValue(id, out var m) || m.Guarded == true || !m.Sent.Confirm(seq, now, out int delay)) return;
+            _hitAwaited.Remove(seq);   // answered in time: not a desync point
             _feel.OwnerKills++; _feel.Confirmed(delay);
             if (HitFeedback) HitMarker.Kill();
             CoopScript.Log($"hit feedback: owner {owner} confirmed kill of copy {id} for shot {seq} after {delay} ms");
@@ -271,7 +279,9 @@ namespace RDR2Coop.Mod
                     int b = 0;
                     unsafe { PED.GET_PED_LAST_DAMAGE_BONE(kv.Value.Ped, &b); }
                     uint how = PED.GET_PED_CAUSE_OF_DEATH(kv.Value.Ped);
-                    kv.Value.Sent.Sent(link.SendTrackedHit(owner, kv.Key, Hit.Kill, b, how), now);
+                    uint shot = link.SendTrackedHit(owner, kv.Key, Hit.Kill, b, how);
+                    kv.Value.Sent.Sent(shot, now);
+                    if (shot != 0) _hitAwaited[shot] = now;   // the owner's kill receipt is the answer to it
                     _feel.Hits++;
                     if (HitFeedback) HitMarker.Hit();
                     CoopScript.Log($"copy {kv.Key} ({kv.Value.Model:X8}) killed in our game by us (cause {how:X8}): told {owner}'s game to kill it");
@@ -332,6 +342,11 @@ namespace RDR2Coop.Mod
                 int want = CopyHealth.Trap(kv.Value.HealthPct, Peds.TrapHealth);
                 kv.Value.Baseline = want;
                 if (ENTITY.GET_ENTITY_HEALTH(kv.Value.Ped) != want) ENTITY.SET_ENTITY_HEALTH(kv.Value.Ped, want, 0);
+            }
+            foreach (var kv in _hitAwaited.Where(kv => now - kv.Value > ReceiptWaitMs).ToList())
+            {
+                _hitAwaited.Remove(kv.Key);
+                _unconfirmedHits++;   // the owner never said it got the kill: the two games may disagree there
             }
         }
 
@@ -1981,6 +1996,8 @@ namespace RDR2Coop.Mod
         {
             if (!Echo) RestoreSource();   // our own world back at the source (step 6)
             _sweepMinuteAt = 0;
+            _hitAwaited.Clear();
+            _unconfirmedHits = 0;
             if (!keepPool)
                 foreach (int h in _pool.TakeAll()) { int x = h; if (Peds.Exists(x)) Peds.Delete(x); }
             ShowHidden();

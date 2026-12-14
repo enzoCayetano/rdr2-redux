@@ -52,6 +52,7 @@ namespace RDR2Coop.Mod
                 else if (!want && _dev != null) { DevStop(); Log("dev bridge: off (flag file gone)"); }
             }
             _dev?.Drain(DevHandle);
+            DesyncTick(now);   // the desync score, sampled twice a second whether or not the watchdog is on
             DevActionsTick(now);
             WatchTick(now);
         }
@@ -503,6 +504,10 @@ namespace RDR2Coop.Mod
             int shown = _mirror.Count + _bubbleMirrors.Values.Sum(m => m.Count);
             int hiddenNow = _mirror.HiddenCount + _bubbleMirrors.Values.Sum(m => m.HiddenCount) + _doubles.Hidden.Count();
             j.Key("advertised").Num(advertised).Key("shown").Num(shown).Key("missing").Num(NpcCoverage.Missing(advertised, shown, hiddenNow));
+            var desync = _desync.Compute(_clock.ElapsedMilliseconds);
+            j.Key("desync").Obj().Key("total").Num((int)Math.Round(desync.Total, MidpointRounding.AwayFromZero))
+             .Key("standIn").Num(desync.StandIn, "0.#").Key("copies").Num(desync.Copy, "0.#")
+             .Key("npcs").Num(desync.Missing, "0.#").Key("hits").Num(desync.Unconfirmed, "0.#").End();
             j.Key("violations").Arr();
             if (_watch != null)
                 foreach (var v in _watch.Recent)

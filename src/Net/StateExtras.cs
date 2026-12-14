@@ -29,11 +29,13 @@ namespace RDR2Coop.Net
         public readonly List<AckEntry> Acks = new List<AckEntry>();
         public readonly List<PartBlob> Parts = new List<PartBlob>();
         public readonly List<EventBlob> Events = new List<EventBlob>();
+        public bool ReliableCapable;   // the sender understands block type 5: an empty reliable block says so
+        public readonly List<ReliableBlob> Reliable = new List<ReliableBlob>();   // hits and handoffs on the acked channel (ReliableHits)
         public readonly List<VehicleLook> VehicleLooks = new List<VehicleLook>();
         public readonly List<VehicleDamage> VehicleDamages = new List<VehicleDamage>();
 
-        public int Count { get { return Parts.Count + Events.Count + VehicleLooks.Count + VehicleDamages.Count; } }
-        public void Clear() { Acks.Clear(); Parts.Clear(); Events.Clear(); VehicleLooks.Clear(); VehicleDamages.Clear(); }
+        public int Count { get { return Parts.Count + Events.Count + Reliable.Count + VehicleLooks.Count + VehicleDamages.Count; } }
+        public void Clear() { Acks.Clear(); Parts.Clear(); Events.Clear(); ReliableCapable = false; Reliable.Clear(); VehicleLooks.Clear(); VehicleDamages.Clear(); }
 
         public bool TryPart(ushort entity, PartKind kind, out byte[] body)
         {
@@ -47,11 +49,12 @@ namespace RDR2Coop.Net
     public static class StateExtrasCodec
     {
         public const byte Marker = 0x53;     // 'S'
-        public const byte TypeParts = 1, TypeEvents = 2, TypeVehicleLooks = 3, TypeVehicleDamage = 4;
+        public const byte TypeParts = 1, TypeEvents = 2, TypeVehicleLooks = 3, TypeVehicleDamage = 4, TypeReliable = 5;
         public const int BlockHead = 4;      // marker, type, length
         public const int MaxBlockBytes = 1200;
         public const int MaxVehicleLooks = 16;
         public const int MaxVehicleDamage = 16;
+        public const int MaxReliableBlobs = 40;
 
         /// <summary>Blocks left out because their body was over the cap. A silent drop hides a bug: /net shows this.</summary>
         public static int DroppedBlocks;
@@ -149,6 +152,26 @@ namespace RDR2Coop.Net
             }
         }
 
+        public static byte[] ReliableBlock(StateExtras x)
+        {
+            if (x.Reliable.Count == 0 && !x.ReliableCapable) return null;
+            int count = x.Reliable.Count < MaxReliableBlobs ? x.Reliable.Count : MaxReliableBlobs;
+            using (var ms = new MemoryStream(2 + ReliableBlob.HeadSize * count))
+            using (var w = new BinaryWriter(ms))
+            {
+                w.Write((ushort)count);
+                for (int i = 0; i < count; i++)
+                {
+                    var blob = x.Reliable[i];
+                    w.Write(blob.To);
+                    w.Write(blob.Seq);
+                    w.Write((ushort)blob.Payload.Length);
+                    w.Write(blob.Payload);
+                }
+                return ms.ToArray();
+            }
+        }
+
         /// <summary>Every block, envelope included: what goes behind the fixed State fields.</summary>
         public static List<byte[]> Blocks(StateExtras x)
         {
@@ -157,6 +180,7 @@ namespace RDR2Coop.Net
             Add(blocks, TypeEvents, EventsBlock(x));
             Add(blocks, TypeVehicleLooks, VehicleLooksBlock(x));
             Add(blocks, TypeVehicleDamage, VehicleDamageBlock(x));
+            Add(blocks, TypeReliable, ReliableBlock(x));
             return blocks;
         }
 
@@ -191,6 +215,7 @@ namespace RDR2Coop.Net
                 else if (type == TypeEvents) ReadEvents(body, x);
                 else if (type == TypeVehicleLooks) ReadVehicleLooks(body, x);
                 else if (type == TypeVehicleDamage) ReadVehicleDamage(body, x);
+                else if (type == TypeReliable) ReadReliable(body, x);
                 // any other type: its length was enough to skip it
             }
             return x;
@@ -241,6 +266,30 @@ namespace RDR2Coop.Net
                 System.Buffer.BlockCopy(body, at, payload, 0, len);
                 at += len;
                 x.Events.Add(new EventBlob { Seq = seq, Payload = payload });
+            }
+        }
+
+        // A count that promises more than the body holds keeps only the blobs that are all there.
+        // Any type-5 block marks the sender capable, even a malformed one.
+        static void ReadReliable(byte[] body, StateExtras x)
+        {
+            x.ReliableCapable = true;
+            if (body.Length < 2) return;
+            int count = body[0] | (body[1] << 8);
+            if (count > MaxReliableBlobs) count = MaxReliableBlobs;
+            int at = 2;
+            for (int i = 0; i < count; i++)
+            {
+                if (at + ReliableBlob.HeadSize > body.Length) return;
+                byte to = body[at];
+                uint seq = (uint)(body[at + 1] | (body[at + 2] << 8) | (body[at + 3] << 16) | (body[at + 4] << 24));
+                int len = body[at + 5] | (body[at + 6] << 8);
+                at += ReliableBlob.HeadSize;
+                if (len <= 0 || at + len > body.Length) return;
+                var payload = new byte[len];
+                System.Buffer.BlockCopy(body, at, payload, 0, len);
+                at += len;
+                x.Reliable.Add(new ReliableBlob { To = to, Seq = seq, Payload = payload });
             }
         }
 

@@ -12,6 +12,33 @@ namespace RDR2Coop.Mod
         bool _watchdogEnabled;
         long _nextWatchdogMs;
         int _watchMirrors, _watchHidden, _watchSamples, _watchExpected;
+        readonly DesyncScore _desync = new DesyncScore();
+        long _nextDesyncMs;
+        int _desyncHits;
+
+        /// <summary>How far apart the games are (next-steps plan S1/S5): the dev bridge and the F10 line read it.</summary>
+        public DesyncScore Desync => _desync;
+
+        // Twice a second, cheap: what the session's own drift, missing copies and unanswered hits add up to.
+        void DesyncTick(long now)
+        {
+            if (now < _nextDesyncMs) return;
+            _nextDesyncMs = now + 500;
+            if (_link == null || _link.State != LinkState.Connected) { _desync.Clear(); _desyncHits = 0; return; }
+            if (Echo.On && _echo.Ped != 0) _desync.AddStandInDrift(_echo.Drift, now);   // Echo.Measure's drift, every frame there
+            float worst = -1f;
+            foreach (var copy in _mirror.CopiesNow())
+            {
+                if (!Peds.Exists(copy.ped)) continue;
+                float d = Peds.Position(copy.ped).DistanceTo(ToGame(copy.state.Position));
+                if (d > worst) worst = d;
+            }
+            if (worst >= 0f) _desync.AddCopyDrift(worst, now);
+            _desync.SetNpcs(_mirror.AdvertisedCount + _bubbleMirrors.Values.Sum(m => m.AdvertisedCount),
+                            _mirror.Count + _bubbleMirrors.Values.Sum(m => m.Count), now);
+            for (int i = _desyncHits; i < _mirror.UnconfirmedHits; i++) _desync.AddUnconfirmedHit(now);
+            _desyncHits = _mirror.UnconfirmedHits;
+        }
 
         void SampleWatchdog(long now)
         {
@@ -35,6 +62,7 @@ namespace RDR2Coop.Mod
             _watchHidden = _mirror.HiddenCount + _bubbleMirrors.Values.Sum(m => m.HiddenCount) + _doubles.Hidden.Count();
             int expected = _mirror.AdvertisedCount + _bubbleMirrors.Values.Sum(m => m.AdvertisedCount);
             _watchExpected = expected;
+            _desync.SetNpcs(expected, _watchMirrors, now);   // the same advertised/shown pair as "partner NPCs missing"
             int previous = _watchdog.AlertCount;
             _watchdog.Sample(now, black, (!connected || _link.IAmHost) && _hostWorld.InHostStory, _watchMirrors, expected, _watchHidden, drift);
             _watchSamples++;
