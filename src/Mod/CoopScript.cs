@@ -857,6 +857,8 @@ namespace RDR2Coop.Mod
             _cards.Clear();
             PauseAll.Clear();   // a partner's pause must not outlive the session
             _mirror.Clear();
+            _desync.Clear();
+            _desyncHits = 0;
             ClearBubbleMirrors();
             _owned.Clear();   // migration loans: the mirrors' Clear already handed the peds back
             _owner = 0;
@@ -2286,6 +2288,7 @@ namespace RDR2Coop.Mod
                 // The panel shows who's here and how friends join; the note stays short so nothing on screen is cut.
                 Log((_byNameNote != null ? _byNameNote + " | " : "") + $"Co-op {BuildInfo.Version}: {_link.State}{mission} | players: {players} | this area: {area} | NPC copies: {_mirror.Count} | {_party.Status}" +
                     (_builtIn != null ? " | " + _builtIn.Status + (join is string fj ? " | " + fj : "") : "") + (_updater?.StatusNote is string us ? " | " + us : "") +
+                    (_link.Roster.Count > 1 ? " | " + _desync.Compute(_clock.ElapsedMilliseconds).Line() : "") +
                     (_browserKey == Keys.None ? PadInput.Label($" | {_statusKey} again: server browser", $" | hold {PadInput.MenuCombo} again: server browser") : "") + (_logs?.Status(_clock.ElapsedMilliseconds) is string ls ? " | " + ls : ""));
                 if (_byNameNote != null) Say(_byNameNote);
                 Say($"Co-op {BuildInfo.Version}: {_link.State}{mission}" + (_browserKey == Keys.None ? PadInput.Label($" | {_statusKey} again: co-op menu", $" | hold {PadInput.MenuCombo} again: co-op menu") : ""));

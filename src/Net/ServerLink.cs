@@ -11,6 +11,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Net;
 using System.Net.Sockets;
@@ -92,6 +93,14 @@ namespace RDR2Coop.Net
         readonly HashSet<(byte, uint)> _seenHits = new HashSet<(byte, uint)>();
         readonly Queue<(byte, uint)> _seenOrder = new Queue<(byte, uint)>();
         readonly WorldAssembler _assembler = new WorldAssembler();
+        // Hits and handoffs on the acked channel. Game thread only (Poll and the Send* calls), like _seenHits:
+        // _rel is made on a fresh Welcome, when MyId is known, and the peers below are only those whose State
+        // showed the reliable block.
+        ReliableHits _rel;
+        readonly HashSet<byte> _reliablePeers = new HashSet<byte>();
+        readonly List<Hit> _relHits = new List<Hit>();
+        readonly List<GuestAction> _relActions = new List<GuestAction>();
+        readonly Stopwatch _clock = Stopwatch.StartNew();   // steady ms for the reliable channel's resend timer
         volatile IPEndPoint _mine;   // our socket's internet address, from STUN (hole punching, Punch.cs)
         volatile byte[] _stunTxA, _stunTxB;
         volatile bool _heardHost;    // any packet from the server since we started calling
@@ -272,12 +281,30 @@ namespace RDR2Coop.Net
             }
         }
 
-        public void SendState(PlayerState s) { if (State == LinkState.Connected) Send(Protocol.State(s)); }
+        // Both overloads say the sender understands the reliable block (an empty type-5 block says it, no
+        // protocol change: an older reader skips it) and carry whatever the channel has due.
+        public void SendState(PlayerState s) { SendState(s, null); }
 
         public void SendState(PlayerState s, StateExtras extras)
         {
             if (State != LinkState.Connected) return;
-            Send(extras == null ? Protocol.State(s) : Protocol.State(s, extras));
+            if (_rel == null)
+            {
+                Send(extras == null ? Protocol.State(s) : Protocol.State(s, extras));
+                return;
+            }
+            if (extras == null) extras = new StateExtras();
+            bool wasCapable = extras.ReliableCapable;
+            extras.ReliableCapable = true;
+            int bare = Protocol.State(s, extras).Length;   // the room left for the reliable block
+            int acks = extras.Acks.Count, blobs = extras.Reliable.Count;
+            // 1310, not 1350: the acks Fill adds can bring a whole parts block (about 40 bytes) the bare packet lacks.
+            _rel.Fill(extras, _clock.ElapsedMilliseconds, Math.Max(0, 1310 - bare));
+            Send(Protocol.State(s, extras));
+            // The caller's object may be reused next tick: take back only what Fill added.
+            if (extras.Reliable.Count > blobs) extras.Reliable.RemoveRange(blobs, extras.Reliable.Count - blobs);
+            if (extras.Acks.Count > acks) extras.Acks.RemoveRange(acks, extras.Acks.Count - acks);
+            extras.ReliableCapable = wasCapable;
         }
 
         public void SendWorld(WorldSnapshot w)
@@ -286,23 +313,26 @@ namespace RDR2Coop.Net
             foreach (var packet in Protocol.World(w)) Send(packet);
         }
 
-        // Hits matter more than positions: send each one twice, the receiver
-        // drops the repeat by (sender, sequence).
+        // Hits matter more than positions. With a partner that knows the acked channel each one goes out
+        // once and is resent until acked; before that (or if the channel refuses it) twice, as ever, and
+        // the receiver drops the repeat by (sender, sequence).
         public void SendHit(byte to, ushort entityId, short damage, int bone, uint weapon = 0) => SendTrackedHit(to, entityId, damage, bone, weapon);
         public uint SendTrackedHit(byte to, ushort entityId, short damage, int bone, uint weapon = 0)
         {
             if (State != LinkState.Connected || to == 0 || to == MyId) return 0;
-            var data = Protocol.HitPacket(new Hit { Seq = ++_hitSeq, EntityId = entityId, Damage = damage, Bone = bone, Weapon = weapon }, to);
+            var hit = new Hit { Seq = ++_hitSeq, EntityId = entityId, Damage = damage, Bone = bone, Weapon = weapon };
+            if (PeerReliable(to) && _rel.SendHit(to, hit, _clock.ElapsedMilliseconds) != 0) return _hitSeq;
+            var data = Protocol.HitPacket(hit, to);
             Send(data);
             Send(data);
             return _hitSeq;
         }
 
-        /// <summary>STUB (S3b): the partner has shown, in a State packet, that it understands the reliable block.</summary>
-        public bool PeerReliable(byte id) { return false; }
+        /// <summary>The partner has shown, in a State packet, that it understands the reliable block.</summary>
+        public bool PeerReliable(byte id) { return _rel != null && _reliablePeers.Contains(id); }
 
-        /// <summary>STUB (S3b): hits and actions queued on the acked channel for this peer.</summary>
-        public int ReliablePending(byte to) { return 0; }
+        /// <summary>Hits and actions queued on the acked channel for this peer.</summary>
+        public int ReliablePending(byte to) { return _rel == null ? 0 : _rel.Pending(to); }
 
         public void SendParty(PartyMsg m) { if (State == LinkState.Connected) Send(Protocol.PartyPacket(m)); }
 
@@ -323,7 +353,9 @@ namespace RDR2Coop.Net
         public void SendAction(byte to, ActionKind kind, ushort entityId, ushort extra = 0)
         {
             if (State != LinkState.Connected || to == 0 || to == MyId) return;
-            var data = Protocol.ActionPacket(new GuestAction { Seq = ++_hitSeq, Kind = kind, EntityId = entityId, Extra = extra }, to);
+            var action = new GuestAction { Seq = ++_hitSeq, Kind = kind, EntityId = entityId, Extra = extra };
+            if (PeerReliable(to) && _rel.SendAction(to, action, _clock.ElapsedMilliseconds) != 0) return;
+            var data = Protocol.ActionPacket(action, to);
             Send(data);
             Send(data);
         }
@@ -356,6 +388,8 @@ namespace RDR2Coop.Net
                         _seenHits.Clear();
                         _seenOrder.Clear();
                         _assembler.Clear();
+                        _rel = new ReliableHits(MyId);
+                        _reliablePeers.Clear();
                         State = LinkState.Connected;
                         _connectedMs = nowMs;
                         _statsAtMs = -1; _longestQuietMs = 0; DropDetail = null;
@@ -369,7 +403,12 @@ namespace RDR2Coop.Net
                     Disconnected?.Invoke("refused: " + p.Reason);
                     return;
                 case PacketType.Roster:
-                    foreach (var gone in Roster.Where(o => !p.Roster.Exists(n => n.Id == o.Id))) _assembler.Forget(gone.Id);
+                    foreach (var gone in Roster.Where(o => !p.Roster.Exists(n => n.Id == o.Id)))
+                    {
+                        _assembler.Forget(gone.Id);
+                        if (_rel != null) _rel.DropPeer(gone.Id);
+                        _reliablePeers.Remove(gone.Id);
+                    }
                     bool changed = RosterDiffers(Roster, p.Roster);
                     Roster = p.Roster;
                     var host = p.Roster.Find(e => e.Role == PlayerRole.Host);
@@ -379,7 +418,21 @@ namespace RDR2Coop.Net
             }
 
             if (State != LinkState.Connected || p.From == 0 || p.From == MyId) return;
-            if (p.Type == PacketType.State) StateReceived?.Invoke(p.From, p.State, p.Extras, nowMs);
+            if (p.Type == PacketType.State)
+            {
+                if (p.Extras != null && _rel != null)
+                {
+                    if (p.Extras.ReliableCapable) _reliablePeers.Add(p.From);
+                    // Before the state itself, and deduplicated like the old hit/action packets, so a
+                    // partner that mixed the two paths never plays anything twice.
+                    _relHits.Clear();
+                    _relActions.Clear();
+                    _rel.Receive(p.From, p.Extras, _relHits, _relActions);
+                    foreach (var h in _relHits) if (FirstTime(p.From, h.Seq)) HitReceived?.Invoke(p.From, h);
+                    foreach (var a in _relActions) if (FirstTime(p.From, a.Seq)) ActionReceived?.Invoke(p.From, a);
+                }
+                StateReceived?.Invoke(p.From, p.State, p.Extras, nowMs);
+            }
             else if (p.Type == PacketType.World && _assembler.Add(p.From, p.World, out var whole)) WorldReceived?.Invoke(p.From, whole, nowMs);
             else if (p.Type == PacketType.Hit && FirstTime(p.From, p.Hit.Seq)) HitReceived?.Invoke(p.From, p.Hit);
             else if (p.Type == PacketType.Party) PartyReceived?.Invoke(p.From, p.Party);
@@ -413,6 +466,8 @@ namespace RDR2Coop.Net
             HostId = 0;
             Roster = new List<RosterEntry>();
             _assembler.Clear();
+            _rel = null;
+            _reliablePeers.Clear();
             Disconnected?.Invoke(reason);
         }
 

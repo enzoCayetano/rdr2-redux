@@ -347,7 +347,39 @@ namespace RDR2DN
 			return !old.IsAlive;
 		}
 
-
+		/// <summary>
+		/// Diagnostic for reports that enRage still warns "1 other copy" for a few seconds after a reload: waits above
+		/// give up after 3 s, so a context that dies later (or never) never says so. Polls the same weak reference on a
+		/// background thread, every 250 ms for up to 12 s, touching nothing but the reference, GC and the log, and
+		/// writes one line saying whether it went and when. <paramref name="unloadTickMs"/> is Environment.TickCount64
+		/// taken before the unload, so the time is measured from there.
+		/// </summary>
+		public static void WatchCollected(WeakReference old, long unloadTickMs)
+		{
+			const int StepMs = 250, TimeoutMs = 12000;
+			// Diagnostic only: a full GC four times a second while it lasts, and it never collects while a script is alive.
+			new Thread(() =>
+			{
+				while (true)
+				{
+					GC.Collect();
+					GC.WaitForPendingFinalizers();
+					long elapsed = Environment.TickCount64 - unloadTickMs;
+					if (!old.IsAlive)
+					{
+						Log.Message(Log.Level.Info, "old script context gone from memory after " + elapsed + " ms");
+						return;
+					}
+					if (elapsed >= TimeoutMs)
+					{
+						Log.Message(Log.Level.Warning, "old script context still alive after " + TimeoutMs + " ms");
+						return;
+					}
+					Thread.Sleep(StepMs);
+				}
+			})
+			{ IsBackground = true, Name = "script-collected-watch" }.Start();
+		}
 
 		/// <summary>
 		/// Creates a new script domain.

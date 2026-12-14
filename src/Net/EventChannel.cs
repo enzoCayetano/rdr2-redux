@@ -79,7 +79,7 @@ namespace RDR2Coop.Net
                 var p = _out[i];
                 if (p.Sent && now - p.SentMs < ResendMs) continue;
                 int bytes = p.Payload.Length + overhead;
-                if (due.Count >= maxItems || (used > 0 && used + bytes > maxBytes)) break;
+                if (due.Count >= maxItems || used + bytes > maxBytes) break;   // never over the budget: the relay drops a State packet over 1400 bytes
                 p.Sent = true;
                 p.SentMs = now;
                 _out[i] = p;

@@ -29,13 +29,13 @@ namespace RDR2Coop.Net
         public readonly List<AckEntry> Acks = new List<AckEntry>();
         public readonly List<PartBlob> Parts = new List<PartBlob>();
         public readonly List<EventBlob> Events = new List<EventBlob>();
-        public bool ReliableCapable;   // the sender understands block type 5 (an empty block is the marker); STUB: the codec does not carry it yet
+        public bool ReliableCapable;   // the sender understands block type 5: an empty reliable block says so
         public readonly List<ReliableBlob> Reliable = new List<ReliableBlob>();   // hits and handoffs on the acked channel (ReliableHits)
         public readonly List<VehicleLook> VehicleLooks = new List<VehicleLook>();
         public readonly List<VehicleDamage> VehicleDamages = new List<VehicleDamage>();
 
         public int Count { get { return Parts.Count + Events.Count + Reliable.Count + VehicleLooks.Count + VehicleDamages.Count; } }
-        public void Clear() { Acks.Clear(); Parts.Clear(); Events.Clear(); Reliable.Clear(); VehicleLooks.Clear(); VehicleDamages.Clear(); }
+        public void Clear() { Acks.Clear(); Parts.Clear(); Events.Clear(); ReliableCapable = false; Reliable.Clear(); VehicleLooks.Clear(); VehicleDamages.Clear(); }
 
         public bool TryPart(ushort entity, PartKind kind, out byte[] body)
         {
@@ -154,7 +154,7 @@ namespace RDR2Coop.Net
 
         public static byte[] ReliableBlock(StateExtras x)
         {
-            if (x.Reliable.Count == 0) return null;
+            if (x.Reliable.Count == 0 && !x.ReliableCapable) return null;
             int count = x.Reliable.Count < MaxReliableBlobs ? x.Reliable.Count : MaxReliableBlobs;
             using (var ms = new MemoryStream(2 + ReliableBlob.HeadSize * count))
             using (var w = new BinaryWriter(ms))
@@ -270,8 +270,10 @@ namespace RDR2Coop.Net
         }
 
         // A count that promises more than the body holds keeps only the blobs that are all there.
+        // Any type-5 block marks the sender capable, even a malformed one.
         static void ReadReliable(byte[] body, StateExtras x)
         {
+            x.ReliableCapable = true;
             if (body.Length < 2) return;
             int count = body[0] | (body[1] << 8);
             if (count > MaxReliableBlobs) count = MaxReliableBlobs;
