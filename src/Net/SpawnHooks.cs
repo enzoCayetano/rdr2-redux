@@ -15,8 +15,10 @@ namespace RDR2Coop.Net
         public ulong ResultPtr, CallerRva;
         public float X, Y, Z;
         public uint Kind, Model;
-        public uint Flags;   // bit 0: the loader refused this spawn (the probe's block)
+        public uint Flags;   // bit 0: the loader refused this spawn; bits 8 to 11: the box that refused it (0 the dev probe, 1 to 8 Bubbles)
         public ulong TimeMs;
+
+        public int Slot => (int)((Flags >> 8) & 15);
     }
 
     public static class SpawnPaths
@@ -88,7 +90,7 @@ namespace RDR2Coop.Net
         }
 
         // Removes and returns up to max oldest entries. The totals are for the whole run and are not drained.
-        public string Json(int max, ulong dropped, string blockJson = null)
+        public string Json(int max, ulong dropped, string blockJson = null, string boxesJson = null)
         {
             lock (_gate)
             {
@@ -105,6 +107,7 @@ namespace RDR2Coop.Net
                 }
                 sb.Append('}');
                 if (blockJson != null) sb.Append(",\"block\":").Append(blockJson);
+                if (boxesJson != null) sb.Append(",\"boxes\":").Append(boxesJson);
                 sb.Append(",\"events\":[");
                 for (int i = 0; i < take; i++)
                 {
@@ -122,7 +125,11 @@ namespace RDR2Coop.Net
                         sb.Append(",\"pos\":null,\"distance\":null");
                     sb.Append(",\"ptr\":\"0x").Append(r.ResultPtr.ToString("X", CultureInfo.InvariantCulture))
                       .Append("\",\"ageMs\":").Append(e.AgeMs.ToString(CultureInfo.InvariantCulture));
-                    if ((r.Flags & 1) != 0) sb.Append(",\"blocked\":true");
+                    if ((r.Flags & 1) != 0)
+                    {
+                        sb.Append(",\"blocked\":true");
+                        if (r.Slot != 0) sb.Append(",\"slot\":").Append(r.Slot.ToString(CultureInfo.InvariantCulture));
+                    }
                     sb.Append('}');
                 }
                 _entries.RemoveRange(0, take);

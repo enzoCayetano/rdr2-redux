@@ -72,6 +72,11 @@ static class SpawnHooksTests
         int blockedAt = json.IndexOf("\"blocked\":true", StringComparison.Ordinal);
         check(blockedAt > 0 && json.IndexOf("\"blocked\":true", blockedAt + 1, StringComparison.Ordinal) < 0, "only the flagged event prints blocked");
         check(json.IndexOf("\"blocked\"", StringComparison.Ordinal) > json.IndexOf("\"ageMs\"", StringComparison.Ordinal), "blocked comes after the event's other fields, so the first event has none");
+        check(new SpawnRecord { Flags = 1 | (3u << 8) }.Slot == 3 && new SpawnRecord { Flags = 1 }.Slot == 0 && new SpawnRecord { Flags = 1 | (15u << 8) | (7u << 12) }.Slot == 15, "the refusing slot is flags bits 8 to 11");
+        log.Clear();
+        log.Add(new[] { new SpawnRecord { CallerRva = 0xC42166, X = 5f, Flags = 1 | (3u << 8), TimeMs = 10000 }, new SpawnRecord { CallerRva = 0xC42166, X = 6f, Flags = 1, TimeMs = 10000 } }, 10100, 0f, 0f, 0f);
+        json = log.Json(5, 0);
+        check(json.Contains("\"blocked\":true,\"slot\":3") && json.Contains("\"blocked\":true}"), "a refused event names its box slot; slot 0 (the dev probe) prints none");
 
         // the request: radius 0..400, secs 1..1800 (default 300), mask 0..31 (default 14)
         check(SpawnBlockArgs.Clamp(150f, null, null).Radius == 150f && SpawnBlockArgs.Clamp(150f, null, null).Secs == 300 && SpawnBlockArgs.Clamp(150f, null, null).Mask == 14, "defaults: 300 s and the mask without in_car");

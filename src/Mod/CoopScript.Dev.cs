@@ -498,6 +498,11 @@ namespace RDR2Coop.Mod
                  .Key("saveGuard").Obj().Key("locked").Bool(_hostWorld?.InHostStory == true).Key("hostWorldState").Str(_hostWorld?.StateName ?? "Off").End()
                  .End();
             }
+            // Live, not from SampleWatchdog's fields: that sampler only runs with [Testing] Watchdog=Yes.
+            int advertised = _mirror.AdvertisedCount + _bubbleMirrors.Values.Sum(m => m.AdvertisedCount);
+            int shown = _mirror.Count + _bubbleMirrors.Values.Sum(m => m.Count);
+            int hiddenNow = _mirror.HiddenCount + _bubbleMirrors.Values.Sum(m => m.HiddenCount) + _doubles.Hidden.Count();
+            j.Key("advertised").Num(advertised).Key("shown").Num(shown).Key("missing").Num(NpcCoverage.Missing(advertised, shown, hiddenNow));
             j.Key("violations").Arr();
             if (_watch != null)
                 foreach (var v in _watch.Recent)

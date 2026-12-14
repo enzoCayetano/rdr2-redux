@@ -15,6 +15,10 @@ namespace RDR2Coop.Mod
         public static void Pump() { }
         public static string Query(int max) => DamageEvents.Off();
         public static string SetBlock(float x, float y, float z, float radius, int? secs, int? mask) => DamageEvents.Off();
+        public static bool BoxesLive => false;
+        public static void SetBox(int slot, byte player, float x, float y, float z, float radius, int mask, int secs) { }
+        public static void ClearBox(int slot) { }
+        public static void ClearBoxes() { }
 #else
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         unsafe delegate int EventsFn(SpawnRecord* outRecords, int max);
@@ -25,6 +29,16 @@ namespace RDR2Coop.Mod
         delegate int BlockFn(float x, float y, float z, float radius, uint mask, int secs);
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         delegate ulong BlockedFn();
+
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        delegate int BoxFn(int slot, float x, float y, float z, float radius, uint mask, int secs);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        delegate ulong BoxRefusedFn(int slot);
+
+        static BoxFn _setBox;           // null when the loader is older than Bubbles' boxes
+        static BoxRefusedFn _boxRefused;
+        static readonly object _boxLock = new object();
+        static readonly System.Collections.Generic.Dictionary<int, (byte player, float radius)> _boxes = new System.Collections.Generic.Dictionary<int, (byte, float)>();   // slot to who it follows; the bridge thread reads it
 
         static EventsFn _events;
         static DroppedFn _dropped;
@@ -58,7 +72,9 @@ namespace RDR2Coop.Mod
                 if (n == 0) return;
                 var drained = new SpawnRecord[n];
                 Array.Copy(_records, drained, n);
-                var me = Peds.Position(PLAYER.PLAYER_PED_ID());
+                RDR2.Math.Vector3 me;
+                try { me = Peds.Position(PLAYER.PLAYER_PED_ID()); }
+                catch (Exception e) { CoopScript.Log("spawn hook: player position: " + e.Message); me = new RDR2.Math.Vector3(0f, 0f, 0f); }   // early in a session: not a dead hook
                 Log.Add(drained, (ulong)Environment.TickCount64, me.X, me.Y, me.Z);
             }
             catch (Exception e)
@@ -77,7 +93,56 @@ namespace RDR2Coop.Mod
         public static string Query(int max)
         {
             if (!_live) return DamageEvents.Off();
-            return Log.Json(Math.Max(1, Math.Min(max, 256)), Dropped, BlockJson());
+            return Log.Json(Math.Max(1, Math.Min(max, 256)), Dropped, BlockJson(), BoxesJson());
+        }
+
+        /// <summary>The loader hook is live and has Bubbles' boxes (a loader from before them has none: Bubbles keeps the whole-map rule).</summary>
+        public static bool BoxesLive => _live && _setBox != null;
+
+        /// <summary>Bubbles: refuse the population's spawns round a partner for <paramref name="secs"/> seconds (refreshed by the caller, so a stalled mod lets it lapse).</summary>
+        public static void SetBox(int slot, byte player, float x, float y, float z, float radius, int mask, int secs)
+        {
+            if (!BoxesLive) return;
+            try
+            {
+                if (_setBox(slot, x, y, z, radius, (uint)mask, secs) != 0) return;
+                lock (_boxLock) _boxes[slot] = (player, radius);
+            }
+            catch (Exception e) { CoopScript.Log("spawn hook: box: " + e.Message); }
+        }
+
+        public static void ClearBox(int slot)
+        {
+            if (slot < 1) return;   // slot 0 is the dev probe's; Bubbles only uses 1..8
+            lock (_boxLock) _boxes.Remove(slot);
+            if (_setBox == null) return;
+            try { _setBox(slot, 0f, 0f, 0f, 0f, 0u, 0); }
+            catch (Exception e) { CoopScript.Log("spawn hook: box: " + e.Message); }
+        }
+
+        public static void ClearBoxes()
+        {
+            int[] slots;
+            lock (_boxLock) { slots = new int[_boxes.Count]; _boxes.Keys.CopyTo(slots, 0); }
+            foreach (int s in slots) ClearBox(s);
+        }
+
+        static string BoxesJson()
+        {
+            var boxes = new System.Collections.Generic.List<(int slot, byte player, float radius)>();
+            lock (_boxLock)
+                foreach (var kv in _boxes) boxes.Add((kv.Key, kv.Value.player, kv.Value.radius));
+            var sb = new System.Text.StringBuilder("[");
+            bool first = true;
+            foreach (var b in boxes)
+            {
+                if (!first) sb.Append(',');
+                first = false;
+                sb.Append("{\"slot\":").Append(b.slot).Append(",\"player\":").Append(b.player)
+                  .Append(",\"radius\":").Append(b.radius.ToString("0", System.Globalization.CultureInfo.InvariantCulture))
+                  .Append(",\"refused\":").Append(_boxRefused != null ? _boxRefused(b.slot) : 0UL).Append('}');   // native call: outside the lock
+            }
+            return sb.Append(']').ToString();
         }
 
         static string BlockJson()
@@ -117,6 +182,12 @@ namespace RDR2Coop.Mod
                     {
                         _setBlock = Marshal.GetDelegateForFunctionPointer<BlockFn>(block);
                         _blocked = Marshal.GetDelegateForFunctionPointer<BlockedFn>(blocked);
+                    }
+                    if (NativeLibrary.TryGetExport(lib, "RDR2Coop_spawnBox", out IntPtr box)
+                        && NativeLibrary.TryGetExport(lib, "RDR2Coop_spawnBoxRefused", out IntPtr boxRefused))
+                    {
+                        _setBox = Marshal.GetDelegateForFunctionPointer<BoxFn>(box);
+                        _boxRefused = Marshal.GetDelegateForFunctionPointer<BoxRefusedFn>(boxRefused);
                     }
                     _loaded = true;
                     return true;
