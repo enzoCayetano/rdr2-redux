@@ -29,6 +29,7 @@ namespace RDR2Coop.Net
         public readonly List<AckEntry> Acks = new List<AckEntry>();
         public readonly List<PartBlob> Parts = new List<PartBlob>();
         public readonly List<EventBlob> Events = new List<EventBlob>();
+        public readonly List<ReliableBlob> Reliable = new List<ReliableBlob>();   // hits and handoffs on the acked channel (ReliableHits)
         public readonly List<VehicleLook> VehicleLooks = new List<VehicleLook>();
         public readonly List<VehicleDamage> VehicleDamages = new List<VehicleDamage>();
 
@@ -47,7 +48,7 @@ namespace RDR2Coop.Net
     public static class StateExtrasCodec
     {
         public const byte Marker = 0x53;     // 'S'
-        public const byte TypeParts = 1, TypeEvents = 2, TypeVehicleLooks = 3, TypeVehicleDamage = 4;
+        public const byte TypeParts = 1, TypeEvents = 2, TypeVehicleLooks = 3, TypeVehicleDamage = 4, TypeReliable = 5;
         public const int BlockHead = 4;      // marker, type, length
         public const int MaxBlockBytes = 1200;
         public const int MaxVehicleLooks = 16;

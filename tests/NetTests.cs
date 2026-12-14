@@ -43,6 +43,9 @@ static partial class NetTests
         Run("punch cue: one punch per move start, 250 ms apart, stale after 1 s", () => PunchCueTests.Run(Check));
         Run("interpolation: a sender that restarts its count is taken back", () => InterpolatorRestartTests.Run(Check));
         Run("handover pool: copies wait 5 s for the new owner's same people", () => HandoverPoolTests.Run(Check));
+        Run("desync score: four parts of 25 over a rolling minute", () => DesyncScoreTests.Run(Check));
+        Run("migration: grant, taken, lost taken, return, late taken, quiet holder", () => MigrationTests.Run(Check));
+        Run("reliable hits: acked, resent, once, in order, no protocol bump", () => ReliableHitsTests.Run(Check));
         Run("copy aim: a gun and a named player aim, shooting or not", () => CopyAimTests.Run(Check));
         Run("NPC gait: speed bands, and a fleeing person runs once it moves", () => NpcGaitTests.Run(Check));
         Run("leftovers: an old copy's ped is deleted only while it's still ours", () => LeftoversTests.Run(Check));
