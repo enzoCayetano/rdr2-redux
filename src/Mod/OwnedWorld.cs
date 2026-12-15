@@ -116,6 +116,8 @@ namespace RDR2Coop.Mod
                 if (PED._GET_VEHICLE_DRAFT_HORSE_IS_ATTACHED_TO(h) != 0) continue;
                 // A card table's players stay in our game (each game seats its own; copies would sit on theirs), unless they fight.
                 if (TableGames.CardPlayer(h) && !PED.IS_PED_IN_COMBAT(h, 0)) continue;
+                // Ambient birds and fish are not copied for guests unless a mission knows them: they filled the entity cap and spawn budget (upstream 0.9.3-beta.5).
+                if ((ENTITY._GET_IS_BIRD(h) || PED._IS_META_PED_FISH(h)) && !MissionRoles.Known(h)) continue;
                 bool dead = ENTITY.IS_ENTITY_DEAD(h);
                 bool ragdoll = !dead && PED.IS_PED_RAGDOLL(h);
                 if (_sentPosture.TryGetValue(h, out var before) && (before.dead != dead || before.ragdoll != ragdoll))

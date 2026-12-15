@@ -4,6 +4,7 @@ Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
 ## Unreleased
+- Guests no longer get copies of ambient birds and fish unless a mission knows them, leaving more room for mission NPCs (from BigCheese's 0.9.3-beta.5). No protocol change.
 - Spawning copies, partners and bodyguards no longer crashes from releasing the ped model before the game finishes setting the ped up (from BigCheese's 0.9.3-beta.4: hold the model loaded until setup). No protocol change.
 
 ## 0.10.0-beta.22 (beta, 14 Dec 2026) - protocol 14
