@@ -508,7 +508,15 @@ namespace RDR2Coop.Mod
                     _guard = SaveGuard.Begin(profile, Root, DateTime.UtcNow.ToString("yyyyMMdd-HHmmss"));
                     CoopScript.Log($"host world: saves in {profile} backed up to {_guard.Backup}; own story kept in {OwnFile}");
                 }
-                catch (Exception e) { CoopScript.LogError("host world: backup failed (" + e.Message + "): not joining"); _pending = null; _g = G.Off; On = false; return; }
+                catch (Exception e)
+                {
+                    CoopScript.LogError("host world: backup failed (" + e.Message + "): not joining");
+                    // OneDrive online-only saves fail with 0x80070185 while OneDrive isn't running (upstream 0.9.1-beta.30).
+                    CoopScript.Say(SaveGuard.CloudOnly(e.HResult, e.Message)
+                        ? "Co-op: your saves are in OneDrive and OneDrive isn't running, so they can't be backed up. Start OneDrive, then join again (you stay in your own story until then)"
+                        : "Co-op: your saves couldn't be backed up, so you stay in your own story (details in scripts\\RDR2Coop.log)");
+                    _pending = null; _g = G.Off; On = false; return;
+                }
             }
             CoopScript.Say(_pendingOwn ? "Co-op: back to your own story..." : $"Co-op: joining {link?.NameOf(_host)}'s story...");
             CAM.DO_SCREEN_FADE_OUT(500);

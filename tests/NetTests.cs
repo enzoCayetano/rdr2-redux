@@ -198,6 +198,8 @@ static partial class NetTests
         Run("room list: a refusal shows as its sentence, other replies as they came", ListRefusalText);
         Run("room list: ListServer= that isn't a web address falls back to the default, off turns it off", ListServerSetting);
         Run("authority: why a guest runs its own area is named for the log", AuthorityWhyOwn);
+        Run("authority: the host stays our area owner through its cutscene and a one-tick jump", () => AuthorityOwnerHoldTests.Run(Check));
+        Run("cloud saves: OneDrive online-only backup failures are named, other failures are not", () => SaveGuardCloudTests.Run(Check));
         Run("beta logs: install ids the log store accepts, and new ones that are", LogsInstallIds);
         Run("party down: the game's death only once every partner is down", PartyDownAll);
         Run("copies: a model the game refused is tried again after the wait, logged once a minute", RetryBookWaits);

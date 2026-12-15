@@ -60,14 +60,19 @@ namespace RDR2Coop.Mod
         {
             if (!Gate.Open || !STREAMING.IS_MODEL_A_PED(model)) return 0;
             if (!(blocking ? Load(model) : TryLoad(model))) return 0;
+            // Released after setup: freed first, the outfit step could use model data the game had let go (upstream 0.9.3-beta.4 spawn crash logs).
             int ped = PED.CREATE_PED(model, at, heading, false, false, false, false);
-            STREAMING.SET_MODEL_AS_NO_LONGER_NEEDED(model);
-            if (ped == 0) return 0;
+            if (ped == 0)
+            {
+                STREAMING.SET_MODEL_AS_NO_LONGER_NEEDED(model);
+                return 0;
+            }
             PED._SET_RANDOM_OUTFIT_VARIATION(ped, true);   // script peds are invisible without an outfit
             ENTITY.SET_ENTITY_AS_MISSION_ENTITY(ped, true, true);
             ENTITY.SET_ENTITY_LOAD_COLLISION_FLAG(ped, true);
             PED.SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(ped, true);
             PED.SET_PED_KEEP_TASK(ped, true);
+            STREAMING.SET_MODEL_AS_NO_LONGER_NEEDED(model);
             Ours.Add(ped);
             StandInRegistry.Spawned(ped);   // a handle an earlier copy left is this copy's own now
             if (Ours.Count > 4096) Ours.RemoveWhere(h => !Exists(h));   // handles of peds gone some other way

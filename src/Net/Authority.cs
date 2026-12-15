@@ -57,5 +57,26 @@ namespace RDR2Coop.Net
             if (h.Following != 0 && h.Following != host) return $"the host shows player {h.Following}'s area, whose game isn't usable";
             return "unknown";
         }
+
+        /// <summary>Holds the host as our area owner while the host is in a cutscene or a fade, and otherwise until a
+        /// change away from the host has stood for SettleMs (upstream 0.9.3-beta.1; 11 Dec flip-flop cleared and
+        /// respawned ~40 copies five times a minute).</summary>
+        public sealed class OwnerHold
+        {
+            public const long SettleMs = 3000;
+            long _awaySinceMs = -1;
+
+            public byte Decide(byte picked, byte current, byte host, bool hostInCutscene, long nowMs)
+            {
+                if (current == 0 || current != host || picked == host) { _awaySinceMs = -1; return picked; }
+                if (hostInCutscene) { _awaySinceMs = -1; return current; }
+                if (_awaySinceMs < 0) _awaySinceMs = nowMs;
+                if (nowMs - _awaySinceMs < SettleMs) return current;
+                _awaySinceMs = -1;
+                return picked;
+            }
+
+            public bool Holding => _awaySinceMs >= 0;
+        }
     }
 }
