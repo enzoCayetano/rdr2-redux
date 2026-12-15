@@ -4,6 +4,7 @@ Servers and players must run the same protocol version; when it changes, update
 the server's relay.py together with the mod.
 
 ## Unreleased
+- Spawning copies, partners and bodyguards no longer crashes from releasing the ped model before the game finishes setting the ped up (from BigCheese's 0.9.3-beta.4: hold the model loaded until setup). No protocol change.
 
 ## 0.10.0-beta.22 (beta, 14 Dec 2026) - protocol 14
 - New testing switch `[Testing] HookBubbles=Yes` (off by default): when a partner who outranks you is within 200 m, your game's own crowd is refused only inside a box round that partner through the loader's spawn hook, instead of turning the whole map's crowd to zero. Falls back to the old rule when the hook is not live. The dev bridge's `/watchdog` also reports how many partner NPCs are missing. No protocol change.
