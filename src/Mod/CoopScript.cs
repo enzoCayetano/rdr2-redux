@@ -96,6 +96,8 @@ namespace RDR2Coop.Mod
         readonly DoublesSync _doubles = new DoublesSync();
         readonly BubbleCrowd _crowd = new BubbleCrowd();
         byte _owner;                 // whose game runs our area (our own id when ours)
+        readonly Authority.OwnerHold _ownerHold = new Authority.OwnerHold();   // holds the host as our area owner (upstream 0.9.3-beta.1)
+        long _ownerHoldLogMs;
         string _status = "";
         uint _appearAs;
         string _appearAsName = "";   // the AppearAs text as read, so the menu can name the character
@@ -1255,6 +1257,15 @@ namespace RDR2Coop.Mod
             // A guest already following the scene keeps its cast when the mission moves the host.
             bool followTransition = canFollow && _party.FollowsTransition(hostState.Value, myPos, now);
             byte owner = followTransition ? _link.HostId : Authority.Pick(myId, myPos, _link.HostId, others, _owner == 0 ? myId : _owner);
+            bool hostHidden = _remotes.TryGetValue(_link.HostId, out var hh) && hh.HasLast
+                && (hh.Last.Flags & (StateFlags.InCutscene | StateFlags.ScreenFaded)) != 0 && now - hh.HeardMs < Authority.CutsceneAwayMs;
+            byte picked = owner;
+            owner = _ownerHold.Decide(owner, _owner, _link.HostId, hostHidden, now);
+            if (owner != picked && now - _ownerHoldLogMs > 10000)
+            {
+                _ownerHoldLogMs = now;
+                Log($"area owner: kept {_link.NameOf(_link.HostId)}'s ({(hostHidden ? "the host is in a cutscene or a fade" : "waiting " + Authority.OwnerHold.SettleMs / 1000 + " s to be sure")}; {Authority.WhyOwn(myPos, _link.HostId, others, _owner == 0 ? myId : _owner)})");
+            }
             if (Activities.Busy && !Tables.Seated) owner = myId;   // in a mini-game or activity our own game runs our area (a mod table keeps the shared world)
 
             // Bubbles: our own world always runs; linked players' worlds show next to it. The old area owner stays only
