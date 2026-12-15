@@ -28,6 +28,11 @@ namespace RDR2Coop.Net
                 default: return "Co-op: your saves weren't found, so the host's story stays off to keep them safe. Set SaveFolder in RDR2Coop.ini. You still play together.";
             }
         }
+        /// <summary>Whether a backup failure is a OneDrive online-only save (upstream 0.9.1-beta.30): ERROR_CLOUD_FILE_PROVIDER_NOT_RUNNING
+        /// (0x80070185) or a message naming a cloud file.</summary>
+        public static bool CloudOnly(int hresult, string message) =>
+            hresult == unchecked((int)0x80070185) || (message != null && message.IndexOf("cloud file", StringComparison.OrdinalIgnoreCase) >= 0);
+
         /// <summary>The profile the running game writes to, in Documents\Rockstar Games\Red Dead Redemption 2\Profiles:
         /// the newest save written since the game started, else the newest at all. A player who hasn't saved yet has
         /// nothing to lose: their one profile folder is guarded empty (every save the host's world writes there is moved
