@@ -1,0 +1,8 @@
+﻿P3-inv step 2 native blocks, 2026-12-16T18:05:21.9696009-08:00, guest id 1 of FakeOwner host id 2 in Valentine, Bubbles=No, CopyAiProbe=Yes
+bits: 1 BLOCKING_OF_NON_TEMPORARY_EVENTS, 2 KEEP_TASK, 4 COMBAT_MOVEMENT 0, 8 COMBAT_ATTRIBUTES 46+5, 16 SEEING/HEARING 0
+block=0 before=7272 after=17470 delta=10198 perMin=30594 worst=
+block=1 before=19144 after=29377 delta=10233 perMin=30699 worst=
+block=3 before=30962 after=41098 delta=10136 perMin=30408 worst=
+block=7 before=42493 after=52656 delta=10163 perMin=30489 worst=
+block=15 before=54064 after=64119 delta=10055 perMin=30165 worst=
+block=31 before=65497 after=75551 delta=10054 perMin=30162 worst=

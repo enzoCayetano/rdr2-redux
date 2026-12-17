@@ -1,0 +1,9 @@
+﻿sample start 2026-12-16T17:46:22.0924444-08:00 guest id 2 of FakeOwner host id 1 in Valentine, Bubbles=No, CopyAiProbe=Yes
+t=0 copyai={"n":7,"fights":6650,"worst":[{"id":5,"fights":1205,"perMin":5833.9},{"id":6,"fights":1205,"perMin":5833.9},{"id":7,"fights":1205,"perMin":5833.9},{"id":3,"fights":1205,"perMin":5813.8},{"id":1,"fights":1125,"perMin":5427.8}]}
+t=10 copyai={"n":7,"fights":11931,"worst":[{"id":5,"fights":2151,"perMin":5757.2},{"id":6,"fights":2150,"perMin":5754.6},{"id":7,"fights":2150,"perMin":5754.6},{"id":3,"fights":1789,"perMin":4779.2},{"id":2,"fights":1556,"perMin":4156.7}]}
+t=20 copyai={"n":7,"fights":17132,"worst":[{"id":5,"fights":3094,"perMin":5720.8},{"id":6,"fights":3093,"perMin":5719.0},{"id":7,"fights":3093,"perMin":5719.0},{"id":2,"fights":2497,"perMin":4610.8},{"id":4,"fights":1887,"perMin":3484.4}]}
+t=30 copyai={"n":7,"fights":22420,"worst":[{"id":5,"fights":4028,"perMin":5689.7},{"id":6,"fights":4027,"perMin":5688.3},{"id":7,"fights":4027,"perMin":5688.3},{"id":2,"fights":3030,"perMin":4275.6},{"id":3,"fights":2658,"perMin":3750.7}]}
+t=40 copyai={"n":7,"fights":27427,"worst":[{"id":5,"fights":4960,"perMin":5667.5},{"id":6,"fights":4959,"perMin":5666.3},{"id":7,"fights":4959,"perMin":5666.3},{"id":3,"fights":3546,"perMin":4048.5},{"id":1,"fights":3528,"perMin":4027.9}]}
+t=50 copyai={"n":7,"fights":32784,"worst":[{"id":5,"fights":5900,"perMin":5660.7},{"id":6,"fights":5899,"perMin":5659.8},{"id":7,"fights":5899,"perMin":5659.8},{"id":1,"fights":4091,"perMin":3922.4},{"id":3,"fights":3814,"perMin":3656.8}]}
+t=60 copyai={"n":7,"fights":37729,"worst":[{"id":5,"fights":6846,"perMin":5660.2},{"id":6,"fights":6845,"perMin":5659.4},{"id":7,"fights":6845,"perMin":5659.4},{"id":2,"fights":4661,"perMin":3851.4},{"id":4,"fights":4330,"perMin":3577.9}]}
+done
