@@ -86,5 +86,36 @@ static class SpawnHooksTests
         check(SpawnBlockArgs.Clamp(float.NaN, 5, 31).Radius == 0f, "a NaN radius is off");
         check(SpawnBlockArgs.Json(false, 0f, 0, 0, 0) == "{\"on\":false,\"radius\":0,\"mask\":0,\"secs\":0,\"refused\":0}"
               && SpawnBlockArgs.Json(true, 150f, 14, 300, 7) == "{\"on\":true,\"radius\":150,\"mask\":14,\"secs\":300,\"refused\":7}", "the block state prints on, radius, mask, secs and the refused count");
+
+        // P1-a: the caller breakdown: per return address, with count and path, top 20, totals kept across drains
+        var byCaller = new SpawnLog();
+        check(byCaller.Json(5, 0).Contains("\"callers\":[]"), "an empty log prints an empty caller breakdown");
+        byCaller.Add(new[] { Rec(0xC42166), Rec(0x123456), Rec(0xC42166), Rec(0x1DAE04A) }, 10100, 0f, 0f, 0f);
+        string cjson = byCaller.Json(5, 0);
+        check(cjson.Contains("\"callers\":[{\"rva\":\"0xC42166\",\"path\":\"ambient\",\"count\":2}"),
+            "the caller breakdown names the busiest return address first, with its path and count");
+        check(cjson.Contains("{\"rva\":\"0x123456\",\"path\":\"other\",\"count\":1}") && cjson.Contains("{\"rva\":\"0x1DAE04A\",\"path\":\"scenario\",\"count\":1}"),
+            "every caller address is listed; equal counts come in address order");
+        check(cjson.IndexOf("0x123456", StringComparison.Ordinal) < cjson.IndexOf("0x1DAE04A", StringComparison.Ordinal),
+            "callers with the same count are ordered by address");
+        byCaller.Add(new[] { Rec(0xC42166) }, 10100, 0f, 0f, 0f);
+        check(byCaller.Json(1, 0).Contains("\"rva\":\"0xC42166\",\"path\":\"ambient\",\"count\":3"),
+            "caller totals keep counting after a drain");
+
+        byCaller.Clear();
+        var burst = new List<SpawnRecord>();
+        for (int i = 0; i < 25; i++)
+            for (int n = 0; n <= i; n++) burst.Add(Rec(0x100000UL + (ulong)i));
+        byCaller.Add(burst, 10100, 0f, 0f, 0f);
+        string top = byCaller.Json(1, 0);
+        int start = top.IndexOf("\"callers\":[", StringComparison.Ordinal);
+        int end = start < 0 ? -1 : top.IndexOf(']', start);
+        string breakdown = start < 0 || end < 0 ? "" : top.Substring(start, end - start + 1);
+        int listed = breakdown.Split(new[] { "{\"rva\":" }, StringSplitOptions.None).Length - 1;
+        check(listed == 20, "the caller breakdown keeps the top 20 return addresses");
+        check(breakdown.Contains("\"rva\":\"0x100018\"") && !breakdown.Contains("\"rva\":\"0x100000\""),
+            "the top 20 are the busiest; the rest are dropped");
+        check(breakdown.IndexOf("0x100018", StringComparison.Ordinal) < breakdown.IndexOf("0x100005", StringComparison.Ordinal),
+            "the top 20 are ordered by count, highest first");
     }
 }
