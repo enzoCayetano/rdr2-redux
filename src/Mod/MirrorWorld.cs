@@ -55,7 +55,7 @@ namespace RDR2Coop.Mod
             public long PendingAt, LastFlinchMs = -1000;
             public bool WasOwnerDead;
             public Vec3 FightTarget;
-            public bool HasFightTarget, Corrected;
+            public bool HasFightTarget, Corrected, SteerCorrected;
             public int AiBlock;   // [Testing] /probe/copyai block bits last applied to this copy
             public readonly ImpactShots Sent = new ImpactShots();
         }
@@ -591,8 +591,9 @@ namespace RDR2Coop.Mod
                     m.HasFightTarget = true;
                     _fights.Set(e.Id, e.Position);
                 }
-                _fights.Observe(e.Id, CoopScript.ToNet(Peds.Position(m.Ped)), now, m.Corrected);
+                _fights.Observe(e.Id, CoopScript.ToNet(Peds.Position(m.Ped)), now, m.Corrected, m.SteerCorrected);
                 m.Corrected = false;
+                m.SteerCorrected = false;
             }
 
             // We roped this copy ourselves: the owner's stand-in of us lassoes the real one.
@@ -677,7 +678,7 @@ namespace RDR2Coop.Mod
             var before = Peds.Position(m.Ped);
             m.LastTaskMs = Peds.Steer(m.Ped, e.Position, e.Velocity, e.Heading,
                 (e.Flags & EntityFlags.Animal) != 0, false, m.LastTaskMs, ref m.Standing, now, (e.Flags & EntityFlags.Fleeing) != 0);
-            if (Peds.Position(m.Ped).DistanceTo(before) > 1f) m.Corrected = true;
+            if (Peds.Position(m.Ped).DistanceTo(before) > 1f) { m.Corrected = true; m.SteerCorrected = true; }
         }
 
         // Busy towns stream dozens of models in at once, often slower than a
