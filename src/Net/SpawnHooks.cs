@@ -89,7 +89,7 @@ namespace RDR2Coop.Net
 
         public void Clear()
         {
-            lock (_gate) _entries.Clear();
+            lock (_gate) { _entries.Clear(); _counts.Clear(); _callers.Clear(); }
         }
 
         // Removes and returns up to max oldest entries. The totals are for the whole run and are not drained.

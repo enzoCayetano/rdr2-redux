@@ -117,6 +117,7 @@ namespace RDR2Coop.Mod
         readonly SpawnBudget _spawns = new SpawnBudget();   // new copies a frame: a busy town all at once
         const int KillWaitMs = 3000;  // a copy we killed stays down this long for the owner's game to catch up
         public static bool HitFeedback = true;   // [Visuals] HitFeedback: hit marker, local enemy flinch and confirmed kill cue
+        public static bool TrainProbe, CopyAiProbe;   // [Testing] TrainProbe, CopyAiProbe: per-second drift log, per-frame fight counter
         readonly HitFeelStats _feel = new HitFeelStats();
         long _feelLogMs;
         readonly HashSet<uint> _missingModels = new HashSet<uint>();   // not in this game's files: never tried again
@@ -571,14 +572,17 @@ namespace RDR2Coop.Mod
             }
 
             // Fight counter: every live copy is sampled, whatever it is doing.
-            if (!m.HasFightTarget || Vec3.Distance(m.FightTarget, e.Position) > 0.01f)
+            if (CopyAiProbe)
             {
-                m.FightTarget = e.Position;
-                m.HasFightTarget = true;
-                _fights.Set(e.Id, e.Position);
+                if (!m.HasFightTarget || Vec3.Distance(m.FightTarget, e.Position) > 0.01f)
+                {
+                    m.FightTarget = e.Position;
+                    m.HasFightTarget = true;
+                    _fights.Set(e.Id, e.Position);
+                }
+                _fights.Observe(e.Id, CoopScript.ToNet(Peds.Position(m.Ped)), now, m.Corrected);
+                m.Corrected = false;
             }
-            _fights.Observe(e.Id, CoopScript.ToNet(Peds.Position(m.Ped)), now, m.Corrected);
-            m.Corrected = false;
 
             // We roped this copy ourselves: the owner's stand-in of us lassoes the real one.
             bool ropedByUs = Sync.Lasso && !guarded && PED.IS_PED_LASSOED(m.Ped) && PED._GET_LASSOER_OF_PED(m.Ped) == PLAYER.PLAYER_PED_ID();
@@ -1014,7 +1018,7 @@ namespace RDR2Coop.Mod
             // Same speed as the owner's, a little more or less to close a gap
             // along the track.
             TrainDrive.Follow(mt.Train, target, t.Speed);
-            if (now - mt.LastDriftMs >= 1000)
+            if (TrainProbe && now - mt.LastDriftMs >= 1000)
             {
                 mt.LastDriftMs = now;
                 var enginePos = Peds.Position(mt.Train);
@@ -1025,12 +1029,22 @@ namespace RDR2Coop.Mod
                 for (int i = mt.Cars.Count - 1; i >= 0; i--)
                     if (Peds.Exists(mt.Cars[i])) { lastCar = mt.Cars[i]; break; }
                 double carGap = double.NaN;
-                if (lastCar != 0)
+                if (lastCar != 0 && t.Cars > 0)
                 {
-                    var carPos = Peds.Position(lastCar);
-                    float len = (carPos - enginePos).Length();
-                    var expected = target - forward * len;
-                    carGap = along ? Math.Abs(Vector3.Dot(carPos - expected, forward)) : carPos.DistanceTo(expected);
+                    float ownerLength = 0f;
+                    for (int i = 0; i < t.Cars; i++)
+                    {
+                        uint model = VEHICLE._GET_TRAIN_MODEL_FROM_TRAIN_CONFIG_BY_CAR_INDEX(t.Config, i);
+                        if (model == 0) continue;
+                        var ext = Carrying.ExtentOf(model);
+                        ownerLength += Math.Max(ext.X, ext.Y);
+                    }
+                    if (ownerLength > 0f)
+                    {
+                        var carPos = Peds.Position(lastCar);
+                        var expected = target - forward * ownerLength;
+                        carGap = along ? Math.Abs(Vector3.Dot(carPos - expected, forward)) : carPos.DistanceTo(expected);
+                    }
                 }
                 _drift.Add(engineGap, carGap);
                 var copyModels = new List<string>();

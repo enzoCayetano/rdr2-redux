@@ -31,6 +31,8 @@ namespace RDR2Coop.Mod
             _devIni = ini.Get("Testing", "DevBridge", "No").Trim().StartsWith("y", StringComparison.OrdinalIgnoreCase);
             _watchIni = ini.Get("Testing", "Watchdog", "No").Trim().StartsWith("y", StringComparison.OrdinalIgnoreCase);
             Echo.On = ini.Get("Testing", "SyncEcho", "No").Trim().StartsWith("y", StringComparison.OrdinalIgnoreCase);
+            MirrorWorld.TrainProbe = ini.Get("Testing", "TrainProbe", "No").Trim().StartsWith("y", StringComparison.OrdinalIgnoreCase);
+            MirrorWorld.CopyAiProbe = ini.Get("Testing", "CopyAiProbe", "No").Trim().StartsWith("y", StringComparison.OrdinalIgnoreCase);
             int port = ini.Get("Testing", "DevBridgePort", DevHttp.DefaultPort);
             _devPort = port >= 1024 && port <= 65535 ? port : DevHttp.DefaultPort;
         }
