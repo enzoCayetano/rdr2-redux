@@ -54,6 +54,8 @@ namespace RDR2Coop.Mod
             public int Pending;
             public long PendingAt, LastFlinchMs = -1000;
             public bool WasOwnerDead;
+            public Vec3 FightTarget;
+            public bool HasFightTarget, Corrected;
             public readonly ImpactShots Sent = new ImpactShots();
         }
 
@@ -94,6 +96,7 @@ namespace RDR2Coop.Mod
 
         const float TrainFixDistance = 40f;
         readonly TrainDrift _drift = new TrainDrift();
+        readonly CopyFights _fights = new CopyFights();
         readonly Dictionary<ushort, MirrorTrain> _trains = new Dictionary<ushort, MirrorTrain>();
         readonly List<int> _oldTrains = new List<int>();   // copies DELETE_MISSION_TRAIN didn't remove at once (one just made): tried again
         bool _trainsOff;
@@ -143,6 +146,7 @@ namespace RDR2Coop.Mod
         public int VehicleCount => _vehicles.Count;
         public int TrainCount => _trains.Count;
         public string TrainDriftJson() => _drift.Json();
+        public string CopyFightsJson(long now) => _fights.Json(now);
         public int HiddenCount => _hidden.Count;
         public int BoundCount => _bound.Count;
 
@@ -566,6 +570,16 @@ namespace RDR2Coop.Mod
                 Remove(e.Id); return;   // died here but not in the owner's game, and won't get up: respawn next tick
             }
 
+            // Fight counter: every live copy is sampled, whatever it is doing.
+            if (!m.HasFightTarget || Vec3.Distance(m.FightTarget, e.Position) > 0.01f)
+            {
+                m.FightTarget = e.Position;
+                m.HasFightTarget = true;
+                _fights.Set(e.Id, e.Position);
+            }
+            _fights.Observe(e.Id, CoopScript.ToNet(Peds.Position(m.Ped)), now, m.Corrected);
+            m.Corrected = false;
+
             // We roped this copy ourselves: the owner's stand-in of us lassoes the real one.
             bool ropedByUs = Sync.Lasso && !guarded && PED.IS_PED_LASSOED(m.Ped) && PED._GET_LASSOER_OF_PED(m.Ped) == PLAYER.PLAYER_PED_ID();
             bool ownerHasOurRope = e.Action == EntityAction.Lassoed && e.Lassoer == _myId;
@@ -645,8 +659,10 @@ namespace RDR2Coop.Mod
             // A riderless horse right next to us: we may be getting on it; held still till we're on (then Take).
             if ((e.Flags & EntityFlags.Animal) != 0 && PED._IS_THIS_MODEL_A_HORSE(m.Model) && PED._IS_MOUNT_SEAT_FREE(m.Ped, -1)
                 && Peds.Position(m.Ped).DistanceTo(Game.Player.Character.Position) < 3f) return;
+            var before = Peds.Position(m.Ped);
             m.LastTaskMs = Peds.Steer(m.Ped, e.Position, e.Velocity, e.Heading,
                 (e.Flags & EntityFlags.Animal) != 0, false, m.LastTaskMs, ref m.Standing, now, (e.Flags & EntityFlags.Fleeing) != 0);
+            if (Peds.Position(m.Ped).DistanceTo(before) > 1f) m.Corrected = true;
         }
 
         // Busy towns stream dozens of models in at once, often slower than a
@@ -1129,7 +1145,11 @@ namespace RDR2Coop.Mod
             {
                 m.LastTieSnapMs = now;
                 var at = CoopScript.ToGame(e.Position);
-                if (Peds.Position(m.Ped).DistanceTo(at) > 2f) ENTITY._SET_ENTITY_COORDS_AND_HEADING(m.Ped, at, e.Heading, false, false, false);
+                if (Peds.Position(m.Ped).DistanceTo(at) > 2f)
+                {
+                    ENTITY._SET_ENTITY_COORDS_AND_HEADING(m.Ped, at, e.Heading, false, false, false);
+                    m.Corrected = true;
+                }
             }
             return (step & TieStep.Hold) != 0;
         }
@@ -1212,14 +1232,20 @@ namespace RDR2Coop.Mod
                         if (now - m.LastTaskMs < 800) break;
                         m.LastTaskMs = now;
                         if (Peds.Position(m.Ped).DistanceTo(at) > 2f)
+                        {
                             ENTITY._SET_ENTITY_COORDS_AND_HEADING(m.Ped, at, e.Heading, false, false, false);
+                            m.Corrected = true;
+                        }
                         break;
                     }
                 default:   // knocked over: limp, where the owner's lies
                     if (now - m.LastTaskMs < 800) break;
                     m.LastTaskMs = now;
                     if (Peds.Position(m.Ped).DistanceTo(at) > 2f)
+                    {
                         ENTITY._SET_ENTITY_COORDS_AND_HEADING(m.Ped, at, e.Heading, false, false, false);
+                        m.Corrected = true;
+                    }
                     PED.SET_PED_TO_RAGDOLL(m.Ped, 1500, 1500, 0, false, false, null);
                     break;
             }
@@ -1692,6 +1718,7 @@ namespace RDR2Coop.Mod
                 Blips.Remove(ref m.Blip);
                 if (m.Ped != 0) HookHitLedger.Shared.Forget(m.Ped);
                 _mirrors.Remove(id);
+                _fights.Forget(id);
                 if (Peds.Exists(m.Ped)) HandBack(id, m.Ped, m.OldMaxHealth);
             }
         }
@@ -1705,6 +1732,7 @@ namespace RDR2Coop.Mod
             int ped = m.Ped;
             if (m.Ped != 0) HookHitLedger.Shared.Forget(m.Ped);
             _mirrors.Remove(id);
+            _fights.Forget(id);
             Blips.Remove(ref m.Blip);
             PED.SET_PED_RELATIONSHIP_GROUP_HASH(ped, PED.GET_PED_RELATIONSHIP_GROUP_DEFAULT_HASH(ped));   // our OwnWorld deletes copy-grouped strays
             ENTITY.SET_ENTITY_INVINCIBLE(ped, false);
@@ -1770,6 +1798,7 @@ namespace RDR2Coop.Mod
                 else if (!PosseBountyCarry.Retain(_ownerId, id, m.Ped)) Peds.Delete(m.Ped);
             }
             _mirrors.Remove(id);
+            _fights.Forget(id);
         }
 
         // The owner's NPCs' full looks, by snapshot id (kept while the owner stays).
@@ -1906,6 +1935,7 @@ namespace RDR2Coop.Mod
         {
             if (m.Ped != 0) HookHitLedger.Shared.Forget(m.Ped);
             _mirrors.Remove(id);
+            _fights.Forget(id);
             _taken.Add(id);
             Blips.Remove(ref m.Blip);
             PED.SET_PED_RELATIONSHIP_GROUP_HASH(m.Ped, PED.GET_PED_RELATIONSHIP_GROUP_DEFAULT_HASH(m.Ped));
@@ -1957,6 +1987,7 @@ namespace RDR2Coop.Mod
                 Blips.Remove(ref m.Blip);
                 if (m.Ped != 0) HookHitLedger.Shared.Forget(m.Ped);
                 _mirrors.Remove(kv.Key);
+                _fights.Forget(kv.Key);
                 if (weOwnNow) { Release(m.Ped, kv.Key); released++; }
                 else if (_pool.Add(m.Ped, m.Model, CoopScript.ToNet(Peds.Position(m.Ped)), now)) kept++;
             }
