@@ -92,7 +92,7 @@ static partial class NetTests
         Run("hook hits: ledger rules, cap, expiry, dev log", () => HookHitsTests.Run(Check));
         Run("spawn hook: record layout, path names, per-path totals, dev log", () => SpawnHooksTests.Run(Check));
         Run("train drift: engine and last-car p95, max, window and summary", () => TrainDriftTests.Run(Check));
-        Run("copy fights: fights, away and still counters, corrections excluded, rates per minute, worst five", () => CopyFightsTests.Run(Check));
+        Run("copy fights: fights, away, still, far and snaps counters, corrections counted as snaps, rates per minute, worst five", () => CopyFightsTests.Run(Check));
         Run("hook bubbles: spawn boxes, slots, missing-NPC number", () => BubbleSpawnBoxesTests.Run(Check));
         Run("cheats: who may, hours, cash steps, spawn presets and the spawn cap", () => CheatRulesTests.Run(Check));
         Run("new NPC copies: a few a frame, a few models loading", SpawnBudgetRules);
