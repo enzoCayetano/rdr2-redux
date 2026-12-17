@@ -31,6 +31,8 @@ namespace RDR2Coop.Mod
             _devIni = ini.Get("Testing", "DevBridge", "No").Trim().StartsWith("y", StringComparison.OrdinalIgnoreCase);
             _watchIni = ini.Get("Testing", "Watchdog", "No").Trim().StartsWith("y", StringComparison.OrdinalIgnoreCase);
             Echo.On = ini.Get("Testing", "SyncEcho", "No").Trim().StartsWith("y", StringComparison.OrdinalIgnoreCase);
+            MirrorWorld.TrainProbe = ini.Get("Testing", "TrainProbe", "No").Trim().StartsWith("y", StringComparison.OrdinalIgnoreCase);
+            MirrorWorld.CopyAiProbe = ini.Get("Testing", "CopyAiProbe", "No").Trim().StartsWith("y", StringComparison.OrdinalIgnoreCase);
             int port = ini.Get("Testing", "DevBridgePort", DevHttp.DefaultPort);
             _devPort = port >= 1024 && port <= 65535 ? port : DevHttp.DefaultPort;
         }
@@ -165,6 +167,8 @@ namespace RDR2Coop.Mod
                 case "POST /vehicle/damage": return Ok(DevVehicleDamageSet(q));
                 case "GET /tasks": return Ok(DevTasks(q.QInt("from", 0), q.QInt("to", 740), q.QInt("ped", 0)));
                 case "GET /watchdog": return Ok(DevWatchdog());
+                case "GET /probe/train": return new DevBridge.Answer(200, _mirror != null ? _mirror.TrainDriftJson() : new TrainDrift().Json());
+                case "GET /probe/copyai": return new DevBridge.Answer(200, _mirror != null ? _mirror.CopyFightsJson(_clock.ElapsedMilliseconds) : new CopyFights().Json(0));
                 case "GET /hooks/damage": return new DevBridge.Answer(200, DamageHook.Query(q.QInt("max", 64)));
                 case "GET /hooks/spawns": return new DevBridge.Answer(200, SpawnHook.Query(q.QInt("max", 64)));
                 case "POST /hooks/spawnblock":

@@ -54,6 +54,7 @@ namespace RDR2Coop.Net
         readonly object _gate = new object();
         readonly List<Entry> _entries = new List<Entry>();
         readonly SortedDictionary<string, long> _counts = new SortedDictionary<string, long>(StringComparer.Ordinal);
+        readonly Dictionary<ulong, long> _callers = new Dictionary<ulong, long>();
 
         public int Count
         {
@@ -71,6 +72,8 @@ namespace RDR2Coop.Net
                     string path = SpawnPaths.Name(r.CallerRva);
                     _counts.TryGetValue(path, out long n);
                     _counts[path] = n + 1;
+                    _callers.TryGetValue(r.CallerRva, out long c);
+                    _callers[r.CallerRva] = c + 1;
                     double dx = r.X - playerX, dy = r.Y - playerY, dz = r.Z - playerZ;
                     _entries.Add(new Entry
                     {
@@ -86,7 +89,7 @@ namespace RDR2Coop.Net
 
         public void Clear()
         {
-            lock (_gate) _entries.Clear();
+            lock (_gate) { _entries.Clear(); _counts.Clear(); _callers.Clear(); }
         }
 
         // Removes and returns up to max oldest entries. The totals are for the whole run and are not drained.
@@ -105,7 +108,23 @@ namespace RDR2Coop.Net
                     first = false;
                     sb.Append('"').Append(kv.Key).Append("\":").Append(kv.Value.ToString(CultureInfo.InvariantCulture));
                 }
-                sb.Append('}');
+                sb.Append("},\"callers\":[");
+                var callers = new List<KeyValuePair<ulong, long>>(_callers);
+                callers.Sort((a, b) =>
+                {
+                    int byCount = b.Value.CompareTo(a.Value);
+                    return byCount != 0 ? byCount : a.Key.CompareTo(b.Key);
+                });
+                int callerTake = callers.Count > 20 ? 20 : callers.Count;
+                for (int i = 0; i < callerTake; i++)
+                {
+                    if (i > 0) sb.Append(',');
+                    ulong rva = callers[i].Key;
+                    sb.Append("{\"rva\":\"0x").Append(rva.ToString("X", CultureInfo.InvariantCulture))
+                      .Append("\",\"path\":\"").Append(SpawnPaths.Name(rva))
+                      .Append("\",\"count\":").Append(callers[i].Value.ToString(CultureInfo.InvariantCulture)).Append('}');
+                }
+                sb.Append(']');
                 if (blockJson != null) sb.Append(",\"block\":").Append(blockJson);
                 if (boxesJson != null) sb.Append(",\"boxes\":").Append(boxesJson);
                 sb.Append(",\"events\":[");
