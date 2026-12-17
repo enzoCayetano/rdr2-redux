@@ -56,6 +56,7 @@ namespace RDR2Coop.Mod
             public bool WasOwnerDead;
             public Vec3 FightTarget;
             public bool HasFightTarget, Corrected;
+            public int AiBlock;   // [Testing] /probe/copyai block bits last applied to this copy
             public readonly ImpactShots Sent = new ImpactShots();
         }
 
@@ -118,6 +119,7 @@ namespace RDR2Coop.Mod
         const int KillWaitMs = 3000;  // a copy we killed stays down this long for the owner's game to catch up
         public static bool HitFeedback = true;   // [Visuals] HitFeedback: hit marker, local enemy flinch and confirmed kill cue
         public static bool TrainProbe, CopyAiProbe;   // [Testing] TrainProbe, CopyAiProbe: per-second drift log, per-frame fight counter
+        public static int CopyAiBlock;   // [Testing] dev bridge POST /probe/copyai: candidate AI-block natives applied to copies (bits: 1 events, 2 keep task, 4 combat movement 0, 8 always fight, 16 blind/deaf)
         readonly HitFeelStats _feel = new HitFeelStats();
         long _feelLogMs;
         readonly HashSet<uint> _missingModels = new HashSet<uint>();   // not in this game's files: never tried again
@@ -574,6 +576,15 @@ namespace RDR2Coop.Mod
             // Fight counter: every live copy is sampled, whatever it is doing.
             if (CopyAiProbe)
             {
+                if (m.AiBlock != CopyAiBlock)
+                {
+                    m.AiBlock = CopyAiBlock;
+                    if ((CopyAiBlock & 1) != 0) PED.SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(m.Ped, true);
+                    if ((CopyAiBlock & 2) != 0) PED.SET_PED_KEEP_TASK(m.Ped, true);
+                    if ((CopyAiBlock & 4) != 0) PED.SET_PED_COMBAT_MOVEMENT(m.Ped, 0);
+                    if ((CopyAiBlock & 8) != 0) { PED.SET_PED_COMBAT_ATTRIBUTES(m.Ped, 46, true); PED.SET_PED_COMBAT_ATTRIBUTES(m.Ped, 5, true); }
+                    if ((CopyAiBlock & 16) != 0) { PED.SET_PED_SEEING_RANGE(m.Ped, 0f); PED.SET_PED_HEARING_RANGE(m.Ped, 0f); }
+                }
                 if (!m.HasFightTarget || Vec3.Distance(m.FightTarget, e.Position) > 0.01f)
                 {
                     m.FightTarget = e.Position;
