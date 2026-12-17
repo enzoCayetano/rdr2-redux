@@ -165,6 +165,7 @@ namespace RDR2Coop.Mod
                 case "POST /vehicle/damage": return Ok(DevVehicleDamageSet(q));
                 case "GET /tasks": return Ok(DevTasks(q.QInt("from", 0), q.QInt("to", 740), q.QInt("ped", 0)));
                 case "GET /watchdog": return Ok(DevWatchdog());
+                case "GET /probe/train": return new DevBridge.Answer(200, _mirror != null ? _mirror.TrainDriftJson() : new TrainDrift().Json());
                 case "GET /hooks/damage": return new DevBridge.Answer(200, DamageHook.Query(q.QInt("max", 64)));
                 case "GET /hooks/spawns": return new DevBridge.Answer(200, SpawnHook.Query(q.QInt("max", 64)));
                 case "POST /hooks/spawnblock":

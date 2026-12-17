@@ -88,10 +88,12 @@ namespace RDR2Coop.Mod
             public int Train;
             public uint Config;
             public long LastFixMs;
+            public long LastDriftMs;
             public List<int> Cars = new List<int>();   // its carriages, removed with it even when the engine went first
         }
 
         const float TrainFixDistance = 40f;
+        readonly TrainDrift _drift = new TrainDrift();
         readonly Dictionary<ushort, MirrorTrain> _trains = new Dictionary<ushort, MirrorTrain>();
         readonly List<int> _oldTrains = new List<int>();   // copies DELETE_MISSION_TRAIN didn't remove at once (one just made): tried again
         bool _trainsOff;
@@ -140,6 +142,7 @@ namespace RDR2Coop.Mod
         public int MirrorCount => _mirrors.Count;
         public int VehicleCount => _vehicles.Count;
         public int TrainCount => _trains.Count;
+        public string TrainDriftJson() => _drift.Json();
         public int HiddenCount => _hidden.Count;
         public int BoundCount => _bound.Count;
 
@@ -995,6 +998,32 @@ namespace RDR2Coop.Mod
             // Same speed as the owner's, a little more or less to close a gap
             // along the track.
             TrainDrive.Follow(mt.Train, target, t.Speed);
+            if (now - mt.LastDriftMs >= 1000)
+            {
+                mt.LastDriftMs = now;
+                var enginePos = Peds.Position(mt.Train);
+                var forward = ENTITY.GET_ENTITY_FORWARD_VECTOR(mt.Train);
+                bool along = forward.Length() > 1e-4f;
+                double engineGap = along ? Math.Abs(Vector3.Dot(enginePos - target, forward)) : enginePos.DistanceTo(target);
+                int lastCar = 0;
+                for (int i = mt.Cars.Count - 1; i >= 0; i--)
+                    if (Peds.Exists(mt.Cars[i])) { lastCar = mt.Cars[i]; break; }
+                double carGap = double.NaN;
+                if (lastCar != 0)
+                {
+                    var carPos = Peds.Position(lastCar);
+                    float len = (carPos - enginePos).Length();
+                    var expected = target - forward * len;
+                    carGap = along ? Math.Abs(Vector3.Dot(carPos - expected, forward)) : carPos.DistanceTo(expected);
+                }
+                _drift.Add(engineGap, carGap);
+                var copyModels = new List<string>();
+                foreach (int c in mt.Cars) if (Peds.Exists(c)) copyModels.Add(ENTITY.GET_ENTITY_MODEL(c).ToString("X8"));
+                var ownerModels = new List<string>();
+                for (int i = 0; i < t.Cars; i++) ownerModels.Add(VEHICLE._GET_TRAIN_MODEL_FROM_TRAIN_CONFIG_BY_CAR_INDEX(t.Config, i).ToString("X8"));
+                var inv = System.Globalization.CultureInfo.InvariantCulture;
+                CoopScript.Log($"train {t.Id}: drift engine {engineGap.ToString("0.0", inv)} m, last car {(lastCar != 0 ? carGap.ToString("0.0", inv) + " m" : "no car")}, cars copy {mt.Cars.Count} owner {t.Cars}, config {t.Config:X8}, models copy [{string.Join(",", copyModels)}] owner [{string.Join(",", ownerModels)}]");
+            }
         }
 
         unsafe void RemoveTrain(ushort id)
