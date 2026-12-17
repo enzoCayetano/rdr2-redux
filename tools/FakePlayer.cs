@@ -177,6 +177,8 @@
 //   fight you with fists, no gun drawn. Every 90 s, for the last 30 s, the owner says he holds a revolver while
 //   still brawling (no game sends that; the copy should stay bare-handed anyway). Punch or shoot the townsfolk:
 //   as a guest in another game's area your own game must book no crime (no bounty, no lawmen of your own).
+// still (owner): a quiet host with four stationary NPCs (ids 1-4) 7-8.7 m from you: no hostile,
+//   no stagecoach, no hits sent. For combat-metric checks. --anchor <id> locks which player it anchors on.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -222,6 +224,7 @@ static class FakePlayer
         bool jsonSummary = false, objectiveTextRequested = false;
         int maxSeconds = 0;
         var posArgs = new List<string>();
+        byte anchorId = 0;
         for (int i = 0; i < rawArgs.Length; i++)
         {
             if (rawArgs[i] == "--name" && i + 1 < rawArgs.Length) { customName = rawArgs[++i]; continue; }
@@ -238,6 +241,7 @@ static class FakePlayer
             if (rawArgs[i] == "--crowd" && i + 1 < rawArgs.Length && int.TryParse(rawArgs[i + 1], out int cn)) { ParityTest.Crowd = Math.Max(1, Math.Min(250, cn)); i++; continue; }
             if (rawArgs[i] == "--parity") { ParityTest.On = true; continue; }
             if (rawArgs[i] == "--seconds" && i + 1 < rawArgs.Length && int.TryParse(rawArgs[i + 1], out int sec)) { maxSeconds = sec; i++; continue; }
+            if (rawArgs[i] == "--anchor" && i + 1 < rawArgs.Length && byte.TryParse(rawArgs[i + 1], out byte anchorIdArg)) { anchorId = anchorIdArg; i++; continue; }
             posArgs.Add(rawArgs[i]);
         }
         var args = posArgs.ToArray();
@@ -256,6 +260,7 @@ static class FakePlayer
         bool owner = role == "owner";
         bool markers = args.Length > 4 && args[4] == "markers";
         bool quiet = owner && mode == "table";   // owner table: party's cycle without NPCs
+        bool still = owner && mode == "still";
         bool hostworld = owner && mode == "hostworld";
         bool brawl = owner && mode == "brawl";
         bool brawlGun = false;
@@ -377,7 +382,7 @@ static class FakePlayer
             control?.PruneViews(link);
             if (link.Roster.Count > maxRoster) maxRoster = link.Roster.Count;
             Console.WriteLine($"{DateTime.Now:HH:mm:ss} roster: " + string.Join(", ", link.Roster.Select(e => $"{e.Id} {e.Name}{(e.Role == PlayerRole.Host ? " (host)" : "")}")));
-            if (party && partyId != 0 && partyStart < 0) { invited = false; other = 0; otherState = null; }   // ask again
+            if (party && partyId != 0 && partyStart < 0) { invited = false; otherState = null; }   // ask again
             if (gauntlet && gauntletGuest == 0)
             {
                 var rg = link.Roster.FirstOrDefault(e => e.Id != link.MyId && e.Name != "Gang2" && e.Name != "Gang3");
@@ -480,8 +485,14 @@ static class FakePlayer
         {
             control?.RecordState(from, s);
             if (control != null && from != control.Anchor(link)) return;
-            if (other == 0) Console.WriteLine($"player {from} is at {s.Position}");
-            other = from;
+            if (other == 0)
+            {
+                if (anchorId != 0 && from != anchorId) return;
+                if (anchorId == 0 && link.HostId != 0 && link.HostId != link.MyId && from != link.HostId) return;
+                Console.WriteLine($"player {from} is at {s.Position}");
+                other = from;
+            }
+            else if (from != other) return;
             if (otherState.HasValue && otherState.Value.Shots != s.Shots)
                 Console.WriteLine($"{DateTime.Now:HH:mm:ss} player {from} fired: shot counter {otherState.Value.Shots} -> {s.Shots} (weapon {s.Weapon:X8})");   // their shots reach us
             otherState = s;
@@ -1457,6 +1468,16 @@ static class FakePlayer
                     if (ShopMode.ClerkModel != 0) shopList.Add(Npc(1, ShopMode.ClerkModel, new Vec3(at.X + 0.8f, at.Y, at.Z), 90, new Vec3(0, 0, 0), damage, EntityFlags.None, 0, 0, 0));
                     shopList.Add(Npc(2, ToolUtil.Joaat("a_m_m_valtownfolk_01"), new Vec3(at.X - 2.5f, at.Y + 1.5f, at.Z), 270, new Vec3(0, 0, 0), damage, EntityFlags.None, 0, 0, 0));
                     sendWorld(new WorldSnapshot { Seq = ++worldSeq, Entities = shopList, Vehicles = new List<VehicleState>() });
+                }
+                else if (still && anchor != null && otherState != null && now - lastWorld >= 50)
+                {
+                    lastWorld = now;
+                    var a = anchor.Value;
+                    var spots = new[] { (7f, 0f, 180f), (-7.5f, 2f, 0f), (0f, 8f, 270f), (2f, -8.5f, 90f) };
+                    var list = new List<EntityState>();
+                    for (ushort i = 0; i < 4; i++)
+                        list.Add(Npc((ushort)(i + 1), otherState.Value.PedModel, new Vec3(a.X + spots[i].Item1, a.Y + spots[i].Item2, a.Z), spots[i].Item3, new Vec3(0, 0, 0), damage, EntityFlags.None, 0, 0, 0));
+                    sendWorld(new WorldSnapshot { Seq = ++worldSeq, Entities = list, Vehicles = new List<VehicleState>() });
                 }
                 else if (owner && !quiet && !hostworld && anchor != null && otherState != null && now - lastWorld >= 50)
                 {
